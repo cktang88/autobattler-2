@@ -1809,7 +1809,7 @@ export class FieldView3D implements BattleView {
         }
       }
     }
-    const site=lock.track(victim.id,target,_pin,this.curTick,ceiling,reach,feed,gun,shooter.rig.root.rotation.y);
+    const site=lock.track(victim.id,target,_pin,this.curTick,ceiling,reach,feed,gun,shooter.rig.root.rotation.y,shooter.rig);
     if(site && withinStops(shooter.rig,slot,_pin,site.point,target.root.position))return site;
   }
 
@@ -4795,7 +4795,7 @@ export class FieldView3D implements BattleView {
           if(v?.posed && (cutting || (shooter && trackArmor(shooter.rig,v.rig,this.cam.k,true)) || surveyPlate(v.rig,this.cam.k,true))){
             // The fatal tick arrives after the target is marked dead.
             // Keep the entry point of a held cutter through the breakout.
-            terminal=cutting??exposedPlate(v.rig,m??_v3.set(sx,ay,sz),e.aimHeight);
+            terminal=cutting??exposedPlate(v.rig,m??_v3.set(sx,ay,sz),e.aimHeight,undefined,0,shooter?.rig);
             terminal?.pose(v.rig);
             if(terminal && !st.def?.heal)v.breach={moduleId:e.moduleId,point:terminal.point.clone(),
               charge:Math.max(.35,plateCharge(st.energy,st.blast))};

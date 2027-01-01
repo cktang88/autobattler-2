@@ -152,3 +152,50 @@ test('a sight rechecks the nearest visible armor after a flank, obstruction or l
     assert.equal(start.mesh,0);
   }
 });
+
+test('equal-height walkers hold the upper fighting compartment from every side',ctx=>{
+  const layer=withLayer(ctx);
+  for(const [hull,gun] of [['warlord','plasma'],['lance','annihilator'],['arachnid','heatray'],['monolith','avenger']]){
+    const design=installation(gun,hull), slot=design.mounts.indexOf(gun);
+    const source=layer.acquire(design,0), target=layer.acquire(design,1);
+    source.update(0);
+    target.update(0);
+    const drive=source.turrets[slot], pin=new Vector3().setFromMatrixPosition(drive.pitch.matrixWorld);
+    for(let i=0;i<16;i++){
+      const a=i*Math.PI/8;
+      pin.x=22*Math.cos(a);
+      pin.z=22*Math.sin(a);
+      const site=new PlateTarget().track(1,target,pin,1,undefined,0,0,drive,Math.PI-a,source);
+      assert.ok(site && site.mesh>=0,hull);
+      assert.ok(site.point.y>target.height*.55 && site.point.y<target.height*.92,hull+' '+i);
+    }
+    layer.release(source);
+    layer.release(target);
+  }
+});
+
+test('peer sights respect foreground arms, hard stops, reach and the size of the shooter',()=>{
+  const root=new Group();
+  const plate=(x:number,y:number,w:number,h:number)=>{
+    const m=new Mesh(new BoxGeometry(w,h,1));
+    m.position.set(x,y,0);
+    root.add(m);
+    return m;
+  };
+  const meshes=[plate(0,3,2,2),plate(3,1,1,2),plate(2,4.6,.5,.9)];
+  const body={root,height:4,L:6,W:4,tpl:{walks:true,solids:{meshes,owner:[-1,-1,0]}},
+    meshMatrix(i:number,m:Matrix4){m.copy(meshes[i].matrixWorld);}
+  } as unknown as Rig;
+  const from=new Vector3(12,2.4,0);
+  const sight=(shooter:Rig,cap?:number,reach?:number,gun?:Rig['turrets'][number])=>
+    new PlateTarget().track(3,body,from,1,cap,reach,0,gun,Math.PI,shooter);
+  root.updateMatrixWorld(true);
+  assert.equal(sight(body)?.mesh,0);
+  assert.equal(sight({height:1} as Rig)?.mesh,1);
+  assert.equal(sight(body,1.8)?.mesh,1);
+  assert.equal(sight(body,undefined,9)?.mesh,1);
+  assert.equal(sight(body,undefined,0,{elevation:()=>.024} as Rig['turrets'][number])?.mesh,1);
+  meshes[2].position.y=2.8;
+  root.updateMatrixWorld(true);
+  assert.equal(sight(body)?.mesh,2);
+});
