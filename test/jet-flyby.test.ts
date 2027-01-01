@@ -54,3 +54,45 @@ test('a flight goes around staggered hulls without releasing from inside a neigh
   }
   assert.equal(fired.size,3);
 });
+
+test('a fighter breaks away from rotorcraft while reloading and leaves room for the ejected missiles',()=>{
+  for(const side of [0,1] as const)for(const jet of ['interceptor','strikejet']){
+    const b=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+    const sign=side ? -1 : 1;
+    b.spawnBlock(side,1,kit(jet,'aamissile',!!side),1,[{x:48,y:43+sign*9}]);
+    b.spawnBlock(side ? 0 : 1,2,kit('heavyheli'),1,[{x:48,y:43-sign*9}]);
+    const [plane,heli]=b.units;
+    let first=0,shots=0,hits=0;
+    for(let k=0;k<300 && !b.done;k++){
+      b.step();
+      const distance=Math.hypot(plane.x-heli.x,plane.y-heli.y);
+      assert.ok(distance>2.4,jet+' stacked with helicopter at '+distance);
+      for(const e of b.events){
+        if(e.t==='fire' && e.unit===plane.id){
+          first ||= b.tick;
+          shots++;
+          assert.ok(distance>2.7,jet+' released against rotor blades');
+        }else if(e.t==='hit' && e.unit===heli.id){
+          assert.ok(first && b.tick-first>=3,jet+' hit without flight');
+          hits++;
+        }
+      }
+    }
+    assert.ok(shots>=2 && hits>=2,jet+' lost its second rail on the break');
+  }
+});
+
+test('a paired interceptor can turn out of parallel flight with a Superfortress',()=>{
+  const b=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+  b.spawnBlock(1,1,kit('interceptor','aamissile',true),1,[{x:48,y:28.5}]);
+  b.spawnBlock(0,2,kit('superfortress'),1,[{x:46,y:43.5}]);
+  const [plane,bomber]=b.units;
+  for(let k=0;k<200;k++){
+    b.step();
+    if(b.events.some(e=>e.t==='fire'&&e.unit===plane.id)){
+      assert.ok(Math.hypot(plane.x-bomber.x,plane.y-bomber.y)>4);
+      return;
+    }
+  }
+  assert.fail('fighter remained inside the wingspan');
+});

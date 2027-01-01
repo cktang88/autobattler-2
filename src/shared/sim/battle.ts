@@ -1896,6 +1896,12 @@ export class Battle {
   }
 
   private masked(u:SimUnit,w:Wpn,t:SimUnit|null,x:number,y:number,tracking?:MountState) {
+    if (t?.flying && u.design.mobility === 'jet' && w.def.projectile === 'missile') {
+      // A crossing target can change during a burst. Keep a store on
+      // its rail until the nose and a tick of travel fit in open air.
+      const room = wingReach(this.ints[u.id]) + this.ints[t.id].bound + (w.def.projectileSpeed ?? 0) * DT;
+      if ((t.x - u.x) ** 2 + (t.y - u.y) ** 2 < room * room) return true;
+    }
     if (this.airships.length && u.design.mobility === 'jet') {
       // Hold the trigger if a crossing ship still covers the firing wing.
       const wing = wingReach(this.ints[u.id]);
@@ -4056,6 +4062,30 @@ export class Battle {
     return d > 2.2 * R ? Math.atan2(-dy, -dx) : Math.atan2(dy, dx) + I.loopDir * (Math.PI / 2 + clamp((d - R) / R, -0.8, 1.1));
   }
 
+  /** A mobile target can fly in step with a fighter that simply drives
+   * through its centre. Leave the space between wings clear on the pass. */
+  private flyby(I: Internal, target: Internal, distance: number, bearing: number, speed: number): number | undefined {
+    const other = target.u;
+    // Capital ships have a separate avoidance pass for the whole group.
+    if (other.design.mobility === 'gravlift' && other.stats.size >= 4) return;
+    const radius = wingReach(I) + wingReach(target) + .56;
+    const offset = angDiff(bearing, I.u.angle);
+    // Head-on aircraft both break to their own right. If the other plane
+    // turns back into the pass, keep banking until the two wings part.
+    const side = offset < -.01 ? -1 : 1;
+    if (distance < radius) return bearing + side * (Math.PI - .01);
+    if (Math.abs(offset) >= Math.PI / 2) return;
+    // The full-rate turn and the clearance circle must be tangent.
+    // Allow for closure during the first radian and one steering tick.
+    const turn = Math.max(.3, I.turn);
+    const tangent = Math.sqrt(radius * (radius + 2 * speed / turn));
+    if (distance >= tangent + target.speed / turn + speed * DT) return;
+    if (Math.abs(offset) <= 1.2) return bearing + side * Math.asin(radius / distance);
+    I.strafeT = 1.1;
+    I.loopDir = -side;
+    return I.u.angle;
+  }
+
   /** `hold`: a holdPos jet with nothing to chase, circling over its post (guns fire at whatever comes in reach) */
   private strafeMove(I: Internal, goal: SimUnit | null, hold = false): void {
     const u = I.u;
@@ -4116,7 +4146,10 @@ export class Battle {
       const dx = goal.x - u.x, dy = goal.y - u.y;
       const d = Math.sqrt(dx * dx + dy * dy);
       want = Math.atan2(dy, dx);
-      if (goal.flying && d < I.radius + this.ints[goal.id].radius &&
+      const pass = goal.flying ? this.flyby(I, this.ints[goal.id], d, want, airspeed) : undefined;
+      if (pass !== undefined) {
+        want = pass;
+      } else if (goal.flying && d < I.radius + this.ints[goal.id].radius &&
           I.wpns.some((w, i) => w?.masked && u.mounts[i].target === goal.id)) {
         // Large airframes can keep a head-on attacker outside its usual
         // overshoot distance. Bank clear instead of pushing the target.
