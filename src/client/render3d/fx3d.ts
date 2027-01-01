@@ -426,7 +426,7 @@ class Particles {
           vCol.a *= mix(0.052, 1.0, smoothstep(0.23, 1.58, inverseHeight));
         }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D map, uNoise; uniform float uMode; uniform vec2 fieldExtent;
+        uniform sampler2D map, uNoise; uniform float uMode;
         varying vec2 vUv; varying vec4 vCol; varying float vT; varying float vTile; varying vec2 vRot; varying vec3 vSunV;
         varying float vSoft; varying float vGain; varying vec3 vSpill;
         #if KIND == 1
@@ -476,9 +476,9 @@ class Particles {
             float r2 = dot(p, p);
             float edge = max(0.0, 1.0 - r2);
             a = vCol.a * vGain * edge * edge / (1.0 + 11.0 * r2);
-            // Fade the lower edge of the airborne veil into the draped
-            // reflection before the hillside cuts a line through it.
-            if (fieldExtent.x > 0.) a *= smoothstep(0., .17, vSoft);
+            // Flat decks also slice the billboard at their depth plane.
+            // Fade into the spill before reaching the visible surface.
+            a *= smoothstep(0., .17, vSoft);
           } else if (vTile > 7.5) {
             // Fuel carried up through a twisting shear layer. Erode the
             // edges first, leaving separated ribbons at the cooling tip.
