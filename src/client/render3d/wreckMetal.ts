@@ -3,9 +3,12 @@
 // without cloning geometry or introducing another attribute stream.
 import type { DeathKind, WreckLevel } from '../../shared/sim/types.ts';
 
-const KIND: Record<DeathKind, number> = { kinetic:0, energy:1, explosive:2, fire:3, crush:4 };
+// A brief strike on thin stock melts a pocket. A continuous cutter
+// retains the same kerf as the live rig, including its inclination.
+type Breach = DeathKind | 'melt';
+const KIND: Record<Breach, number> = { kinetic:0, energy:1, explosive:2, fire:3, crush:4, melt:5 };
 
-export function breachData(x:number, z:number, radius:number, direction:number, level:WreckLevel, kind:DeathKind, seed:number) {
+export function breachData(x:number, z:number, radius:number, direction:number, level:WreckLevel, kind:Breach, seed:number) {
   // A 16-bit coordinate covers [-64,192) at 1/256 cell precision. Even
   // detached pieces beyond the largest field fall within this interval.
   const coord = (v:number) => Math.min(65535, Math.max(0,Math.round((v+64)*256)));
@@ -70,6 +73,16 @@ export const CHAR_COLOR = /* glsl */ `
   if (chKind == 0.) chD *= vec2(.72,1.75);
   if (chKind == 1.) chD = vec2(.58*chD.x,4.*(chD.y-.32*chD.x+.16*vChP.z-.22));
   if (chKind == 4.) chD *= vec2(1.5,.8);
+  if (chKind == 5.) {
+    // From a punched pit to a glancing gouge. Follow the incident
+    // ray across the deck and taper down at the far side.
+    float sweep = fract(vChData.w*9.1+.11);
+    float bias = vChData.w*2.-1.;
+    float run = max(0., chD.x-.19);
+    chD.y -= bias*(.56*chD.x-.49*run) + .31*chRough;
+    chD.y *= (1.44+2.21*sweep)*(1.+.38*run);
+    chD.x *= 1.02-.56*sweep;
+  }
   float chRange = length(chD);
   float chScar = chRange + chRough * (chKind == 2. ? 1.28 : .7);
   float chAA = clamp(fwidth(chRange)*.45,.025,.38);
@@ -78,6 +91,12 @@ export const CHAR_COLOR = /* glsl */ `
   float chRim = 1.-smoothstep(.0,.16+chAA,abs(chEdge));
   if (chKind == 3.) { chVoid = 0.; chRim = 0.; }
   if (chKind == 4.) chVoid *= .42;
+  // On light stock the ribs behind the opening remain visible even
+  // after the glow fades. Break up the rim over surviving hardware.
+  if (chKind == 5.) {
+    chVoid *= .36 + .42*chPit;
+    chRim *= .47 + .51*chGrain;
+  }
   float chTop = smoothstep(-.3,.92,vChN.y);
   float chBurn = 1.-smoothstep(.49,2.5,chScar);
   float chChar = .29+.15*chLv + (chKind == 3. ? .32 : 0.);
@@ -100,6 +119,12 @@ export const CHAR_EMBER = /* glsl */ `
   float chK = chHeat*chHeat;
   float chVent = chRim * (chKind == 1. ? 2.8 : 1.6) + chVoid*.12;
   if (chKind == 3.) chVent = chTop*chBurn*smoothstep(.53,.73,chGrain)*(.3+chPit);
+  if (chKind == 5.) {
+    // Heat lingers in the rough exit edge. Leave islands of hot metal
+    // between the cooling sections instead of outlining the whole cut.
+    float molten = smoothstep(.37,.76,.62*chPit+.38*chGrain+.19*vChP.x);
+    chVent = chRim*(.19+2.48*molten) + chVoid*.22*molten;
+  }
   // Concentrate the remaining heat at the rupture, just a few red
   // islands on the darkening lip by the end of the cooling period.
   float chGlow = chK*chVent*(.21+chPit)*smoothstep(-.03,.42,chPit+chHeat*.35);

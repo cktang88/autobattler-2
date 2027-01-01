@@ -102,21 +102,28 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
   const side= Math.abs(across)<.12 ? (seed<.5?-1:1) : -Math.sign(across);
   const size=Math.min(rig.W,rig.L);
   const explosive=kind==='explosive', burn=kind==='fire', melt=kind==='energy';
+  // A short discharge can catch either edge of a light plate. A live
+  // cutter has already drawn its exact slot, so keep that contact intact.
+  const thin=melt && rig.S===1 && !rig.flying && !rig.cut;
   const hx=rig.L*.5,hz=rig.W*.5;
   // Intersect the line of fire with the hull ellipse. A penetrating round
   // leaves the major wound at entry, a magazine fire vents on the rear deck.
-  const depth=(burn?.36:explosive?.43:melt?.46:.78)/Math.hypot(along/hx,across/hz);
-  const dx=burn?-hx*.54:-along*depth, dz=burn?hz*side*.26:-across*depth;
-  const radius=size*(burn?.37:explosive?.245:melt?.217:.138)*(1+.21*level);
+  const entry=thin ? .37+.18*seed : burn ? .36 : explosive ? .43 : melt ? .46 : .78;
+  const width=thin ? .147+.067*((seed*7)%1) : burn ? .37 : explosive ? .245 : melt ? .217 : .138;
+  const depth=entry/Math.hypot(along/hx,across/hz);
+  const offset=thin ? size*.22*((seed*17)%1-.5) : 0;
+  const dx=burn?-hx*.54:-along*depth-across*offset, dz=burn?hz*side*.26:-across*depth+along*offset;
+  const radius=size*width*(1+.21*level);
   const hitX=x+dx*Math.cos(heading)-dz*Math.sin(heading);
   const hitZ=z+dz*Math.cos(heading)+dx*Math.sin(heading);
   const damage: WreckDamage = {
     age:cold?60:0, seed, kind, radius, side, x:hitX, z:hitZ,
-    data:breachData(hitX,hitZ,radius,direction,level,kind,seed),
+    data:breachData(hitX,hitZ,radius,direction,level,thin?'melt':kind,seed),
     heat:melt?1:explosive?.92:burn?.83:kind==='crush'?.08:.53,
     life:(melt?5.7:explosive?7.3:burn?11:2.2)*(1+rig.S*.095),
     lifts:[],
   };
+  if (thin) damage.life *= .66+.68*((seed*31)%1);
   rig.look='wreck'; rig.dirty=true; rig.frozen=false;
   // Keep the struck plate under the light as the supports give way. Save
   // only the joints that this wreck pose is about to change. Replays
@@ -138,7 +145,7 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
     damage.supports=foldLegs(rig,grade);
     if(collapse && damage.supports) damage.landAt=.28+.09*rig.S;
   }
-  const tilt=(walker?.24:.066)+level*(walker?.12:.057);
+  const tilt=((walker?.24:.066)+level*(walker?.12:.057))*(thin ? .79+.51*((seed*13)%1) : 1);
   const roll=side*tilt*(.58+.38*Math.abs(across));
   const pitch=nose+along*tilt*.67;
   let burial=walker?rig.height*(.22+.095*level):Math.min(.15*rig.height,.028+level*.027);
