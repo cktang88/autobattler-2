@@ -2,16 +2,19 @@ import { FIELD_H, FIELD_W } from '../../shared/grid.ts';
 import { fireOffsets } from '../../shared/mountgeo.ts';
 import { MODULE_BY_ID } from '../../shared/parts.ts';
 import type { Battle } from '../../shared/sim/battle.ts';
+import { flyHeight } from '../../shared/sim/flightBank.ts';
 import type { SimUnit } from '../../shared/sim/types.ts';
 import type { Side } from '../../shared/types.ts';
 import { angleDiff } from '../render/camera.ts';
-import { FOV } from './view3d.ts';
+import { FOV, pitchAt } from './view3d.ts';
 
 interface DirectorScene {
   /** World-space extents in the resting vehicle's local axes. */
   hull(id: number): readonly [number, number, number, number, number, number] | undefined;
   /** Distance in cells from the optical centre to the focus at this field height. */
   distance(field: number): number;
+  /** Height in cells of a 16:10 composition inscribed in the fitted view. */
+  span?(): number;
   /** Upward angle needed to see the subject over the near terrain. */
   perimeter?(x: number, z: number, dx: number, dz: number, distance: number, height: number): number;
   wrecks(): readonly { x: number; z: number; S: number; smoke: number; smoke0: number }[];
@@ -21,6 +24,7 @@ const halfAngle = Math.tan(FOV * Math.PI / 360);
 const takeLength = 7;
 const minTake = 3;
 const sweepRange = 23;
+const pullback = .42;
 const ease = (t: number) => .5 - .5*Math.cos(Math.PI*Math.min(1,t));
 
 interface Shot {
@@ -42,6 +46,8 @@ export class BattleDirector {
   private transition?: Shot;
   private readonly recent: {id:number; chassis:string}[] = [];
   private pan = {x:0, y:0};
+  private bridgeTime = 1.8;
+  private bridgeRise?: number;
   private minPitch = 0;
   private orbit = 1;
   private shoulder = false;
@@ -66,6 +72,15 @@ export class BattleDirector {
     if (this.flank) return this.flankAngle + .14 - age*.039;
     // Open out toward the firing arm as the camera moves closer.
     return this.shoulder ? .82 + age*.046 : .54 - age*.046;
+  }
+
+  private reach(lead: SimUnit) {
+    const s = lead.stats.size;
+    return this.low ? .17*s : this.flank ? .48 + .24*s : Math.min(4, 1.25 + s*.6);
+  }
+
+  private zoom(lead: SimUnit) {
+    return lead.flying ? 5.6 : this.flank ? 23-2*lead.stats.size : 12-lead.stats.size;
   }
 
   /** Size the shot once per take. Recoil and turret motion must not pump the zoom. */
@@ -97,8 +112,8 @@ export class BattleDirector {
   }
 
   /** Prefer an open flank over lifting a low take above a wall or filming through smoke. */
-  private approachCost(unit: SimUnit, angle: number, side: number) {
-    if (!this.scene) return 0;
+  private approach(unit: SimUnit, angle: number, side: number, cast: readonly {unit:SimUnit}[]) {
+    if (!this.scene) return {cost:0, pitch:0};
     const backX = -side*Math.sin(angle), backY = side*Math.cos(angle);
     const distance = this.scene.distance(this.framing.field);
     let haze = 0;
@@ -111,9 +126,35 @@ export class BattleDirector {
       const width = 1 + w.S*.6;
       haze += Math.max(0, 1 - across/width) * w.smoke / Math.max(1, w.smoke0);
     }
+    // A formation of drones at turret height can mask the entire volley.
+    // Price the strip from the bearing to the projected gun tip, allowing
+    // one aircraft to cross without surrendering the firing shoulder.
+    let crowd = 0;
+    const hull = this.scene.hull(unit.id);
+    if (hull && hull[1]>0) {
+      const barrel = .9*hull[1];
+      const tip = barrel*Math.sin(this.aim-angle);
+      const front = -barrel*Math.cos(this.aim-angle);
+      for (const {unit:flight} of cast) {
+        if (!flight.flying) continue;
+        const x = flight.x-unit.x, y = flight.y-unit.y;
+        const along = x*backX+y*backY;
+        if (along<=0 || along>distance+1) continue;
+        const size = flight.stats.size;
+        const altitude = .4 + flyHeight(size, flight.design?.mobility==='jet') + (flight.flightLift ?? 0);
+        if (Math.abs(altitude-this.framing.lift) > .35*size+.22*hull[3]) continue;
+        const across = x*backY-y*backX;
+        const t = Math.max(0,Math.min(1,across/tip));
+        if (along < front*t) continue;
+        const radius = size*.52 + .12*along;
+        crowd += Math.max(0,1-Math.abs(across-tip*t)/radius);
+      }
+    }
     // Lifting by about twenty degrees costs the same as one fresh plume.
     const rise = this.scene.perimeter?.(unit.x, unit.y, backX, backY, distance, this.framing.lift) ?? 0;
-    return haze + 3 * rise;
+    // In a swarm, come just above the rotor line. The horizon stays in
+    // frame. One crossing in an otherwise open shot adds useful depth.
+    return {cost:haze + 3*rise + .15*crowd, pitch:crowd>1 ? Math.min(.14,.05*crowd) : 0};
   }
 
   /** Plan a single uninterrupted sweep. Prefer following the actual line
@@ -144,27 +185,93 @@ export class BattleDirector {
     return {x:dx*scale,y:dy*scale};
   }
 
-  /** Look over tall vehicles between the lens and the fight. Reserve
-   * space for the whole pan and the yaw arc once so that a passing mast
-   * cannot make the shot bob up and down. */
+  /** Bound the sweep in the inscribed 16:10 frame. In a narrow window the
+   * artillery piece itself can be half a frame wide. Leave room for the
+   * breech and a traversing barrel, then spend the rest on the pan. */
+  private fitPan(lead: SimUnit, side: number) {
+    const span = this.scene?.span?.();
+    if (!span) return;
+    const hull = this.scene?.hull(lead.id);
+    const reach = this.reach(lead);
+    const radius = hull ? Math.max(-hull[0], .82*hull[1], -hull[4], hull[5]) : lead.stats.size*.45;
+    const end = this.flank ? takeLength : 0;
+    const close = this.sweepAngle(takeLength-end);
+    this.framing.minField = Math.max(this.framing.minField, 1.48*(reach*Math.sin(close) + radius));
+    const field = Math.max(this.framing.minField, span/this.zoom(lead));
+    const yaw = this.aim + this.orbit*this.sweepAngle(end);
+    const centre = -this.orbit*reach*Math.sin(this.sweepAngle(end));
+    const shift = side*(this.pan.x*Math.cos(yaw) + this.pan.y*Math.sin(yaw));
+    // Even at full pull-back keep the hero inside the outer thirds.
+    const limit = (.8*.55)*field/(1-pullback);
+    if (Math.abs(centre+shift)>limit && shift) {
+      const amount = Math.max(0, (Math.sign(shift)*limit-centre)/shift);
+      this.pan.x *= amount;
+      this.pan.y *= amount;
+    }
+  }
+
+  /** Reserve a sightline through the whole sweep once. A long pan moves
+   * the lens, but the ray at the subject's feet barely shifts. Testing
+   * the full pan width there sends a clear flank straight overhead. */
   private clearPitch(lead: SimUnit, cast: readonly {unit:SimUnit}[], side: number) {
     if (!this.scene) return 0;
-    const yaw = this.aim + this.orbit*this.sweepAngle(takeLength*.5);
-    const rx = side*Math.cos(yaw), ry = side*Math.sin(yaw);
-    const sweep = Math.abs(this.pan.x*rx + this.pan.y*ry);
+    const field = Math.max(this.framing.minField, (this.scene.span?.() ?? 0)/this.zoom(lead));
+    const reach = side*this.reach(lead);
     let pitch = 0;
-    for (const {unit} of cast) {
-      if (unit===lead || unit.flying || unit.stats.size<4) continue;
-      const x = unit.x-lead.x, y = unit.y-lead.y;
-      const along = y*rx - x*ry;
-      if (along<=0 || along>40) continue;
-      const hull = this.scene.hull(unit.id);
-      if (!hull) continue;
-      const width = Math.max(hull[1]-hull[0],hull[5]-hull[4])*.5;
-      if (Math.abs(x*rx + y*ry) > width + sweep + .18*along + 2) continue;
-      pitch = Math.max(pitch, Math.atan2(hull[3]+1.2, Math.max(1,along-width-2)));
+    for (let t=0;t<=1;t+=.5) {
+      const yaw = this.aim + this.orbit*this.sweepAngle(t*takeLength);
+      const rx = side*Math.cos(yaw), ry = side*Math.sin(yaw);
+      const wide = this.flank ? t : 1-t;
+      const px = reach*Math.sin(this.aim)+wide*this.pan.x;
+      const py = -reach*Math.cos(this.aim)+wide*this.pan.y;
+      const distance = this.scene.distance(field/(1-pullback*wide));
+      const depth = Math.max(1, distance+py*rx-px*ry);
+      const slope = (px*rx+py*ry)/depth;
+      for (const {unit} of cast) {
+        if (unit===lead || unit.flying || unit.stats.size<4) continue;
+        const x = unit.x-lead.x, y = unit.y-lead.y;
+        const along = y*rx - x*ry;
+        if (along<=0 || along>depth+unit.stats.size) continue;
+        const hull = this.scene.hull(unit.id);
+        if (!hull) continue;
+        // The barrel tip is not an opaque wall. Use the body behind the
+        // pivot and allow for the gap between orbit samples.
+        const width = Math.max(-hull[0],-hull[4],hull[5]) + .55 + .045*along;
+        if (Math.abs(x*rx+y*ry-slope*along) > width) continue;
+        pitch = Math.max(pitch, Math.atan2(hull[3]+.9-this.framing.lift, Math.max(1,along-width)));
+      }
     }
     return Math.min(pitch, Math.PI*.29);
+  }
+
+  /** The subjects can be close together while the orbiting lens crosses
+   * a walker behind them. Plan one smooth rise over its roof. A steeper
+   * obstacle calls for a cut at the end of the previous take. */
+  private bridgeClearance(from: Shot, to: Shot, startZoom: number, endZoom: number, span: number, side: number,
+                          units: readonly SimUnit[], visible: (u: SimUnit)=>boolean) {
+    if (!this.scene) return 0;
+    let rise = 0;
+    const turn = angleDiff(to.yaw,from.yaw);
+    for (let t=.125; t<1; t+=.125) {
+      const zoom = startZoom*(endZoom/startZoom)**t;
+      const yaw = from.yaw + turn*t;
+      const pitch = Math.max(pitchAt(zoom,true),from.minPitch+(to.minPitch-from.minPitch)*t);
+      const distance = this.scene.distance(span/zoom);
+      const arm = distance*Math.cos(pitch);
+      const x = from.x+(to.x-from.x)*t - side*arm*Math.sin(yaw);
+      const y = from.y+(to.y-from.y)*t + side*arm*Math.cos(yaw);
+      const height = from.lift+(to.lift-from.lift)*t + distance*Math.sin(pitch);
+      for (const u of units) {
+        if (u.stats.size<4 || u.flying || !visible(u)) continue;
+        const hull = this.scene.hull(u.id);
+        if (!hull || hull[3]+1.5 < height) continue;
+        const radius = Math.max(-hull[0],-hull[4],hull[5])+1.5;
+        if ((u.x-x)**2 + (u.y-y)**2 > radius*radius) continue;
+        rise = Math.max(rise,(hull[3]+1.5-height)/(4*t*(1-t)*arm));
+        if (rise>.24) return rise;
+      }
+    }
+    return rise;
   }
 
   shot(b: Battle, viewer: Side, dt: number): Shot | null {
@@ -244,7 +351,9 @@ export class BattleDirector {
       // as formations pass, or reveal a hidden enemy by avoiding it.
       const obstruction = (subject:SimUnit, yaw:number, close:boolean, distance=0, lift=0) => {
         const backX = -side * Math.sin(yaw), backY = side * Math.cos(yaw);
-        const travel = subject.moving ? takeLength*subject.stats.speed : 0;
+        // A stationary battery can finish its volley and start advancing
+        // partway through the take, carrying a low lens along with it.
+        const travel = distance ? takeLength*(subject.stats.speed ?? 0) : 0;
         let cost = 0;
         for (const other of b.units) {
           if (other === subject || !visible(other) || other.flying || other.stats.size < (close ? 2 : 3)) continue;
@@ -329,20 +438,29 @@ export class BattleDirector {
       this.recent.unshift({id:lead.id,chassis:lead.design?.chassis});
       if (this.recent.length > 3) this.recent.pop();
       if (opening) this.orbit = 1;
+      this.minPitch = 0;
       if (this.low && !opening) {
-        const cost = (dir: number) => {
+        const approach = (dir: number) => {
           const solid = lowCost(lead, this.aim, dir);
-          if (solid > .2) return Infinity;
-          return solid + this.approachCost(lead, this.aim + dir*orbitMid, side);
+          if (solid > .2) return {cost:Infinity,pitch:0};
+          const view = this.approach(lead, this.aim + dir*orbitMid, side, cast);
+          view.cost += solid;
+          return view;
         };
-        if (cost(this.orbit) > cost(-this.orbit) + .2) this.orbit *= -1;
+        const near = approach(this.orbit), far = approach(-this.orbit);
+        const flip = near.cost > far.cost + .2;
+        if (flip) this.orbit *= -1;
+        this.minPitch = (flip ? far : near).pitch;
       } else {
         const angle = this.orbit * this.sweepAngle(this.low ? 0 : takeLength*.5);
         if (obstruction(lead,this.aim+angle,this.flank || this.low) > obstruction(lead,this.aim-angle,this.flank || this.low) + .5)
           this.orbit *= -1;
       }
-      if (!this.low) this.pan = this.planPan(lead, candidates, side, chosen.slot);
-      this.minPitch = this.low ? 0 : this.clearPitch(lead, cast, side);
+      if (!this.low) {
+        this.pan = this.planPan(lead, candidates, side, chosen.slot);
+        this.fitPan(lead, side);
+        this.minPitch = this.clearPitch(lead, cast, side);
+      }
       // Bridge nearby engagements at a deliberate pan speed. Do not
       // sweep a low lens through intervening vehicles or spin it around.
       const previous = this.last;
@@ -351,20 +469,26 @@ export class BattleDirector {
         Math.hypot(lead.x-previous.x,lead.y-previous.y) > 21 ||
         Math.abs(angleDiff(startYaw,previous.yaw)) > 1.85);
       this.transition = cut ? undefined : previous;
+      if (this.transition) {
+        this.bridgeRise = undefined;
+        const arc = Math.abs(angleDiff(startYaw,this.transition.yaw));
+        const shift = Math.hypot(lead.x-this.transition.x,lead.y-this.transition.y);
+        this.bridgeTime = Math.min(2.5, Math.max(1.8,1.38*arc,.13*shift));
+      }
     }
     const yaw = this.aim + this.orbit*this.sweepAngle(this.age);
-    const reach = this.low ? .17*lead.stats.size : this.flank ? .48 + .24*lead.stats.size : Math.min(4, 1.25 + lead.stats.size*.6);
+    const reach = this.reach(lead);
     const sign = viewer === 0 ? 1 : -1;
     // Ease out along the battle line, then push back into the action
     // on the next take. Apply the same move to the hull-fit constraint
     // so the zoom remains visible on a giant without cropping its gun.
     const progress = ease(this.age/takeLength);
     const wide = this.low ? 0 : this.flank ? progress : 1-progress;
-    const scale = 1 - .42*wide;
+    const scale = 1 - pullback*wide;
     const shot: Shot = {
       x: lead.x + sign*reach*Math.sin(this.aim) + wide*this.pan.x,
       y: lead.y - sign*reach*Math.cos(this.aim) + wide*this.pan.y,
-      zoom: (lead.flying ? 5.6 : this.flank ? 23-2*lead.stats.size : 12-lead.stats.size)*scale,
+      zoom: this.zoom(lead)*scale,
       yaw, cut, ...this.framing, minField:this.framing.minField/scale, minPitch:this.minPitch,
     };
     // Follow the climbing aircraft while retaining the ground reference
@@ -372,14 +496,31 @@ export class BattleDirector {
     if (lead.flightLift) shot.lift += .65*lead.flightLift;
     const from = this.transition;
     if (from) {
-      const t = ease(this.age/1.8);
+      // Interpolate what was on screen. Mixing two nominal zooms and
+      // then applying the hull limits makes the lens kick as they cross.
+      const span = this.scene?.span?.();
+      const a = span && from.minField ? Math.min(from.zoom,span/from.minField) : from.zoom;
+      const z = span && shot.minField ? Math.min(shot.zoom,span/shot.minField) : shot.zoom;
+      if (this.bridgeRise===undefined) {
+        this.bridgeRise = span ? this.bridgeClearance(from,shot,a,z,span,sign,b.units,visible) : 0;
+        if (this.bridgeRise>.24) {
+          shot.cut = true;
+          this.transition = undefined;
+          this.last = shot;
+          return shot;
+        }
+      }
+      const t = ease(this.age/this.bridgeTime);
       shot.x = from.x + (shot.x-from.x)*t;
       shot.y = from.y + (shot.y-from.y)*t;
       shot.yaw = from.yaw + angleDiff(shot.yaw,from.yaw)*t;
       shot.lift = from.lift + (shot.lift-from.lift)*t;
       shot.minPitch = from.minPitch + (shot.minPitch-from.minPitch)*t;
-      shot.zoom = from.zoom * (shot.zoom/from.zoom)**t;
-      shot.minField = from.minField + (shot.minField-from.minField)*t;
+      shot.zoom = a * (z/a)**t;
+      shot.minField = span ? 0 : from.minField + (shot.minField-from.minField)*t;
+      if (this.bridgeRise) {
+        shot.minPitch = Math.max(shot.minPitch,pitchAt(shot.zoom,true)) + 4*t*(1-t)*this.bridgeRise;
+      }
       if (t===1) this.transition = undefined;
     }
     this.last = shot;

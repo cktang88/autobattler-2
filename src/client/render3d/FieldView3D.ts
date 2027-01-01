@@ -741,6 +741,7 @@ export class FieldView3D implements BattleView {
   setDirector(on: boolean, showcase = false): void {
     this.director = on ? new BattleDirector(showcase, {
       hull: id => this.bu.get(id)?.rig.hull,
+      span: () => this.directorSpan()/this.cam.minK,
       perimeter: (x,z,dx,dz,d,h) => perimeterPitch(0, this.map.id, x, z, dx, dz, d, h + (this.surface?.height(x,z) ?? 0)),
       distance: field => {
         const k = clamp(this.directorSpan()/field, this.cam.minK, this.cam.maxK);
@@ -1109,7 +1110,10 @@ export class FieldView3D implements BattleView {
     const D = this.cssH / (2 * k * Math.tan((FOV * Math.PI) / 360));
     // Look slightly up at the bearing from below it. On portrait screens
     // the lens backs out considerably, so cap the drop above the ground.
-    const lowPitch = -Math.min(.028, .44 * height / D);
+    // Ease the last fraction of the lift back into the low angle. A
+    // direct switch at zero would snap the horizon during a handoff.
+    const drop = Math.min(.028, .44 * height / D);
+    const lowPitch = this.minTakePitch - drop*(1-THREE.MathUtils.smoothstep(this.minTakePitch,0,.05));
     const pitch = Math.max(this.minTakePitch, pitchAt(k / c.minK, !!this.battle));
     const desired = this.tiltOn ? lerp(pitch,lowPitch,this.lowTake) : Math.PI / 2 - 1e-3;
     this.camera.aspect = this.cssW / Math.max(1, this.cssH);

@@ -1,0 +1,121 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { BattleDirector } from '../src/client/render3d/director.ts';
+import { FOV } from '../src/client/render3d/view3d.ts';
+import type { Battle } from '../src/shared/sim/battle.ts';
+
+const actor = (id:number,x:number,y:number,size:number,side=0) => ({
+  id,x,y,side,stats:{size,speed:0},alive:true,hitFlash:0,cloaked:false,
+  flying:false,moving:false,mounts:[{target:-1}],
+});
+type Actor = ReturnType<typeof actor>;
+const span = 60; // 96-cell battlefield fitted to the short screen edge
+const hulls = [
+  [0,0,0,0,0,0],[-.35,.38,0,.37,-.35,.35],[-.88,.9,0,.8,-.64,.64],
+  [-1.38,2.22,0,1.12,-.84,.84],[-2.48,3.49,0,2.37,-1.96,1.89],[-5.11,7.85,0,9.1,-4.98,4.98],
+] as const;
+
+function camera(units: Actor[], onDistance?:()=>void) {
+  const battle = {units} as unknown as Battle;
+  const lens = new BattleDirector(false,{
+    span:()=>span, distance:f=>{ onDistance?.(); return f/(2*Math.tan(FOV*Math.PI/360)); },
+    hull:id=>hulls[units[id].stats.size], wrecks:()=>[],
+  });
+  return (dt=.05) => lens.shot(battle,0,dt)!;
+}
+
+function firstTake(units: Actor[], onDistance?:()=>void) {
+  const next = camera(units,onDistance);
+  units[0].hitFlash = 1;
+  for (let n=0;n<141;n++) next();
+  units[0].hitFlash = 0;
+  units[1].hitFlash = 1;
+  return next;
+}
+
+test('a narrow flank pan holds the artillery and its barrel from the push-in to the wide end',()=>{
+  const gun = actor(1,48,48,3);
+  const next = firstTake([actor(0,12,80,1),gun,actor(2,48,28,1,1)]);
+  gun.mounts[0].target = 2;
+  let movement = 0, last = 0;
+  for (let n=0;n<140;n++) {
+    const shot = next();
+    assert.equal(shot.cut,n===0);
+    const half = .8*Math.max(shot.minField,span/shot.zoom);
+    const right = Math.sin(shot.yaw);
+    // Along the line of fire, positive local x projects toward -right.
+    const centre = (gun.y-shot.y)*right;
+    const hull = Math.abs(centre+1.38*right)+.84*Math.abs(Math.cos(shot.yaw));
+    assert.ok(hull<half && Math.abs(centre-2.22*right)<half);
+    if (n) movement += Math.abs(shot.y-last);
+    last = shot.y;
+  }
+  assert.ok(movement>1.5);
+});
+
+test('a broad pan past a pair of walkers stays low when both are outside the sightline',()=>{
+  const lead = actor(0,48,45,2);
+  lead.mounts[0].target = 1;
+  const next = camera([lead,actor(1,48,36,1,1),actor(2,57.6,45.1,5,1),actor(3,38.4,45.1,5,1)]);
+  assert.equal(next().minPitch,0);
+});
+
+test('a continuous move out of a hull-constrained zoom does not kick when the cap releases',()=>{
+  let probes=0;
+  const next = firstTake([actor(0,44,52,5),actor(1,49,50,2)],()=>{probes++;});
+  const start = next(), count=probes;
+  assert.ok(!start.cut && count>0);
+  for (let i=0;i<5;i++) assert.deepEqual(next(0),start);
+  let last = 0;
+  for (let n=0;n<52;n++) {
+    const shot = next();
+    assert.ok(!shot.cut);
+    const zoom = Math.min(shot.zoom,span/shot.minField);
+    if (n) assert.ok(Math.abs(Math.log(zoom/last))<.08);
+    last = zoom;
+  }
+  assert.equal(probes,count);
+  assert.ok(last>15);
+});
+
+test('a tall walker between the camera positions prevents a fly-through only when visible',()=>{
+  const handoff = (cloaked:boolean) => firstTake([
+    actor(0,30,48,2),actor(1,48,48,2),{...actor(2,36,59,5,1),cloaked},
+  ])();
+  assert.ok(handoff(false).cut);
+  assert.ok(!handoff(true).cut);
+});
+
+test('low takes lift above a drone swarm once, leaving a lone aircraft or a hidden swarm alone',()=>{
+  const angle = 2.284;
+  const drones = (count:number,cloaked=false) => {
+    const units = [actor(0,12,82,1),actor(1,48,48,4)];
+    for (const sign of [-1,1]) for (let i=0;i<count;i++) {
+      const r = 3+1.3*i;
+      const flight = actor(units.length,48+sign*r*Math.sin(angle),48+r*Math.cos(angle),1,1);
+      units.push({...flight,flying:true,cloaked});
+    }
+    const next = firstTake(units);
+    const low = next();
+    assert.ok(low.field>0);
+    for (const u of units) if (u.flying) u.y=10;
+    for (let i=0;i<90;i++) assert.equal(next().minPitch,low.minPitch);
+    return low.minPitch;
+  };
+  assert.equal(drones(1),0);
+  assert.equal(drones(4,true),0);
+  const rise = drones(4);
+  assert.ok(rise>=.05 && rise<.15);
+});
+
+test('a stopped firing platform can resume its advance during a low shot',()=>{
+  const angle = 2.284;
+  const lead = actor(1,48,60,5);
+  lead.stats.speed = .85;
+  const other = actor(2,48-41*Math.sin(angle),60+41*Math.cos(angle),5,1);
+  other.moving = true;
+  other.stats.speed = .85;
+  const next = firstTake([actor(0,14,85,1),lead,other]);
+  const shot = next();
+  assert.ok(shot.field>0 && shot.yaw< -2);
+});
