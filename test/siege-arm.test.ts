@@ -93,3 +93,48 @@ test('a lone cannon seats on both large fork journals while its slide recoils fr
     }
   }
 })
+
+test('mixed Titan clears both returning breeches and the crossing cannon at full traverse',()=>{
+  const d={id:'mixed',name:'Titan',chassis:'titan',mobility:'titanlegs',mounts:['annihilator','siegeplasma','cannon',null,null]}
+  const rig=buildFoundryUnit(d,0,false,()=>new T.Mesh())
+  const [,arm,chin]=rig.turrets
+  const mesh:Record<string,T.Mesh>={}
+  rig.root.traverse(o=>{
+    if(o instanceof T.Mesh)mesh[o.name==='hull' ? o.parent!.userData.torso?'chest':o.parent!.name : o.name]=o
+  })
+  const clear=(a:string,b:string)=>assert.equal(strikes(mesh[a],mesh[b]),false,
+    [a,b,arm.yaw.rotation.y,arm.pitch.rotation.z,chin.pitch.rotation.z].join('/'))
+  for(const side of [-1,1]){
+    arm.yaw.rotation.y=side*arm.shoulderArc!
+    chin.yaw.rotation.y=-side*chin.shoulderArc!
+    // At a shallow tilt the plasma heel passes the sleeve. In
+    // depression the near shoulder of the chamber passes the ram.
+    for(const pitch of [-1.15,-.86,-.18,0,.17,.67,1.32]){
+      arm.pitch.rotation.z=pitch
+      rig.root.updateMatrixWorld(true)
+      clear('1receiver','sleeve1:'+side)
+      clear('1receiver','ram1:'+side)
+    }
+  }
+  // The closest approach of the tubes is not at matching elevations.
+  for(const pitch of [0,.065,.12]){
+    arm.pitch.rotation.z=pitch
+    chin.pitch.rotation.z=-.52
+    rig.root.updateMatrixWorld(true)
+    clear('2slide','1slide')
+  }
+  recoilKick(chin,3)
+  recoilRelax(chin,chin.cycle!.duration*.36)
+  for(const yaw of [-chin.shoulderArc!,0,chin.shoulderArc!]){
+    chin.yaw.rotation.y=yaw
+    for(const pitch of [-1.34,-.25,0,.25,1.32]){
+      chin.pitch.rotation.z=pitch
+      rig.root.updateMatrixWorld(true)
+      clear('chest','2action')
+      clear('chest','2receiver')
+      clear('2receiver','bearing2fork')
+      clear('2action','bearing2fork')
+      clear('2slide','bearing2')
+    }
+  }
+})

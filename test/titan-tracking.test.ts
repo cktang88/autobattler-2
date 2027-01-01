@@ -4,6 +4,7 @@ import { Vector3 } from 'three';
 import { foundryEnabled, setFoundryEnabled } from '../src/client/foundry-mode.ts';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 import { UnitLayer } from '../src/client/render3d/units-adapter.ts';
+import { withinStops } from '../src/client/render3d/plateTarget.ts';
 import { frameErrors } from '../src/shared/frames.ts';
 import { Battle } from '../src/shared/sim/battle.ts';
 import { stationOffsets } from '../src/shared/sim/stations.ts';
@@ -114,6 +115,35 @@ test('Titan hands off tracking to each live bore without swinging the waist or c
     pose();
     assert.equal(rig.blocked(1),true);
     assert.ok(Math.abs(heading-waist.rotation.y)<1e-8);
+    // A near Goliath's fender can be outside the chin traverse even
+    // when the shot onto its centre is legal on the moving waist.
+    for(const [slot,center,outer] of [[2,.30,.38],[1,.54,.24]]){
+      const gun=rig.turrets[slot]!,pivot=new Vector3().setFromMatrixPosition(gun.pitch.matrixWorld);
+      const at=(yaw:number)=>{
+        const a=gun.yaw.rotation.y-yaw;
+        return new Vector3(11*Math.cos(a),-6,11*Math.sin(a)).applyMatrix4(gun.yaw.matrixWorld);
+      };
+      for(const sign of [-1,1]){
+        const aim=at(sign*center);
+        assert.ok(withinStops(rig,slot,pivot,aim,aim));
+        assert.ok(withinStops(rig,slot,pivot,at(sign*(center-.035)),aim));
+        assert.equal(withinStops(rig,slot,pivot,at(sign*outer),aim),false);
+      }
+    }
     layer.release(rig);
   }
+});
+
+test('a mixed Titan brings every gun to bear after a target moves under the wrist',()=>{
+  const b=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+  b.spawnBlock(0,1,{id:'t',name:'Titan',chassis:'titan',mobility:'titanlegs',
+    mounts:['annihilator','siegeplasma','cannon',null,null]},1,[{x:48,y:46}]);
+  b.spawnBlock(1,2,{id:'w',name:'Warden',chassis:'warden',mobility:'treads',mounts:[null,'sensor']},
+    3,[{x:51.52,y:42.83}],90);
+  const fired=new Set<number>();
+  for(let i=0;i<180&&!b.done;i++){
+    b.step();
+    for(const e of b.events)if(e.t==='fire'&&e.unit===0)fired.add(e.mount);
+  }
+  assert.deepEqual(fired,new Set([0,1,2]));
 });

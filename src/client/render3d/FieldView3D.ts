@@ -1683,7 +1683,7 @@ export class FieldView3D implements BattleView {
     if(!surveyPlate(target,this.cam.k,optical))return;
     const lock=(shooter.locks??=[])[slot]??=new PlateTarget();
     const site=lock.track(victim.id,target,_pin,this.curTick,ceiling);
-    if(site && withinStops(shooter.rig,slot,_pin,site.point))return site;
+    if(site && withinStops(shooter.rig,slot,_pin,site.point,target.root.position))return site;
   }
 
   /** Pose a live optical contact before solving its gun. Mark on entry
@@ -1810,6 +1810,9 @@ export class FieldView3D implements BattleView {
     }
     let primed=0;
     const load=rig.tpl?.suspension?.balance;
+    // A zero-time deployment preview precedes the first motor order.
+    // Seat a Titan on its opening elevation before it can fire at tick 2.
+    const opening=load && u.design.chassis==='titan' && this.curTick===1;
     if(load && c && pr && this.curTick-this.prevTick===1) {
       // Events occur at the new tick. Carry motor velocity through
       // subframes so the waist has actually arrived at release. Other
@@ -1860,9 +1863,16 @@ export class FieldView3D implements BattleView {
           // twice. Preserve the encoder's slew when switching enemies.
           const p=nearby.point;
           const diff=normAng(Math.atan2(p.z+at.y-az-_pin.z,p.x+at.x-ax-_pin.x)-bearing);
-          if(Math.abs(diff)<.66){
+          const aligned=Math.abs(diff)<.66;
+          if(aligned || (arm && hull==='titan' && i===load.lead)){
             const entry=(v.bearings??=[])[i]??={pin:stationOffsets(u.design,u.stats.size)[i],point:new THREE.Vector3()};
-            track=entry.point.set(p.x+at.x-ax,p.y,p.z+at.y-az);
+            if(aligned)track=entry.point.set(p.x+at.x-ax,p.y,p.z+at.y-az);
+            else {
+              // Match the contact's elevation as the torso turns. Keep
+              // the arm facing ahead until the plate enters its arc.
+              const range=Math.hypot(p.x-x,p.z-y);
+              track=entry.point.set(x+Math.cos(bearing)*range,p.y,y+Math.sin(bearing)*range);
+            }
           }
         } else if (def.projectile==='rocket' && !u.flying) {
           if (target?.alive) rig.elevate(i,rocketPitch(Math.hypot(target.x-x,target.y-y)),dt,9);
@@ -2080,7 +2090,7 @@ export class FieldView3D implements BattleView {
       } else {
         if (line) v.fireLines![i]=undefined;
         if (track) {
-          const step=(load||stabilized) && !hadPose ? 1 : dt;
+          const step=opening || ((load||stabilized) && !hadPose) ? 1 : dt;
           rig.trackBearing(i,track,step);
           if (common>=0) rig.trackBearing(common,track,step,true);
         }
@@ -2109,7 +2119,7 @@ export class FieldView3D implements BattleView {
       } else if (hpF < 0.5) { tr *= 0.9; tg *= 0.88; tb *= 0.86; }
     }
     rig.tr = tr; rig.tg = tg; rig.tb = tb;
-    if (load) rig.guideWeapons(mounts,ang,hadPose ? dt : 1);
+    if (load) rig.guideWeapons(mounts,ang,hadPose && !opening ? dt : 1);
     rig.update(dt);
     v.posed = true;
     if(gunOnly)return;

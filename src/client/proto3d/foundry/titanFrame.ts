@@ -164,7 +164,8 @@ function director(m:Mill,far:boolean) {
 
 export const titanShoulderX=-.051;
 export function titanShoulderY(side:number){return side<0?.297:.284}
-export const titanSwivel=.061;
+// Keep the full .113 W sweep of the open breech ahead of the yaw drive.
+export const titanChinFork=.150;
 export function titanHalfAxle(slot:number){return slot===0?.117:.111}
 
 function shoulder(g:T.Group,m:Mill,s:number,far:boolean){
@@ -347,7 +348,7 @@ export function titanClaw(far:boolean) {
 }
 
 
-export function titanFrame(far:boolean,right:boolean,left:boolean,chin:boolean,aa:boolean) {
+export function titanFrame(far:boolean,chin:boolean,aa:boolean) {
   const g=new T.Group(),m=forge(far,1);
   m.turn('steel',[0,-2,0],[0,66,0],98,81,35);
   m.turn('recess',[0,28,0],[0,171,0],68,90,32);
@@ -357,9 +358,10 @@ export function titanFrame(far:boolean,right:boolean,left:boolean,chin:boolean,a
   breastplate(m,far);
   if(!aa)director(m,far);
   if(chin){
-    m.stock('steel',[[97,91,149,48],[197,103,167,55],[269,116,165,36]],.33);
-    m.turn('recess',[269,109,0],[269,151,0],28,36,22);
-    m.turn('steel',[269,113,0],[269,123,0],34,34,23);
+    const x=1000*(TITAN_AXES.chin[0]-titanChinFork);
+    m.stock('steel',[[97,91,149,48],[179,103,167,55],[x,116,165,31]],.33);
+    m.turn('recess',[x,109,0],[x,151,0],21,26,22);
+    m.turn('steel',[x,113,0],[x,123,0],24,24,23);
   }
   if(aa){
     m.stock('steel',[[-28,275,345,55],[48,311,381,80],[137,305,399,61],[189,337,386,49]],.31);
@@ -423,12 +425,6 @@ export function titanFrame(far:boolean,right:boolean,left:boolean,chin:boolean,a
     rotor.add(bearing.finish());
     rotor.position.x=titanShoulderX-.005;
     g.add(rotor);
-    if(s>0 && right && left){
-      const [lead,height,span]=TITAN_AXES.left;
-      const x=(lead-titanSwivel)*1000,y=height*1000,z=span*1000;
-      h.turn('steel',[x,y-39,z],[x,y+28,z],15,14,20);
-      h.turn('recess',[x,y-16,z],[x,y+11,z],17,17,23);
-    }
     collar(g,h,s,far,aa);
     exchanger(g,h,s,far,aa);
     g.add(h.finish());
@@ -437,7 +433,27 @@ export function titanFrame(far:boolean,right:boolean,left:boolean,chin:boolean,a
   return g;
 }
 
-// The chin gun and flak station use a compact split ball race.
+// The chin's sliding block drops below the chamber. Seat the cradle on
+// two stub axles so the entire channel behind and below the gun is open.
+export function titanChinCuff(far:boolean){
+  const g=new T.Group();
+  for(const s of [-1,1]){
+    const m=forge(far,s);
+    m.turn('steel',[0,0,23],[0,0,54],16,19,22);
+    m.turn('recess',[0,0,37],[0,0,46],25,24,22);
+    m.panel('steel',34,8,[[-62,-12],[-28,-25],[19,-20],[37,1],[11,26],[-43,21]]);
+    m.panel('armor',39,7,[[-58,-6],[-36,-19],[-13,-12],[-22,18],[-43,23]]);
+    if(!far){
+      m.turn('brass',[0,0,45],[0,0,48],19,19,23);
+      m.bolt(-45,9,46,4,true);
+      m.bolt(-29,-9,46,3,true);
+    }
+    g.add(m.finish());
+  }
+  return g;
+}
+
+// The roof flak station uses a compact split ball race.
 export function titanCuff(far:boolean){
   const g=new T.Group();
   const m=forge(far,1);
@@ -464,8 +480,8 @@ export function titanCuff(far:boolean){
 }
 
 // Swivel fork between the auxiliary station and its pitch journals.
-export function titanClevis(far:boolean,lead:number){
-  const g=new T.Group(),x=lead*1000,d=48;
+export function titanClevis(far:boolean,lead:number,chin:boolean){
+  const g=new T.Group(),x=lead*1000,d=chin?62:48;
   for(const s of [-1,1]){
     const m=forge(far,s);
     m.turn('steel',[0,0,8],[0,0,d],d*.37,d*.45,18);

@@ -4,7 +4,7 @@
 export const TITAN_AXES = {
   right:[.264,.048,-.357],
   left:[.331,.021,.367],
-  chin:[.335,.119,0],
+  chin:[.387,.119,0],
   flak:[.252,.427,0],
 } as const;
 

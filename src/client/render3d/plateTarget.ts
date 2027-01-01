@@ -1,9 +1,9 @@
-import { Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import type { Rig } from './units-adapter.ts';
 import { ArmorSocket } from './statusPatch.ts';
 import { nearestPlate, surfaceStop } from './bore-clearance.ts';
 
-const closest=new Vector3(), ray=new Vector3(), stop=new Vector3();
+const closest=new Vector3(), ray=new Vector3(), stop=new Vector3(), inverse=new Matrix4();
 
 /** A bullet keeps its heading when a knee lifts or a turret swings.
  * Check the remaining lane against the impact pose. Keep the original
@@ -84,9 +84,22 @@ export class PlateTarget {
 /** A shoulder, low skirt or rear deck can mask the very nearest point.
  * Keep the lane already cleared by the simulation in that case. The final
  * traverse and barrel obstruction checks still run on the actual pose. */
-export function withinStops(shooter:Rig, mount:number, pin:Vector3, target:Vector3) {
+export function withinStops(shooter:Rig, mount:number, pin:Vector3, target:Vector3, center?:Vector3) {
   const gun=shooter.turrets[mount];
   if(!gun || gun.fixed || gun.coupled)return false;
+  if(gun.host!==undefined && gun.shoulderArc && shooter.tpl.design.chassis==='titan'){
+    // The wrist travels with the waist. Its yaw axis lies *behind* the
+    // trunnion and rolls with the suspension. Leave room for one motor
+    // step and reject plates that would demand a sudden turn on release.
+    ray.copy(target).applyMatrix4(inverse.copy(gun.yaw.matrixWorld).invert());
+    const angle=Math.atan2(ray.z,ray.x);
+    if(Math.abs(gun.yaw.rotation.y-angle)>gun.shoulderArc-.025)return false;
+    if(center){
+      stop.copy(center).applyMatrix4(inverse);
+      const delta=Math.atan2(ray.z*stop.x-ray.x*stop.z,ray.x*stop.x+ray.z*stop.z);
+      if(Math.abs(delta)>.09)return false;
+    }
+  }
   const dx=target.x-pin.x, dz=target.z-pin.z;
   const heading=Math.atan2(dz,dx)+shooter.root.rotation.y;
   const yaw=Math.atan2(Math.sin(heading),Math.cos(heading));

@@ -52,12 +52,21 @@ test('Titan carries its guns below the shoulders and slews the whole torso with 
           assert.ok((slot===0?-1:1)*p.z>rig.W*.32,label)
           assert.ok(p.y<rig.W,label)
         }
-        // Find the load path under the rotating wrist, excluding the
-        // gun and the cuff. Every yaw axis seats on metal at rest.
-        const a=t.yaw.getWorldPosition(new T.Vector3()),b=a.clone()
-        a.y+=rig.W*.04
-        b.y-=rig.W*.04
-        assert.equal(obstacle(solids,undefined,i,a,b)?.name,'hull',label)
+        // The service arm transfers recoil through both cheeks. Its
+        // virtual yaw axis must not require a post through the slide.
+        if(slot===1){
+          const at=(z:number)=>new T.Vector3(-.042,-.012,z).multiplyScalar(rig.W).applyMatrix4(t.pitch.matrixWorld)
+          for(const s of [-1,1]){
+            const support=obstacle(solids,undefined,i,at(s*.16),at(s*.075))
+            assert.equal(support?.parent?.name,'ram1:'+s,label)
+          }
+        }
+        if(slot!==1 || i===0){
+          const a=t.yaw.getWorldPosition(new T.Vector3()),b=a.clone()
+          a.y+=rig.W*.04
+          b.y-=rig.W*.04
+          assert.equal(obstacle(solids,undefined,i,a,b)?.name,'hull',label)
+        }
       }
       // Now include even the gun's own bearing in the collision check.
       meshes.forEach((m,i)=>{if(m.name.startsWith('bearing'))solids.owner[i]=-1})
