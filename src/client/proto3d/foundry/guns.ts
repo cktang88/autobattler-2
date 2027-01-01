@@ -14,6 +14,7 @@ import {annihilator} from './annihilator.ts';
 import {stormProjector} from './stormProjectors.ts';
 import {flightCassette} from './flightCassette.ts';
 import {flightSleeve} from './flightYokes.ts';
+import {viperGuard} from './viperMount.ts';
 import {payloadBay} from './payloadBay.ts';
 import {infernoProjector,siegeProjector} from './thermalProjectors.ts';
 import * as THREE from 'three';
@@ -57,6 +58,8 @@ export function buildGun(kind:string, seed:number, far:boolean, chassis='', flan
     const hinge=part.userData.machine;
     if(hinge?.[0]===3)part.userData.machine=[3,hinge[1]+lead,hinge[2],hinge[3]];
   });
+  if(chassis==='gunship' && (kind==='ac40'||kind==='cannon75'||kind==='tesla'))
+    gun.add(...viperGuard(far,aspect,kind));
   return gun;
 }
 
@@ -848,7 +851,18 @@ function gunGeometry(kind:string, seed:number, far:boolean, chassis:string, flan
   const wingCassette=(chassis==='heavyheli'||chassis==='gunship')&&(id==='rockets'||id==='swarm');
   // Isolated cradle, rear locking cap and replaceable cheek plates.
   if(!wingCassette){
-    plate('rubber',-.304,.235,-.145,0,.07,.28,1,0,.16);
+    if(chassis==='gunship'){
+      // The isolation pad faces down on Viper. Trap it behind a flush
+      // skid plate with a removable belly door between the two rails.
+      if(far)plate('steel',-.304,.235,-.145,0,.07,.28,1,0,.16);
+      else{
+        plate('rubber',-.304,.235,-.134,0,.05,.28,1,0,.16);
+        plate('steel',-.296,.223,-.159,0,.028,.254,.91,0,.18);
+        plate('armor',-.239,.134,-.17,0,.02,.15,.87,0,.2);
+        for(const side of sides)for(const x of [-.243,.117])
+          tube('machined',x,x+.036,-.172,side*.098,.008,.008,8);
+      }
+    }else plate('rubber',-.304,.235,-.145,0,.07,.28,1,0,.16);
     plate('steel',-.322,.265,0,0,.317,.332,.96);
     plate('recess',-.35,-.313,0,0,.251,.284);
     plate('armor',-.317,-.159,.01,0,.322,.361,1,.12);

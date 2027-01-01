@@ -1,6 +1,7 @@
 import { makeShell, type Frame, type Point, type Surface } from './hulls.ts';
 import { rotaryTools } from './rotaryTools.ts';
 import { slide } from './actuator.ts';
+import { viperBearing } from './viperMount.ts';
 import { collar, turn, type Bench } from './storeMachining.ts';
 import type { AirframeTools } from './aviation.ts';
 
@@ -66,26 +67,44 @@ export function flightSleeve(t:Bench,id:string,gun:string,y:number,z:number,r:nu
  * on the elevation pin. Keep the central sweep clear of cheek structure,
  * including the retreat of the breech when the gun looks up. */
 export function ventralBearing(id:string, hang:number, height:number, breadth:number, far:boolean) {
-  if (!['drone','gunship','heavyheli','strategic','superfortress'].includes(id)) return;
+  if(id==='gunship')return viperBearing(hang,height,breadth,far);
+  if (!['drone','heavyheli','strategic','superfortress'].includes(id)) return;
   const {tools,finish}=makeShell(far);
   const {pod,shaft}=rotaryTools(tools,far);
   const {disc,loft,attach}=tools;
   const h=height/breadth, seat=hang*h, y=seat-.018*h;
   const light=id==='drone', swept=id==='strategic', transport=id==='superfortress';
   const n=far?10:20;
-  const r=light?.361:swept?.437:.411;
-  disc('steel',0,y,0,r,.019*h,n);
-  if(!far){
-    disc('recess',0,seat-.008*h,0,r*1.038,.009*h,n);
-    disc('trim',0,seat-.012*h,0,r*1.018,.004*h,n);
-    disc('recess',0,y-.004*h,0,r*.862,.005*h,n);
+  const r=light?.399:swept?.437:.411;
+  if(light){
+    // The elevation drive needs more than just a clear bore. Undercut
+    // the front of the *moving* thrust washer. The upper receiver can
+    // now climb between the cheeks without clipping a solid round disc.
+    const ring=(v:number,span:number,lead:number):Point[]=>Array.from({length:n},(_,i)=>{
+      const a=(i+.5)*Math.PI*2/n;
+      return [Math.min(lead,span*Math.sin(a)),v,span*Math.cos(a)];
+    });
+    const steps=(v:number,d:number,w:number,x:number,dx:number)=>[
+      ring(v,w,x),ring(v+d,w,x+dx)];
+    tools.shell('steel',steps(y,.019*h,r,.053,.121));
+    if(!far){
+      tools.shell('machined',steps(y+.006*h,.003*h,1.01*r,.089,.019));
+      tools.shell('recess',steps(y+.009*h,.006*h,1.031*r,.106,.039));
+    }
+  }else{
+    disc('steel',0,y,0,r,.019*h,n);
+    if(!far){
+      disc('recess',0,seat-.008*h,0,r*1.038,.009*h,n);
+      disc('trim',0,seat-.012*h,0,r*1.018,.004*h,n);
+      disc('recess',0,y-.004*h,0,r*.862,.005*h,n);
+    }
   }
   // A full axle would cut through the feed. The two stub axles reach
   // into the original side bosses without bridging the barrel centre.
   for(const side of [-1,1]){
     const roller=(tag:Surface,x:number,v:number,z:number,end:number,r:number,sides=12,taper=1)=>
       shaft(tag,[x,v,z],[x,v,end],r,side,far?7:sides,r*taper);
-    const pin=light?.099:transport?.158:.128;
+    const pin=light?.114:transport?.158:.128;
     roller('steel',0,0,.134,.398,pin,16,.94);
     const cap=(size:number,z:number)=>{
       roller('recess',0,0,z-.019,z+.016,size,16);
@@ -130,41 +149,6 @@ export function ventralBearing(id:string, hang:number, height:number, breadth:nu
       roller('trim',-.181,y*.494,.491,.498,.032,6);
       continue;
     }
-    if(id==='gunship'){
-      // Viper. A raked inverted A leaves a slot between the traction
-      // strut and the aft hydraulic jack. The slide runs in the front leg.
-      const foot=.284+.161*y;
-      pod('steel',[[-.127,-.037,.094,.054,.331],[.012,-.126,.208,.073,.344],
-        [.148,-.048,.689*y,.067,.351],[foot,.621*y,1.054*y,.058,.32],
-        [foot+.089,.829*y,y,.029,.293]],side,.56,far?6:10);
-      pod('armor',[[-.094,-.068,.093,.026,.394],[.031,-.103,.204,.052,.409],
-        [.212,.226*y,.717*y,.05,.397],[foot+.038,.806*y,.97*y,.023,.357]],side,.59,far?6:10);
-      shaft('steel',[-.248,y,.311],[-.061,.038,.341],.071,side,far?6:12,.049);
-      // The ammunition bend and its outer guard occupy the rear half
-      // of each fork. Keep a window open over the hydraulic rod.
-      pod('steel',[[-.422,.641*y,.873*y,.039,.27],[-.289,.298*y,.943*y,.088,.316],
-        [-.161,.128*y,.992*y,.083,.336],[-.036,.293*y,.951*y,.048,.35],
-        [.121,.678*y,.916*y,.027,.343]],side,.49,far?6:12);
-      pod('armor',[[-.362,.544*y,.897*y,.023,.34],[-.251,.433*y,.94*y,.058,.379],
-        [-.091,.527*y,.931*y,.061,.399],[.132,.802*y,.927*y,.031,.363]],side,.64,far?6:12);
-      if(far)continue;
-      roller('steel',-.27,y*.71,.411,.461,.101,14,.93);
-      roller('recess',-.27,y*.71,.46,.474,.076,12);
-      roller('trim',-.27,y*.71,.474,.49,.046,8);
-      shaft('trim',[-.149,y*.769,.458],[.099,y*.886,.401],.017,side,8);
-      loft('armor',[[-.071,.11*y,.197*y,.022,.442],[.047,.132*y,.508*y,.039,.463],
-        [.171,.402*y,.691*y,.034,.439],[.301,.757*y,.84*y,.014,.382]],side,.241);
-      cap(.121,.44);
-      link([-.239,y*.893,.403],[-.027,.048,.448],.054);
-      loft('recess',[[.085,.063,.169,.021,.446],[.175,.225*y,.509*y,.019,.448],
-        [.344,.72*y,.78*y,.012,.409]],side,.17);
-      const shoe=makeShell(false);
-      rotaryTools(shoe.tools,false).shaft('trim',[.16,y*.317,.467],[.279,y*.624,.44],.022,side,8);
-      attach(slide(shoe.finish(),'recoil',-.061,-.122*y,side*.009));
-      roller('steel',.302,y*.755,.328,.423,.054,10);
-      roller('trim',.302,y*.755,.422,.432,.026,6);
-      continue;
-    }
     if(id==='heavyheli'){
       // Valkyrie. A forked rear casting takes the load out to the two
       // nacelle bearings. The feed drum sits behind a forward bash guard.
@@ -187,19 +171,57 @@ export function ventralBearing(id:string, hang:number, height:number, breadth:nu
       continue;
     }
     if(light){
-      // The scout's split carrier sits inside the duct width. A short
-      // telescopic lock braces the wishbone behind the optical head.
-      pod('armor',[[-.151,.768*y,1.016*y,.051,.274],[-.079,-.065,1.039*y,.063,.329],
-        [.076,-.091,.934*y,.058,.324],[.228,.617*y,.943*y,.039,.29]],side,.52,far?6:10);
-      shaft('steel',[.033,.027,.363],[.342,y*.731,.281],.066,side,far?6:10,.053);
+      // A shallow keel fork follows the angle of the scout's nose. The
+      // twin feed bends outboard behind each cheek. Keep all the armour
+      // beyond the wide grenade drum and the lower rocket cell on tilt.
+      const saddle:Frame[]=[
+        [-.359,.69*y,.877*y,.031,.344],[-.268,.356*y,.975*y,.063,.356],
+        [-.161,-.021,.995*y,.071,.358],[-.047,-.142,1.008*y,.079,.364],
+        [.086,-.121,1.006*y,.077,.363],[.296,.083*y,.935*y,.065,.352],
+        [.498,.355*y,.753*y,.053,.346],[.581,.503*y,.662*y,.027,.338]];
+      pod('steel',saddle,side,.44,far?6:14);
+      // The outer cover splits at the pin. The lower seam follows the
+      // bore, with a turned-back lip over the reduction gear in the nose.
+      const cover:Frame[]=[
+        [-.191,.54*y,.954*y,.022,.413],[-.074,.382*y,.985*y,.04,.432],
+        [.114,.058*y,.946*y,.054,.438],[.274,.14*y,.882*y,.049,.416],
+        [.476,.4*y,.726*y,.044,.389],[.558,.509*y,.638*y,.021,.367]];
+      pod('armor',cover,side,.51,far?6:14);
+      roller('blued',0,0,.334,.462,.151,far?8:22,.87);
       if(far)continue;
-      loft('steel',[[-.296,y*.812,y*.953,.036,.312],[-.231,.751*y,y*1.016,.054,.288],
-        [-.091,.811*y,y*1.024,.059,.267]],side,.227);
-      link([-.261,.892*y,.334],[-.036,.037,.401],.039);
-      cap(.088,.392);
-      roller('recess',.007,.602*y,.354,.419,.084,10);
-      roller('glass',.007,.602*y,.417,.433,.062,12,.88);
-      shaft('steel',[.246,.497*y,.328],[.105,.154*y,.395],.023,side,8);
+      // Expose the heat spreader along the seam of the feed cover.
+      loft('titanium',[[.112,.739*y,.901*y,.011,.48],[.266,.707*y,.842*y,.017,.456],
+        [.46,.669*y,.721*y,.01,.412]],side,.27);
+      loft('blued',[[-.085,.496*y,.937*y,.012,.47],[-.019,.324*y,.918*y,.019,.476],
+        [.037,.471*y,.881*y,.016,.484],[.061,.749*y,.869*y,.009,.487]],side,.18);
+      roller('titanium',-.009,.682*y,.47,.503,.045,14);
+      roller('recess',-.009,.682*y,.501,.506,.023,6);
+      // Captured end cap, with exposed flats for a socket. The sealing
+      // flange is relieved around the aft electric harness.
+      roller('titanium',0,0,.453,.476,.121,22,.901);
+      roller('recess',0,0,.475,.486,.093,20);
+      roller('blued',0,0,.484,.502,.071,14,.92);
+      roller('machined',0,0,.499,.509,.044,6);
+      roller('recess',0,0,.508,.51,.019,6);
+      // The rear cap is removable without disturbing the trunnion.
+      loft('composite',[[-.348,.696*y,.825*y,.018,.371],[-.241,.352*y,.928*y,.051,.397],
+        [-.175,.173*y,.854*y,.043,.418],[-.099,.351*y,.643*y,.026,.431]],side,.27);
+      shaft('blued',[-.242,.856*y,.433],[-.148,.232*y,.453],.041,side,10,.03);
+      shaft('titanium',[-.212,.657*y,.441],[-.187,.493*y,.446],.042,side,12,.037);
+      roller('steel',-.151,.241*y,.405,.475,.047);
+      roller('machined',-.151,.241*y,.474,.484,.021,6);
+      // Access slide on the cartridge drive. Two guides remain attached
+      // to the casting while the polished plunger cycles with the feed.
+      loft('recess',[[.126,.419*y,.635*y,.016,.481],[.172,.358*y,.646*y,.018,.475],
+        [.374,.462*y,.643*y,.019,.438],[.434,.533*y,.607*y,.009,.426]],side,.24);
+      roller('steel',.182,.504*y,.458,.496,.035);
+      const slidePin=makeShell(false);
+      rotaryTools(slidePin.tools,false).shaft('machined',[.222,.506*y,.486],[.359,.561*y,.456],.012,side,8);
+      attach(slide(slidePin.finish(),'feed',-.047,-.02*y,side*.01));
+      for(const [x,v,z] of [[.083,.798,.49],[.421,.588,.449]]){
+        roller('blued',x,v*y,z-.021,z+.003,.021,9);
+        roller('trim',x,v*y,z+.001,z+.007,.011,6);
+      }
       continue;
     }
     // Superfortress gun deck. A pair of longitudinal recoil cylinders

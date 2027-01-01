@@ -29,7 +29,7 @@ export interface Battery {
   finish:[number,number]
   // The pitch frame can carry additional guides and cheek pieces. Mount
   // these in receiver coordinates so they share its draw call and pose.
-  fit:(gun:string,side:number)=>{length:number,breadth:number,guard?:T.Group,weapon?:T.Group}
+  fit:(gun:string,side:number)=>{length:number,breadth:number,guard?:T.Group,weapon?:T.Group,yoke?:T.Group}
 }
 
 // The barrel kit is made in axes of firing length and breech diameter.
@@ -120,7 +120,13 @@ export function fieldBattery(d:Design,team:0|1,far:boolean,L:number,W:number,S:n
     }
     if (t.host!==undefined && kit.convergence) t.shoulderArc=kit.convergence
     const side=Math.sign(pin.y)||1
-    const {length,breadth,guard,weapon}=kit.fit(mod.id,side)
+    const {length,breadth,guard,weapon,yoke}=kit.fit(mod.id,side)
+    // A converging bearing carries its own fork. Turn those cheeks with
+    // the secondary station while its receiver pitches between them.
+    if(yoke){
+      yoke.position.copy(pitch.position)
+      bake('bearing'+i,yoke,yaw)
+    }
     const gun=weapon??buildGun(mod.id,seed,far,d.chassis,side,length/breadth)
     if(gun.userData.countedFeed)t.spent=0
     if(guard)attach(gun,guard,length,breadth)

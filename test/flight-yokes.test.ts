@@ -6,7 +6,7 @@ import { buildFoundryUnit } from '../src/client/proto3d/foundry/index.ts';
 import { ventralBearing } from '../src/client/proto3d/foundry/flightYokes.ts';
 
 const fits: [string,string,(string|null)[],number][] = [
-  ['drone','rotor',['twinmg'],0],
+  ['drone','rotor',['twinmg'],12],
   ['gunship','rotor',['ac40','ac40'],16],
   ['heavyheli','rotor',['autocannon','autocannon'],12],
   ['strategic','jet',['cannon',null,'bombs'],32],

@@ -1,8 +1,10 @@
-import {MathUtils} from 'three'
+import {MathUtils,Mesh} from 'three'
+import {buildGun} from './guns.ts'
 import type {Battery} from './fieldBattery.ts'
+import {strikerRotary} from './strikerRotary.ts'
 import {strikerDrive} from './strikerDrive.ts'
 import {strikerFeed} from './lightCarriages.ts'
-import {billet,type Carving} from './outriderMill.ts'
+import {billet} from './outriderMill.ts'
 
 // A narrow central torsion box joins the hips. The front pair flanks the
 // rangefinder in the prow. The rear pair pulls against the flywheel case.
@@ -58,9 +60,22 @@ function fuselage(far:boolean){
       stock('steel',[[x,681,704,56,z],[x+19,689,721,56,z+2]],.12)
     }
   }
-  rod('steel',[-201,572,0],[-201,718,0],286,327,far?12:32)
-  rod('armor',[-201,667,0],[-201,739,0],339,311,far?12:32)
-  rod('recess',[-201,732,0],[-201,799,0],303,292,far?12:32)
+  // The ring gear sits in a lowered well between the hip beams. Two
+  // boxed gussets take the overturning load into the torsion box.
+  rod('steel',[-201,526,0],[-201,713,0],338,295,far?16:32)
+  rod('recess',[-201,709,0],[-201,765,0],287,281,far?16:32)
+  for(const sign of [-1,1]){
+    const {stock,panel,rod}=a.sides(sign)
+    stock('steel',[[-633,519,638,50,154],[-436,462,676,89,218],[-135,451,694,96,241],[144,486,638,82,195],[362,573,618,55,145]],.16)
+    stock('armor',[[-584,597,665,36,168],[-391,551,715,82,232],[-157,559,723,81,248],[87,583,696,65,211],[302,606,651,31,161]],.17)
+    if(far)continue
+    panel('carbide',303,18,[[-386,592],[-294,538],[-128,542],[-54,599],[-88,663],[-343,659]])
+    panel('armor',318,17,[[-359,601],[-284,566],[-167,568],[-85,609],[-108,642],[-330,642]])
+    for(const x of [-318,-136])rod('titanium',[x,608,334],[x,608,342],14,12,8)
+    rod('blued',[32,560,244],[239,532,187],29,25,14)
+    rod('machined',[230,534,191],[388,512,166],14,14,12)
+    stock('steel',[[327,473,544,55,135],[403,466,570,71,157],[459,516,557,31,184]],.12)
+  }
   if(!far){
     stock('steel',[[-759,280,334,164],[-649,257,314,179],[-209,274,333,133],[216,316,389,129],[621,323,375,99]],.15)
     for(const s of [-1,1]){
@@ -70,7 +85,7 @@ function fuselage(far:boolean){
       rod('trim',[-288,278,71],[86,305,76],17)
       stock('steel',[[-489,268,303,40,154],[-177,293,367,56,172],[51,309,383,29,151]],.16)
     }
-    rod('trim',[-201,744,0],[-201,759,0],305,302,32)
+    rod('blued',[-201,704,0],[-201,721,0],311,306,38)
     stock('steel',[[443,648,675,72],[566,658,703,83],[759,627,678,67]],.14)
     stock('recess',[[501,679,699,58],[583,683,709,65],[694,659,696,56]],.13)
   }
@@ -78,46 +93,86 @@ function fuselage(far:boolean){
 }
 
 const ring=.781,axis=.359
-function yoke(a:Carving,center:number){
-  const {stock,far}=a
-  for(const sign of [-1,1]){
-    const z=center+sign*199
-    stock('steel',[[-243,52,172,39,z-sign*57],[-146,44,299,56,z-sign*37],[-38,68,409,47,z],[61,116,392,39,z],[179,91,204,17,z-sign*29]],.17)
-    stock('armor',[[-181,142,224,33,z],[-69,197,375,37,z+sign*27],[38,261,349,31,z+sign*21],[102,212,249,16,z]],.16)
-    const {rod}=a.sides(sign),u=center*sign
-    // Short cross-pins clear the inboard rotor at full toe-in.
-    rod('steel',[0,359,u+158],[0,359,u+227],77,81,far?8:20)
+// Each fork turns as a unit on a thin toe bearing. The cheeks are
+// separated by a full breech width, even at the foot of the triangle.
+// The pins stop inside the side bosses, leaving the shaft and feed clear.
+function yoke(far:boolean,outboard:number){
+  const a=billet(far)
+  const {rod}=a
+  rod('blued',[0,-315,0],[0,-285,0],203,215,far?14:28)
+  rod('steel',[0,-290,0],[0,-271,0],215,203,far?14:28)
+  for(const s of [-1,1]){
+    const {rod,stock,panel}=a.sides(s)
+    stock('steel',[[-174,-290,-271,39,152],[-79,-303,-263,116,178],[81,-302,-266,119,178],[196,-285,-268,41,154]],.17)
+    stock('steel',[[-191,-276,-237,26,254],[-141,-294,-125,41,252],[-51,-299,58,44,254],
+      [18,-274,79,44,255],[106,-279,3,41,253],[223,-236,-182,24,249]],.18)
+    stock('armor',[[-101,-221,-35,16,298],[-31,-249,11,25,302],
+      [49,-246,39,26,302],[129,-216,-53,21,295],[196,-198,-161,14,278]],.19)
+    rod('steel',[0,0,146],[0,0,306],69,86,far?9:24)
+    rod('blued',[0,0,288],[0,0,319],87,74,far?10:24)
+    // A flush cap faces the sight. Put the oil line and inspection
+    // hatch on the service side, outside the convergence envelope.
+    if (outboard && outboard!==s)continue
     if(far)continue
-    rod('recess',[0,359,u+215],[0,359,u+242],81,72,20)
-    rod('trim',[0,359,u+239],[0,359,u+249],61,58,18)
-    rod('steel',[0,359,u+248],[0,359,u+259],43,39,14)
-    rod('recess',[0,359,u+259],[0,359,u+264],21,18,8)
-    rod('steel',[-197,176,u+177],[-166,264,u+222],24)
-    rod('trim',[-172,252,u+217],[-53,356,u+234],12)
+    // The cap comes off from outside the yoke without lifting the gun.
+    rod('machined',[0,0,315],[0,0,337],67,62,22)
+    rod('blued',[0,0,336],[0,0,343],55,51,18)
+    rod('steel',[0,0,342],[0,0,351],33,28,6)
+    rod('recess',[0,0,350],[0,0,353],16,16,6)
+    panel('blued',320,9,[[-65,-204],[-44,-108],[39,-86],[125,-185],[82,-209]])
+    panel('steel',329,8,[[-48,-192],[-34,-131],[35,-109],[99,-177],[72,-196]])
+    for(const x of [-26,51])rod('titanium',[x,-164,335],[x,-164,344],10,9,7)
+    // An oil return line terminates at the rear reduction box.
+    rod('blued',[-143,-221,298],[-54,-29,294],20,16,10)
+    rod('titanium',[-121,-174,297],[-84,-93,295],20,18,12)
+    rod('steel',[-155,-224,251],[-155,-224,318],33,29,14)
+    rod('trim',[-155,-224,317],[-155,-224,323],16,13,8)
+    stock('team',[[115,-198,-102,24,295],[133,-197,-125,21,294]],.16)
   }
+  return a.finish()
 }
 
 function bridge(far:boolean,twin:boolean){
   const a=billet(far)
   const {stock,rod,optic}=a
-  // The bridge turns in a wide race under the paired feeds. A tapered
-  // optical housing keeps the adjacent tube clear at maximum toe-in.
-  rod('recess',[0,-68,0],[0,64,0],263,273,far?12:26)
-  rod('steel',[0,-42,0],[0,14,0],303,312,far?12:30)
-  if(!far)rod('trim',[0,-13,0],[0,-4,0],314,314,30)
-  rod('steel',[0,-24,0],[0,61,0],289,308,far?12:28)
-  stock('steel',[[-591,38,102,119],[-403,-36,157,216],[-197,-14,189,293],[58,7,159,358],[259,47,114,183]],.18)
+  // A low transverse beam ties the two floating bearings into a single
+  // azimuth ring. Keep its upper face below the moving fork's shoe.
+  const span=twin?633:393
+  rod('blued',[0,-37,0],[0,22,0],295,338,far?14:32)
+  if(!far)rod('titanium',[0,-43,0],[0,-37,0],291,295,32)
+  stock('blued',[[-382,7,33,span-201],[-231,-13,43,span-63],
+    [-46,-19,44,span+86],[127,-11,44,span+77],[263,1,41,span-83],[329,21,36,span-176]],.14)
+  for(const sign of [-1,1]){
+    const {stock,rod}=a.sides(sign)
+    const p=twin?507:0
+    if(twin || sign>0)rod('recess',[0,33,p],[0,44,p],224,215,far?12:28)
+    stock('steel',[[-694,94,223,73,270],[-523,64,194,88,253],
+      [-373,16,108,65,184],[-278,5,43,51,139]],.14)
+    if(far)continue
+    stock('blued',[[-235,-2,32,18,span-41],[-57,-17,35,19,span+83],
+      [104,-9,32,24,span+85],[252,9,31,12,span-47]],.12)
+    rod('machined',[-172,-3,span],[-42,-5,span+92],9)
+    rod('steel',[-116,0,span+42],[-63,-3,span+77],13,12)
+    const z=twin?328:136
+    stock('composite',[[174,34,48,17,z],[211,36,56,34,z],[298,29,47,37,z-39],[318,26,37,17,z-54]],.19)
+    stock('steel',[[205,44,53,14,z],[227,42,56,12,z-8],[291,38,49,9,z-39]],.19)
+  }
   if(twin){
-    stock('steel',[[-811,115,239,64],[-571,38,329,206],[-254,81,427,232],[162,113,417,219],[426,138,329,147],[650,157,226,44]],.17)
-    stock('armor',[[-662,239,334,108],[-536,266,399,151],[-276,309,468,203],[-117,333,472,202]],.14)
-    stock('armor',[[-109,323,473,202],[159,284,426,222],[398,255,380,161],[615,243,299,52]],.14)
+    // Neck the sight between the two moving inner cheeks. Its feed
+    // trunk widens aft of the pins into a pair of induction throats.
+    stock('steel',[[-318,19,121,133],[-199,7,139,146],[129,9,158,124],
+      [271,29,164,145],[419,124,181,113]],.18)
+    stock('steel',[[-811,115,239,64],[-571,38,329,206],[-312,81,427,142],
+      [-96,112,421,121],[162,113,417,127],[426,138,329,139],[650,157,226,44]],.17)
+    stock('armor',[[-662,239,334,108],[-536,266,399,151],[-276,309,468,141],[-117,333,472,128]],.14)
+    stock('armor',[[-109,323,473,128],[159,284,426,126],[398,255,380,141],[615,243,299,52]],.14)
     stock('steel',[[309,202,303,149],[540,173,291,95],[665,176,264,48]],.14)
     stock('armor',[[543,257,324,94],[600,244,299,74],[679,239,254,44]],.13)
     stock('recess',[[557,149,236,74],[630,141,235,57],[682,174,227,47]],.13)
     optic(657,203,-19,28,'light')
     // Twin induction throats behind the fire-control blister. The
     // shallow radiant fins sit below the armoured lips of the ducts.
-    stock('team',[[81,407,449,199],[166,397,433,187]],.13)
+    stock('team',[[81,407,449,129],[166,397,433,127]],.13)
     stock('steel',[[18,412,465,91],[171,393,466,108],[366,357,427,79],[471,334,388,48]],.12)
     stock('recess',[[75,457,471,61],[166,448,475,63],[315,402,447,41],[419,383,405,28]],.16)
     for(const sign of [-1,1]){
@@ -138,15 +193,43 @@ function bridge(far:boolean,twin:boolean){
       }
     }
     if(!far)optic(669,202,23,17,'glass')
-  }else yoke(a,0)
+  }
   for(const side of [-1,1]){
-    const {stock,rod,lathe,optic}=a.sides(side)
-    const slot=twin?507:0
-    if(twin)yoke(a,slot*side)
-    stock('steel',[[-362,25,119,61,275],[-176,28,174,237,428],[41,21,202,244,399],[204,44,129,77,348]],.18)
+    const {stock,rod,lathe,optic,panel}=a.sides(side)
     if(!twin){
-      stock('armor',[[-394,77,213,61,308],[-167,113,381,129,437],[149,119,307,153,455],[516,112,214,46,389]],.15)
-      optic(416,212,411,67,side>0?'glass':'light')
+      stock('armor',[[-402,74,228,41,374],[-256,31,345,71,409],[-167,32,381,105,463],
+        [149,38,307,123,481],[328,42,264,91,423],[464,87,227,62,402],[513,132,193,43,389]],.15)
+      optic(492,183,411,61,side>0?'glass':'light')
+      if(!far){
+        // Only the single mount has room for outboard feed access.
+        // A removable hatch opens between the cooler and the scanner.
+        panel('blued',557,37,[[-191,173],[-141,131],[111,138],[161,173],[137,276],[-135,334],[-184,286]])
+        panel('armor',591,17,[[-154,183],[-111,151],[84,155],[129,179],[106,253],[-123,301],[-154,266]])
+        panel('recess',607,9,[[-99,224],[-72,183],[61,178],[72,229],[-93,267]])
+        for(let i=0;i<4;i++){
+          const x=-74+i*37
+          rod('titanium',[x,196,619],[x+17,248-i*7,619],9,9,7)
+        }
+        for(const x of [-121,89])rod('titanium',[x,173,605],[x,173,618],12,10,8)
+        // Rake an access seam back from the scout optic to the hatch.
+        // Its transverse adjuster sits in a recessed, replaceable shoe.
+        stock('blued',[[172,94,157,24,576],[246,61,234,23,539],
+          [379,94,216,24,485],[467,126,174,16,450]],.21)
+        stock('steel',[[202,96,137,18,579],[248,74,202,19,555],
+          [386,111,181,18,499],[446,143,165,14,468]],.21)
+        rod('blued',[323,147,478],[323,147,548],55,50,18)
+        rod('machined',[323,147,546],[323,147,557],42,36,16)
+        rod('steel',[323,147,556],[323,147,563],27,26,8)
+        rod('recess',[323,147,562],[323,147,566],12,11,6)
+        rod('steel',[178,103,583],[276,145,549],18,15,10)
+        rod('machined',[232,126,566],[286,151,544],10,9,9)
+        rod('blued',[247,232,546],[408,214,477],12,9,10)
+        rod('trim',[258,232,543],[302,227,525],11,11,9)
+        stock('composite',[[-175,331,377,94,439],[-86,342,373,97,442],[131,279,319,107,455],[233,244,299,78,429]],.15)
+        stock('steel',[[-123,353,373,81,439],[-91,352,381,82,438],[114,298,331,81,447],[186,273,303,57,439]],.16)
+        stock('team',[[-17,326,364,82,444],[26,309,354,82,445]],.15)
+        for(const z of [395,499])rod('titanium',[-128,372,z],[115,315,z],9)
+      }
     }
     // High-capacity cassette follows the bearing, behind the gun and
     // outside the recoiling breech. Its ribs turn into the return chute.
@@ -156,53 +239,84 @@ function bridge(far:boolean,twin:boolean){
     stock('team',[[-775,306,436,117,p+14],[-727,323,448,132,p+27]],.15)
     lathe('steel',213,p,[[-889,61],[-816,104],[-661,87]],far?7:16)
     if(far)continue
+    // A curved, armored feed tunnel runs under the pitch pin. The
+    // flex links stay clear of the receiver as the second gun toes in.
+    const q=twin?674:454
+    stock('blued',[[-614,129,318,71,p],[-513,131,299,69,q],[-416,134,253,64,q],[-341,98,173,42,q-47]],.19)
+    for(let j=0;j<4;j++){
+      const x=-562+j*42,h=326-j*17,z=q+(p-q)*(.65-.16*j)
+      stock('steel',[[x,177,h,77,z],[x+16,165,h-7,78,z-3]],.15)
+    }
     lathe('recess',213,p,[[-883,54],[-899,51],[-901,39],[-862,34]],16)
     stock('steel',[[-802,392,425,56,p],[-697,421,454,86,p+23],[-573,343,379,61,p+27]],.16)
-    rod('steel',[-417,168,322],[-71,134,408],21)
-    rod('trim',[-87,135,401],[159,119,423],13)
+    rod('steel',[-417,125,322],[-342,86,312],21)
+    rod('trim',[-356,96,314],[-263,31,287],13)
     rod('steel',[-639,136,p-68],[-489,128,p-116],36)
-    rod('steel',[-529,129,p-102],[-209,117,302],29)
+    rod('steel',[-529,129,p-102],[-313,117,311],29)
     rod('trim',[-476,139,p-111],[-397,134,p-149],27)
   }
   return a.finish()
 }
 
-// Each loadout has its own sloping cheek. The shroud ends behind the
-// exposed release channel and never rotates with the barrel cluster.
-function fork(far:boolean,id:string,side:number) {
+// The auxiliary stores live aft on the bridge. A short breech leaves
+// room for the live charge and the extractor below a raised barrel.
+// Fit only the fixed receiver and its action to this bay. Keep the
+// whole recoiling slide, including the bore locators, at full reach.
+function shortBreech(id:string,far:boolean,side:number){
+  const gun=buildGun(id,0,far,'striker',side)
+  const scale=id==='lightrail'?.31:id==='mortar'?.39:.37
+  for(const part of gun.children){
+    if(!(part instanceof Mesh) && part.name!=='action')continue
+    part.scale.x*=scale
+    part.position.x*=scale
+    if(part.userData.machine?.[0]===4)part.userData.machine[1]*=scale
+  }
+  return gun
+}
+
+function jacket(far:boolean,id:string,side:number) {
   const a=billet(far)
   const {stock,rod,lathe}=a.sides(side)
-  const rotary=id==='minigun',mort=id==='mortar',paired=id==='twin30'
-  const end=mort?393:paired?741:rotary?632:861
-  const z=paired?171:156
-  stock('steel',[[-359,-73,28,46,z-71],[-111,-97,97,51,z-29],[194,-98,84,45,z],[end*.73,-66,32,41,z],[end,-43,11,24,z-24]],.16)
-  stock('armor',[[-117,41,109,38,z],[159,11,127,59,z+8],[end*.7,-7,91,51,z-4],[end,-14,24,23,z-26]],.15)
-  stock('armor',[[-444,46,101,71,8],[-339,67,189,127,21],[-148,89,183,132,36],[22,91,137,115,43]],.15)
-  stock('team',[[-276,126,193,132,31],[-213,131,189,134,39]],.14)
+  const paired=id==='twin30', end=id==='mortar'?371:paired?741:861
+  const z=paired?158:151
+  stock('steel',[[-162,-61,42,36,z-58],[-98,-97,97,43,z-29],[194,-98,84,40,z],
+    [end*.73,-66,32,37,z],[end,-43,11,24,z-24]],.16)
+  stock('armor',[[-117,41,109,38,z],[159,11,127,39,z+8],[end*.7,-7,91,41,z-4],[end,-14,24,23,z-26]],.15)
+  stock('armor',[[-164,52,93,64,8],[-111,67,189,127,21],[-8,89,183,128,36],[76,91,137,112,43]],.15)
+  stock('team',[[-87,126,193,132,31],[-41,131,189,132,36]],.14)
   if(!far){
-    stock('steel',[[-182,126,181,39,14],[-36,82,167,59,37],[99,98,121,51,43]],.15)
-    rod('steel',[124,21,z+37],[end*.66,11,z+37],16)
-    rod('trim',[end*.64,11,z+37],[end*.9,-4,z-3],10)
+    stock('steel',[[-122,126,181,39,14],[-36,82,167,59,37],[99,98,121,51,43]],.15)
+    rod('steel',[124,21,z+31],[end*.66,11,z+31],14)
+    rod('trim',[end*.64,11,z+31],[end*.9,-4,z-3],9)
     lathe('steel',-87,z-24,[[189,19],[end*.77,18]],12)
     lathe('trim',-87,z-24,[[end*.77,12],[end*.91,9]],10)
     for(let j=0;j<4;j++){
       const u=212+j*(end-193)*.123
-      stock('steel',[[u,87-j*6,113-j*7,29,z+14],[u+15,78-j*6,111-j*7,31,z+13]],.11)
+      stock('steel',[[u,87-j*6,113-j*7,24,z+14],[u+15,78-j*6,111-j*7,26,z+13]],.11)
     }
-    if(rotary)lathe('steel',-77,z-36,[[-499,63],[-311,67],[-133,38]],16)
   }
   return a.finish()
 }
 
 export function striker(far:boolean,twin:boolean):Battery {
-  return {hull:fuselage(far),gear:strikerDrive,deck:strikerFeed(bridge(far,twin),far,twin),ring,axis,
-    // The foreknees pass closest to the gun during diagonal strides.
-    // Keep the two long channel liners from meeting ahead of the bow.
+  return {hull:fuselage(far),gear:strikerDrive,ring,axis,
+    deck(offset){
+      const deck=strikerFeed(bridge(far,twin),far,twin)
+      // The primary fork shares the bridge draw. Its partner has an
+      // independent yaw joint and carries a matching fork of its own.
+      const lead=yoke(far,twin?-1:0)
+      lead.position.set(0,axis,-offset)
+      deck.add(lead)
+      return deck
+    },
     depression:c=>.171-.021*MathUtils.smoothstep(c,.4,.90),convergence:.381,
     finish:[0x617684,0x7e6a5d],
     fit(id,side){
-      const length=id==='mortar'?.976:id==='lightrail'?1.971:id==='minigun'?1.49:1.382
-      const breadth=id==='mlrs'?.856:id==='twin30'?.674:.768
-      return {length,breadth,guard:id==='mlrs'?undefined:fork(far,id,side)}
+      const bearing=twin && side>0 ? yoke(far,1) : undefined
+      if(id==='minigun')return {length:1.49,breadth:.768,weapon:strikerRotary(far,side),yoke:bearing}
+      if(id==='mlrs')return {length:1.382,breadth:.856}
+      const length=id==='mortar'?.976:id==='lightrail'?1.971:1.382
+      return {length,breadth:id==='twin30'?.674:.768,guard:jacket(far,id,side),
+        weapon:shortBreech(id,far,side),yoke:bearing}
     }}
 }

@@ -45,13 +45,15 @@ export function scoutDrone(tools:AirframeTools,far:boolean){
     for(let i=-2;i<=2;i++)block('steel',-.375,.134+i*.008,0,.004,.003,.036)
     loft('armor',[[-.304,.173,.252,.004],[-.273,.18,.25,.005],[-.234,.186,.207,.009]])
   }
-  pod('steel',[[.237,.025,.153,.061],[.269,.016,.158,.076],[.318,.008,.137,.082],
-    [.361,.011,.125,.074],[.383,.015,.106,.055]],1,.89)
-  pod('recess',[[.364,.007,.125,.058],[.383,.012,.113,.061],[.391,.015,.102,.051]])
-  lens(.393,.062,-.016,.031,1,true)
+  // Sweep the optical bench up into the brow. The outside corner of a
+  // loaded rocket cell passes directly below the lower camera on slew.
+  pod('steel',[[.237,.025,.153,.061],[.269,.016,.158,.076],[.318,.016,.137,.082],
+    [.361,.031,.13,.074],[.383,.043,.114,.055]],1,.89)
+  pod('recess',[[.364,.031,.13,.058],[.383,.041,.119,.061],[.391,.044,.111,.051]])
+  lens(.393,.08,-.016,.029,1,true)
   if(!far){
-    lens(.392,.074,.031,.013)
-    lens(.393,.035,.026,.017)
+    lens(.392,.091,.031,.012)
+    lens(.393,.058,.026,.014)
   }
   for(const s of [-1,1]){
     // Cheeks enclose the optical bench, but its transverse pivot pins
@@ -176,23 +178,25 @@ export function scoutDrone(tools:AirframeTools,far:boolean){
         shaft('steel',[at+d*.075,.066,.079],[x,.141,z],.012,s)
         shaft('trim',[at+d*.084,.08,.106],[at+d*.096,.103,.155],.014,s)
       }
-      // Stowed spring skates fold back against the armored keel. They
-      // stay outside the optics and above the gun's level firing plane.
-      const knee:[number,number,number]=[at+d*.139,.043,.149]
-      const foot:[number,number,number]=[at+d*.202,.001,.179]
+      // Tuck the front skates above the swept corner of a rocket cell.
+      // Keep the rear pair low under the ducts so steep rearward fire
+      // clears the ankle instead of cutting across a folded brace.
+      const k=d<0?.043:.055, h=d<0?.001:.034, mid=d<0?.021:.046
+      const knee:[number,number,number]=[at+d*.139,k,.149]
+      const foot:[number,number,number]=[at+d*.202,h,.179]
       shaft('steel',[at+d*.114,.084,.083],knee,.019,s)
       shaft('steel',knee,foot,.013,s)
       const u=foot[0]
-      loft('rubber',[[u-.046,-.013,-.001,.012,.179],[u+.027,-.013,.003,.019,.179],
-        [u+.053,.009,.017,.009,.179]],s,.25)
+      loft('rubber',[[u-.046,h-.014,h-.002,.012,.179],[u+.027,h-.014,h+.002,.019,.179],
+        [u+.053,h+.008,h+.016,.009,.179]],s,.25)
       if(far)continue
-      shaft('armor',[at+d*.117,.078,.097],[at+d*.133,.056,.143],.02,s,10,.017)
-      shaft('steel',[knee[0],.043,.13],[knee[0],.043,.17],.019,s,14)
-      shaft('trim',[knee[0],.043,.17],[knee[0],.043,.175],.01,s,10)
-      shaft('trim',[at+d*.184,.021,.158],[at+d*.22,.001,.177],.006,s)
-      shaft('steel',[at+d*.132,.056,.147],[at+d*.185,.021,.16],.009,s)
-      shaft('armor',[u,.001,.161],[u,.001,.197],.012,s,10)
-      shaft('trim',[u,.001,.197],[u,.001,.201],.006,s,8)
+      shaft('armor',[at+d*.117,.078,.097],[at+d*.133,k+.01,.143],.02,s,10,.017)
+      shaft('steel',[knee[0],k,.13],[knee[0],k,.17],.019,s,14)
+      shaft('trim',[knee[0],k,.17],[knee[0],k,.175],.01,s,10)
+      shaft('machined',[at+d*.184,mid,.158],[at+d*.22,h,.177],.006,s)
+      shaft('steel',[at+d*.132,k+.005,.147],[at+d*.185,mid,.16],.009,s)
+      shaft('armor',[u,h,.161],[u,h,.197],.012,s,10)
+      shaft('trim',[u,h,.197],[u,h,.201],.006,s,8)
     }
   }
 }
