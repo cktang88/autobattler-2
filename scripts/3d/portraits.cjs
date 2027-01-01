@@ -1,5 +1,5 @@
 // node scripts/3d/portraits.cjs   (Playwright with Chromium)
-// Pass --weapons or --equipment to rebuild part cutouts instead of the starter roster.
+// Pass --chassis, --weapons or --equipment to rebuild part cutouts instead of the starter roster.
 // Use one browser context for the whole sheet, never one per card.
 const {buildSync}=require('esbuild');
 const {chromium}=require('playwright');
@@ -7,7 +7,7 @@ const fs=require('node:fs'), path=require('node:path');
 const root=path.join(__dirname,'../..');
 
 async function main() {
-  const sheet=['weapons','equipment'].find(name=>process.argv.includes('--'+name))??'starters';
+  const sheet=['chassis','weapons','equipment'].find(name=>process.argv.includes('--'+name))??'starters';
   const src=buildSync({entryPoints:[path.join(__dirname,'portraits-scene.js')],bundle:true,format:'esm',write:false}).outputFiles[0].text;
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM, args:process.env.MESA ?
     ['--use-gl=angle','--use-angle=gl-egl','--ignore-gpu-blocklist'] : []});

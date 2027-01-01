@@ -1353,13 +1353,24 @@
   min-height: 78px;
   padding: 7px 8px 7px 5px !important;
 }
+.garage .g-baybody .g-ptile.g-frame-art {
+  grid-template-columns: minmax(0,37%) minmax(0,1fr);
+  gap: 3px 8px !important;
+  padding: 8px 7px 8px 5px !important;
+}
+.garage .g-ptile.g-frame-art .g-ptile-well {
+  width: 100%; height: auto; aspect-ratio: 1; align-self: center;
+  background: radial-gradient(ellipse at 50% 42%, #45617a96, transparent 72%);
+}
+.garage .g-ptile.g-frame-art.sel .g-ptile-well { margin-top: 9px; }
+.garage .g-frame-art .g-particon { width: 100% !important; height: auto !important; }
 .garage .g-baybody.t-weapons .g-ptile.g-hardware {
   gap: 1px 8px !important;
   min-height: 70px;
   padding-block: 5px !important;
 }
 .garage .g-ptile.g-hardware .g-ptile-well,
-.garage .g-insp-h.g-hardware .g-insp-well {
+.garage .g-insp-h .g-insp-well {
   isolation: isolate;
   position: relative;
   background: linear-gradient(160deg,#344b5a66,#12212e33 56%,#050e16a8);
@@ -1381,11 +1392,11 @@
   box-shadow: 0 0 0 1px #0a1825;
   font-size: .74rem;
 }
-.garage .g-insp-h.g-hardware {
+.garage .g-insp-h {
   flex: none;
   gap: 14px;
 }
-.garage .g-insp-h.g-hardware .g-insp-well {
+.garage .g-insp-h .g-insp-well {
   width: 42%;
   max-width: 230px;
   aspect-ratio: 1.6;
@@ -1394,16 +1405,17 @@
   border-top: 1px solid #809aab88;
   border-bottom: 1px solid #607c9188;
 }
-.garage .g-insp-h.g-hardware .g-insp-well::before {
+.garage .g-insp-h.g-frame-art .g-insp-well { width: 36%; max-width: 142px; aspect-ratio: 4 / 3; }
+.garage .g-insp-h .g-insp-well::before {
   content: '';
   position: absolute;
   inset: 0 0 auto;
   height: 5px;
   background: repeating-linear-gradient(90deg,#d1e6ef6e 0 1px,transparent 1px 12px);
 }
-.garage .g-insp-h.g-hardware .g-particon { filter: drop-shadow(1px 7px 5px #07101ac4); }
-.garage .g-insp-h.g-hardware .g-insp-t { flex: 1; gap: 7px; }
-.garage .g-insp-h.g-hardware h3 { text-wrap: balance; font-size: 1.28rem; }
+.garage .g-insp-h .g-particon { filter: drop-shadow(1px 7px 5px #07101ac4); }
+.garage .g-insp-h .g-insp-t { flex: 1; gap: 7px; }
+.garage .g-insp-h h3 { text-wrap: balance; font-size: 1.28rem; }
 .garage .g-insp-h.g-hardware .g-insp-act button { min-height: 30px; width: 100%; }
 .garage .g-loadout .g-lslot-main .g-particon { max-width: 24%; object-fit: contain; }
 .garage .g-picker-body .g-ptiles:has(.g-hardware) { grid-template-columns: repeat(auto-fill,minmax(128px,1fr)); }

@@ -4,9 +4,10 @@
 import { MODULE_BY_ID } from '../../shared/parts.ts';
 import type { Design, Side } from '../../shared/types.ts';
 import { webglAvailable } from './viewfactory.ts';
-import { portraits, sheetURL } from './portraits.generated.ts';
-import { portraits as equipment, sheetURL as equipmentURL } from './equipment.generated.ts';
-import { portraits as weapons, sheetURL as weaponsURL } from './weapons.generated.ts';
+import * as starters from './portraits.generated.ts';
+import * as equipment from './equipment.generated.ts';
+import * as weapons from './weapons.generated.ts';
+import * as chassis from './chassis.generated.ts';
 
 export const CATEGORY_COLOR: Record<string, string> = {
   machinegun: '#ffd54a', autocannon: '#ffa23a', cannon: '#ff6a3a', precision: '#5ad8ff', rocket: '#ff4a4a', missile: '#ff7ab0',
@@ -98,11 +99,13 @@ function schedule() {
 function request(canvas: HTMLCanvasElement, key: string, model: Thumbnail, pad: number) {
   const job = {key, model, pad};
   requested.set(canvas, job);
-  const frame = portraits[key] ?? weapons[key] ?? equipment[key];
+  const book = 'design' in model ? starters : model.kind === 'chassis' ? chassis
+    : weapons.portraits[key] ? weapons : equipment;
+  const frame = book.portraits[key];
   if (!frame) return live(canvas, job);
   pending.delete(canvas);
   watching?.unobserve(canvas);
-  loadSheet(weapons[key] ? weaponsURL : equipment[key] ? equipmentURL : sheetURL).then(art => {
+  loadSheet(book.sheetURL).then(art => {
     if (requested.get(canvas) !== job) return;
     if (art) copy(canvas, art, pad, frame);
     else live(canvas, job);

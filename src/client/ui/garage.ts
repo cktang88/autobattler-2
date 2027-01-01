@@ -1699,10 +1699,10 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
     cls: string; fk: string; title?: string; count?: number; onclick: () => void; ondblclick?: () => void; onkeydown?: (e: KeyboardEvent) => void;
   }): HTMLButtonElement {
     const t = h('button.g-ptile', {
-      type: 'button', class: [o.cls, o.trait ? 'trait' : '', o.kind==='module'?'g-hardware':''].join(' ').trim() || null, 'data-fk': o.fk, title: o.title ?? null, style: o.cat ? { '--cat': o.cat } : null,
+      type: 'button', class: [o.cls, o.trait ? 'trait' : '', o.kind==='module'?'g-hardware':'g-frame-art'].join(' ').trim(), 'data-fk': o.fk, title: o.title ?? null, style: o.cat ? { '--cat': o.cat } : null,
       onclick: () => { if (!suppressClick) o.onclick(); }, ondblclick: o.ondblclick ?? null, onkeydown: o.onkeydown ?? null,
     },
-    h('span.g-ptile-well', null, o.kind==='module' ? partIcon(o.kind, o.id, 168, false, 105) : partIcon(o.kind, o.id, 56), o.chip ? partChip(MODULE_BY_ID.get(o.id)!, true) : null),
+    h('span.g-ptile-well', null, o.kind==='module' ? partIcon(o.kind, o.id, 168, false, 105) : partIcon(o.kind, o.id, 80), o.chip ? partChip(MODULE_BY_ID.get(o.id)!, true) : null),
     h('span.g-ptile-name', null, o.name),
     o.frame ? h('span.g-ptile-role', null, o.frame.name) : null,
     o.trait ? h('span.g-ptile-trait', null, o.trait) : null,
@@ -1971,8 +1971,8 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
   }
 
   function inspHead(kind: 'chassis' | 'module', id: string, name: string, sub: (Node | string | null)[], color?: string, action?:HTMLElement | null) {
-    return h('div.g-insp-h', { class:kind==='module'?'g-hardware':null, style: color ? { '--cat': color } : null },
-      h('span.g-insp-well', null, kind==='module' ? partIcon(kind,id,256,false,160) : partIcon(kind,id,60)),
+    return h('div.g-insp-h', { class:kind==='module'?'g-hardware':'g-frame-art', style: color ? { '--cat': color } : null },
+      h('span.g-insp-well', null, kind==='module' ? partIcon(kind,id,256,false,160) : partIcon(kind,id,144,false,108)),
       h('div.g-insp-t', null, h('h3', null, name), h('div.g-insp-sub', null, ...sub), action??null),
     );
   }
