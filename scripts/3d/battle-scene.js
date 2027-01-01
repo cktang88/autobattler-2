@@ -1,5 +1,5 @@
 // Exercise the game simulation, its own deployment logic, event queue and
-// production renderer. No hand-placed projectiles or units.
+// production renderer. Only the isolated Torchbug drill fixes the starting positions.
 import { smartDeploy } from '../../src/shared/smartdeploy.ts';
 import { STARTER_DESIGNS as designs } from '../../src/shared/starters.ts';
 import { Battle } from '../../src/shared/sim/battle.ts';
@@ -35,7 +35,11 @@ const formationArmy = () => ({
     d, n: d.name === 'Gargantua' ? 1 : d.name === 'Missile Spire' ? 18 : 12,
   }))),
 });
-let battle, formation, focus, playing=false;
+let battle, formation, focus, playing=false, drill;
+function cosmeticSeed(state) {
+  // This review page has its own copy of Math.
+  Math.random=()=>((state=(Math.imul(1664525,state)+1013904223)>>>0)/4294967296);
+}
 window.prepare = (map, seed, tick, bench, options) => {
   const {preroll, quality}=options;
   playing=preroll>0;
@@ -46,14 +50,26 @@ window.prepare = (map, seed, tick, bench, options) => {
   if (formation) {
     view.fit(true);
   }
-  if (formation || playing) {
-    // Make cosmetic randomness repeatable inside this isolated page.
-    let state = 1823;
-    Math.random = () => ((state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296);
-  }
+  if (formation || playing) cosmeticSeed(1823);
   const theme = MAPS.find(m => m.id === map);
   if (!theme) throw Error('Unknown battlefield ' + map);
   view.setMap(theme);
+  drill = undefined;
+  if (options.torchbug) {
+    const attacker=designs.find(d=>d.id==='starter-torchbug');
+    const walker=designs.find(d=>d.id==='starter-warlord');
+    battle=new Battle({seed,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+    battle.spawnBlock(0,1,attacker,1,[{x:46,y:52}]);
+    battle.spawnBlock(1,2,{...walker,mounts:walker.mounts.map(()=>null)},2,[{x:49,y:40}]);
+    drill=battle.units[1];
+    view.fit(true);
+    view.cam.tyaw=view.cam.yaw=-.47;
+    view.shakeScale=0;
+    view.tiltOn=true;
+    focus=[drill.x,drill.y-1.1];
+    cosmeticSeed(195);
+    return battle.units.length;
+  }
   const sides = formation ? [formationArmy(), formationArmy()] : options.armies ? options.armies.map(army) : [army(), army()];
   battle = new Battle({ seed, sides });
   for (let i = 0; i < tick-preroll && !battle.done; i++) battle.step();
@@ -84,8 +100,21 @@ window.roll = (zoom, ticks) => {
   } finally { view.render=render; }
 };
 window.capture = (zoom, warm = false, sample = 0, sub = 1) => {
-  frame(zoom);
+  if (drill) {
+    // The first sample advances the simulation. The others interpolate
+    // within the tick it just began.
+    const t=(battle.tick-4+sample/sub-(sample?1:0))*DT;
+    const ease=v=>.5-.5*Math.cos(Math.min(1,Math.max(0,v))*Math.PI);
+    const approach=ease((t-.48)/4.4), retreat=ease((t-6.1)/3.3);
+    view.cam.tyaw=view.cam.yaw=-.47+.56*ease(t/8.9);
+    focus=[drill.x-1.42*approach-.25,drill.y-1.04+.04*approach];
+    frame(3.38+6.69*approach-2.22*retreat);
+    view.lensHeight=2.55*approach-.55*retreat;
+  } else frame(zoom);
   if (!warm && !sample) { battle.step(); view.pushEvents(battle.events); }
+  // End the burst. Already launched fuel, damage and both expiry clocks
+  // continue through the normal simulation.
+  if (drill && !sample && battle.tick===46) battle.units[0].mounts[0].cooldown=20;
   const gl = view.renderer.getContext();
   const start = performance.now();
   view.drawBattle(battle, DT/sub);
@@ -96,5 +125,12 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1) => {
   const ms = performance.now() - start;
   const { calls, triangles, particles } = view.stats;
   const stats = { tick: battle.tick, alive: battle.units.filter(u => u.alive).length, zoom: formation ? zoom : view.cam.k, pxPerCell:view.cam.k, sample, ms, calls, triangles, particles };
+  if (drill) {
+    const burn=view.bu.get(drill.id)?.burn;
+    stats.groundFires=battle.groundFires.length;
+    stats.burning=drill.burning;
+    stats.plate=burn?.mesh;
+    stats.contact=burn?.point.toArray();
+  }
   return { stats, data: canvas.toDataURL('image/jpeg', .95) };
 };

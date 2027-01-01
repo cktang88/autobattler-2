@@ -1,6 +1,7 @@
 // Requires Playwright. Example: CHROMIUM=/usr/bin/chromium OUT=/tmp/war node scripts/3d/battle.cjs bastion
 // SUBFRAMES=3 with --giants samples the game at 60 Hz, including between simulation ticks.
 // QUICK=1 with --giants records only the four frames around first discharge.
+// --torchbug records the README knee ignition drill at 40 fps by default.
 // Set FRAMES for the number of ticks per angle, SEED and TICK for the engagement.
 // FORMATION=1 runs the fixed low-quality benchmark at 640 × 360.
 // For normal matches, PREROLL=40 carries two seconds of motion, trails,
@@ -18,20 +19,22 @@ const path = require('node:path');
 async function main() {
   const out = process.env.OUT || 'battle-review';
   const giants = process.argv[2] === '--giants';
-  const map = giants ? 'bastion' : process.argv[2] || 'bastion';
-  const formation = process.env.FORMATION === '1';
-  const frames = Number(process.env.FRAMES || (formation ? 5 : 4));
-  const seed = Number(process.env.SEED || 5), tick = Number(process.env.TICK || (formation ? 265 : 350));
+  const torchbug = process.argv[2] === '--torchbug';
+  const map = giants || torchbug ? 'bastion' : process.argv[2] || 'bastion';
+  const formation = !torchbug && process.env.FORMATION === '1';
+  const frames = Number(process.env.FRAMES || (torchbug ? 187 : formation ? 5 : 4));
+  const seed = torchbug ? 13 : Number(process.env.SEED || 5);
+  const tick = torchbug ? 4 : Number(process.env.TICK || (formation ? 265 : 350));
   if (![frames, seed, tick].every(Number.isSafeInteger) || frames < 1 || tick < 0) throw Error('Invalid frame count, seed or tick');
-  const standard = !giants && !formation;
+  const standard = !giants && !formation && !torchbug;
   const armies = process.env.ARMIES?.split('/');
   if (armies && (!standard || armies.length !== 2)) throw Error('ARMIES needs two lineups in a normal battle');
-  const width = standard ? Number(process.env.WIDTH || 1280) : giants ? 800 : 640;
-  const quality = standard ? Number(process.env.QUALITY || 0) : 3;
-  const preroll = standard ? Number(process.env.PREROLL || 0) : 0;
+  const width = torchbug ? 960 : standard ? Number(process.env.WIDTH || 1280) : giants ? 800 : 640;
+  const quality = torchbug ? 1 : standard ? Number(process.env.QUALITY || 0) : 3;
+  const preroll = torchbug ? tick : standard ? Number(process.env.PREROLL || 0) : 0;
   const focus = standard && process.env.FOCUS ? process.env.FOCUS.split(',').map(Number) : null;
   const views = standard && process.env.VIEWS ? process.env.VIEWS.split(',').map(v=>v==='director'?v:Number(v))
-    : formation ? [1.18, 3.5, 10] : [1, 2.15, 11, 'director'];
+    : torchbug ? [3.38] : formation ? [1.18, 3.5, 10] : [1, 2.15, 11, 'director'];
   if (!Number.isInteger(width) || width<200 || !Number.isInteger(quality) || quality<0 || quality>3 ||
       !Number.isInteger(preroll) || preroll<0 || preroll>tick ||
       (focus && (focus.length!==2 || !focus.every(Number.isFinite))) ||
@@ -77,12 +80,12 @@ async function main() {
       }
       return;
     }
-    const units = await page.evaluate(args => window.prepare(...args), [map, seed, tick, formation, {preroll, quality, focus, armies}]);
+    const units = await page.evaluate(args => window.prepare(...args), [map, seed, tick, formation, {preroll, quality, focus, armies, torchbug}]);
     await page.waitForFunction(() => window.ready(), null, { timeout: 180000 });
     await page.waitForLoadState('networkidle');
     fs.mkdirSync(out, { recursive: true });
     const results = [];
-    const sub = formation ? 1 : Number(process.env.SUBFRAMES || 1);
+    const sub = formation ? 1 : Number(process.env.SUBFRAMES || (torchbug ? 2 : 1));
     if (!Number.isInteger(sub) || sub < 1 || sub > 12) throw Error('Expected 1..12 subframes');
     if (preroll) await page.evaluate(args=>window.roll(...args),[views[0],preroll]);
     for (const zoom of views) {
@@ -96,7 +99,7 @@ async function main() {
         console.log(stats);
       }
     }
-    fs.writeFileSync(path.join(out, 'stats.json'), JSON.stringify({ map, seed, units, formation, preroll, quality, width, sub, views, focus, armies, results }, null, 2));
+    fs.writeFileSync(path.join(out, 'stats.json'), JSON.stringify({ map, seed, units, formation, preroll, quality, width, sub, views, focus, armies, torchbug, results }, null, 2));
   } finally { await browser.close(); }
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });
