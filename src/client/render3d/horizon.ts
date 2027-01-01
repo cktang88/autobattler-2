@@ -21,15 +21,9 @@ const outcrops = {
   bastion: [0x3c4754,0x9b9391], basin: [0x98553c,0xe1b075],
   steppe: [0x536271,0xe4eefc], plains: [0x344332,0x918565],
 };
-const surveys = new Map<MapId,T.Texture>();
-function skyline(map:MapId) {
-  const existing=surveys.get(map);
-  if(existing)return existing;
-  if(typeof document==='undefined' || !document.createElementNS)return null;
-  const range=new T.TextureLoader().load('assets/maps/relief/'+map+'-range.webp');
-  range.wrapS=T.RepeatWrapping;
-  surveys.set(map,range);
-  return range;
+export function skylineAsset(map:MapId,width:number,textureLimit:number,quality:'auto'|number){
+  const hd=width>=900 && textureLimit>=8192 && (quality==='auto' || quality<2);
+  return 'assets/maps/relief/'+map+(hd?'-range-hd.webp':'-range.webp');
 }
 
 // A bank of marine haze behind the playable foreground. Only the few
@@ -151,7 +145,7 @@ export class Horizon {
     this.mesh.renderOrder = -500;
     this.mesh.visible = false;
   }
-  setLight(haze:T.Color, x:number, z:number, map:MapId='bastion') {
+  setLight(haze:T.Color,x:number,z:number,map:MapId='bastion',asset=skylineAsset(map,0,0,3)) {
     this.weather=climates[map];
     this.scattered.setHex(this.weather.mist);
     this.uniforms.zenith.value.setHex(this.weather.sky);
@@ -159,7 +153,14 @@ export class Horizon {
     this.uniforms.haze.value.copy(haze);
     this.uniforms.sun.value.set(x,z).normalize();
     this.uniforms.bearing.value=Math.atan2(x,z)/(2*Math.PI);
-    this.uniforms.rangeMap.value=skyline(map);
+    // Retain one belt. Switching sides changes its bearing only.
+    const range=this.uniforms.rangeMap;
+    if(range.value?.name!==asset && typeof document!=='undefined' && typeof document.createElementNS==='function'){
+      range.value?.dispose();
+      range.value=new T.TextureLoader().load(asset);
+      range.value.name=asset;
+      range.value.wrapS=T.RepeatWrapping;
+    }
     this.uniforms.stone.value.setHex(outcrops[map][0]);
     this.uniforms.deposit.value.setHex(outcrops[map][1]);
     const dir = this.uniforms.sun.value;

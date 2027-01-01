@@ -79,7 +79,7 @@ import { ShieldPool, clipShield, onShield, shieldEntry, shieldNormal, shieldStri
 import { arcShield, approachPhase, curveAt, type ArcPath, type Intercept } from './arcShield.ts';
 import { UnitOutline } from './outline3d.ts';
 import { excludeFromAO } from './occlusion.ts';
-import { Horizon } from './horizon.ts';
+import { Horizon, skylineAsset } from './horizon.ts';
 import { FieldWeather } from './fieldWeather.ts';
 import { SunShadow } from './shadow3d.ts';
 import { uploadPrefix } from './upload.ts';
@@ -958,7 +958,8 @@ export class FieldView3D implements BattleView {
     const haze = new THREE.Color({ basin: '#c8ab8c', steppe: '#a3b5c1', plains: '#94a5a5', bastion: '#7d95a6' }[map.id]);
     this.scene.background = haze;
     const side = this.viewerSide === 0 ? 1 : -1;
-    this.horizon.setLight(haze, -side * key.at[0], side * key.at[2],map.id);
+    const sky=skylineAsset(map.id,this.canvas.clientWidth,this.renderer.capabilities.maxTextureSize,this.quality);
+    this.horizon.setLight(haze,-side*key.at[0],side*key.at[2],map.id,sky);
     // Keep shaded armour readable in the lee of the key. Cold overcast
     // snow reflects more skylight than the exposed industrial deck.
     this.scene.environmentIntensity = map.id === 'steppe' ? .68 : map.id === 'basin' ? .54 : .49;

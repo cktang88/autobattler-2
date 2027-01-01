@@ -4,8 +4,19 @@ import { Box3, Color, Fog, Frustum, Matrix4, Mesh, PerspectiveCamera, Raycaster,
 import { landmarks } from '../src/client/proto3d/landmarks.ts';
 import { bastionWorks } from '../src/client/render3d/bastionWorks.ts';
 import { clipTerrain, prepareTerrain } from '../src/client/render3d/terrainRange.ts';
-import { Horizon } from '../src/client/render3d/horizon.ts';
+import { Horizon, skylineAsset } from '../src/client/render3d/horizon.ts';
 import { STANDARD_FIELD } from '../src/shared/grid.ts';
+
+test('a narrow, low-detail or texture-limited camera uses the compact relief survey',()=>{
+  for(const map of ['plains','basin','bastion','steppe'] as const){
+    const small='assets/maps/relief/'+map+'-range.webp';
+    assert.equal(skylineAsset(map,390,16384,'auto'),small);
+    assert.equal(skylineAsset(map,1920,4096,0),small);
+    assert.equal(skylineAsset(map,1920,16384,2),small);
+    for(const level of [0,1,'auto'] as const)
+      assert.equal(skylineAsset(map,1024,8192,level),'assets/maps/relief/'+map+'-range-hd.webp');
+  }
+});
 
 test('each horizon is one unshadowed batch below the 16 degree inspection sightline', () => {
   // Terrain is authored a quarter turn from simulation space.

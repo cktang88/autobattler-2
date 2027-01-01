@@ -10,7 +10,7 @@ import numpy as np
 from scipy.ndimage import map_coordinates, zoom
 from PIL import Image
 
-WIDTH, DEPTH, ROWS = 4096, 1450, 192
+WIDTH, DEPTH, ROWS = 8192, 2900, 384
 STEP = 2*np.pi/WIDTH
 OUT = Path(__file__).resolve().parents[1]/'public/assets/maps/relief'
 MAPS = {'steppe': 16, 'basin': 5, 'bastion': 32, 'plains': 6}
@@ -83,7 +83,10 @@ def survey(map_id):
     visible = np.maximum.accumulate(z, axis=0)
     slope = ((np.arange(ROWS, dtype='f')+.5)*(.27/ROWS))[::-1]
     index = np.stack([np.searchsorted(row, slope) for row in visible.T], axis=1)
-    valid = index < DEPTH
+    # Store the fraction of the top angular texel covered by rock.
+    # Shade a grazing pixel using the summit rather than the far plane.
+    valid = limit((visible[-1] - slope[:, None])*(ROWS/.27)+.5)
+    index = np.where(index == DEPTH, np.argmax(z, axis=0), index)
     index = index.clip(1, DEPTH-2)
     column = np.arange(WIDTH)
     d = distances[index]
@@ -121,10 +124,16 @@ def survey(map_id):
         deposit = limit(.54*up+.34*np.sin(height*21)+.18*np.sin(height*64))
     light = .052 + .131*up + limit(cosine)*lit*.84
     shot = np.stack([index/DEPTH, light, deposit, valid], axis=2)
-    return Image.fromarray(np.uint8(limit(shot)*255+.5))
+    # Premultiply before filtering. The runtime unpacks the visible
+    # fraction after bilinear interpolation at the true angular bearing.
+    shot[:,:,:3] *= valid[:,:,None]
+    return limit(shot)
 
 if __name__ == '__main__':
     for key in sys.argv[1:] or MAPS:
-        filename = OUT/(key+'-range.webp')
-        survey(key).save(filename, quality=91, method=6)
-        print(filename.name, filename.stat().st_size, flush=True)
+        pixels = survey(key)
+        small = pixels.reshape(ROWS//2,2,WIDTH//2,2,4).mean(axis=(1,3))
+        for suffix, data in [('-range', small), ('-range-hd', pixels)]:
+            filename = OUT / (key+suffix+'.webp')
+            Image.fromarray(np.uint8(data*255+.5)).save(filename, quality=91, method=6)
+            print(filename.name, filename.stat().st_size, flush=True)
