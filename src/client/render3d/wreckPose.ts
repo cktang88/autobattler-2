@@ -2,6 +2,18 @@ import * as T from 'three';
 import type { Rig } from './units-adapter.ts';
 import type { DeathKind, WreckLevel } from '../../shared/sim/types.ts';
 import { breachData } from './wreckMetal.ts';
+import { ArmorSocket } from './statusPatch.ts';
+
+/** Fuel and magazines ride above the suspension. Pick solid hull steel
+ * close to the machinery deck, clear of feet and revolving weapons. */
+export function hullCharge(rig:Rig) {
+  if (rig.S<3 || rig.flying || rig.inFormation || !rig.tpl.walks) return;
+  const site=new ArmorSocket();
+  const deck=rig.root.position.clone();
+  deck.y+=rig.height*.68;
+  site.near(rig,deck,-1);
+  return site;
+}
 
 interface Travel {
   node: T.Group;
@@ -103,7 +115,7 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
   // Keep the struck plate under the light as the supports give way. Save
   // only the joints that this wreck pose is about to change. Replays
   // seeking to a cold wreck go straight to the same settled transforms.
-  const collapse = settle && melt && !cold && !rig.flying ? new Array<Travel>() : undefined;
+  const collapse = settle && (melt || rig.tpl.walks) && !cold && !rig.flying ? new Array<Travel>() : undefined;
   const hold = (node:T.Group) => collapse?.push({
     node, from:node.position.clone(), start:node.quaternion.clone(),
     to:new T.Vector3(), end:new T.Quaternion(),

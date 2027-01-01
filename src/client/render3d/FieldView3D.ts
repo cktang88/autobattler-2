@@ -60,7 +60,7 @@ import { TEAM_PAL } from '../render/palette.ts';
 import { flyHeight } from '../render/tilt.ts';
 import type { BattleView } from '../render/view.ts';
 import { rockGeometry, buildTerrain, createRenderer, setSurfaceDetail, setupPost, setupStage, type Post, type Stage } from './units-adapter.ts';
-import { cripple, updateWreck, type WreckDamage } from './wreckPose.ts';
+import { cripple, hullCharge, updateWreck, type WreckDamage } from './wreckPose.ts';
 import { WreckHardware } from './wreckHardware.ts';
 import { UnitLayer, setShimmerTime, teamHullRgb, templateKey, type Look, type Rig } from './units-adapter.ts';
 import { prepareWeapon } from '../proto3d/weapons3d.ts';
@@ -171,6 +171,7 @@ interface Faller {
 /** rig null: the unit was blown to smithereens, only scorch, scattered scrap and smoke remain. smoke / fire: seconds of
  *  smoke and flames left. Damage stores the final shot location and any moving debris. */
 interface Wreck {
+  charge?: ArmorSocket;
   rig: Rig | null; x: number; z: number; smoke: number; S: number; fire: number; damage?: WreckDamage; seed: number; hx: number; hz: number; deck: number;
   /** wreck level, initial smoke seconds, hull heading (smoke comes out of holes / hatches / the engine deck) */
   lv: WreckLevel; smoke0: number; ang: number;
@@ -3621,7 +3622,7 @@ export class FieldView3D implements BattleView {
       if (w.rig && d) {
         const falling=d.collapse;
         updateWreck(w.rig,d,dt);
-        if(falling)w.deck=wreckDeck(w.rig);
+        if(falling)w.deck=w.charge ? Math.max(.1,w.charge.pose(w.rig).y) : wreckDeck(w.rig);
       }
       if (w.fire > 0) w.fire -= dt;
       if (w.smoke > 0) w.smoke -= dt;
@@ -3630,7 +3631,7 @@ export class FieldView3D implements BattleView {
         if (d && w.y0 === undefined && this.cam.k * w.rig.W >= 24) this.wreckHardware.add(d);
         this.layer.submit(w.rig, 'wreck', this.farRank(w.rig, w.x, w.deck, w.z));
       }
-      const x = d?.x ?? w.x, z = d?.z ?? w.z;
+      const x = w.charge?.point.x ?? d?.x ?? w.x, z = w.charge?.point.z ?? d?.z ?? w.z;
       const resolution = clamp((this.cam.k * w.S - 15) / 28, 0, 1);
       if (w.smoke > 0) {
         // thin columns out of two or three holes / hatches (seeded per wreck): black and oily while fresh, thinning to
@@ -5134,6 +5135,7 @@ export class FieldView3D implements BattleView {
           (this.opticalBodies??=new WeakMap()).set(v.rig,e.unit);
         // A different weapon can finish the target during the same batch.
         const breach=e.kind==='energy' && v?.opticalAt===this.time && v.breach?.moduleId===e.moduleId ? v.breach : undefined;
+        const charge=vis && v?.posed && !e.flying && sz>=3 ? hullCharge(v.rig) : undefined;
         // aircraft not blown to bits catch fire and fall out of the sky (syncFallers flies them down)
         if (e.flying && v && lv < 3 && vis && v.posed) {
           this.bu.delete(e.unit);
@@ -5153,14 +5155,25 @@ export class FieldView3D implements BattleView {
           }
           // The shell already lit the ground. Vent the individual hulls
           // without a second light pool or a chain of delayed cook-offs.
-          if (sharedBlast) fx.pop(e.x, y + .16 * sz, e.y, .28 + .17 * sz + .055 * lv, RAMPS.fire, false);
-          else if (lv>0) fx.bigExplosion(e.x, e.y, e.flying ? Math.max(1, sz * 0.8) : sz + (lv - 1) * 0.6, y, paint, e.flying);
+          const at=charge?.point;
+          if (sharedBlast) fx.pop(at?.x??e.x, at?.y??y+.16*sz, at?.z??e.y, .28 + .17 * sz + .055 * lv, RAMPS.fire, false);
+          else if (lv>0) {
+            // A vaporized rig returns to the pool. Its magazine flash
+            // must keep the final position even if another unit spawns.
+            const body=lv<3 ? v?.rig : undefined;
+            const deck=charge && (()=>body ? charge.pose(body) : charge.point);
+            fx.bigExplosion(e.x,e.y,e.flying ? Math.max(1,sz*.8) : sz+(lv-1)*.6,y,paint,e.flying,deck);
+          }
           // A perforated walker vents through the entry wound. Never
           // detonate the same optical hit at the road below its feet.
           if (!severed) {
             if (breach) fx.warheadHit(breach.point.x,breach.point.y,breach.point.z,0,0,breach.charge,'plasma',true);
-            else if (lv===0) fx.explosion(e.x, e.y, 0.45 + sz * 0.4, e.kind === 'energy' ? 'plasma' : 'fire', y, e.kind !== 'kinetic', 0.7, paint, e.flying);
-            else if (e.kind==='energy') fx.explosion(e.x, e.y, 0.5 + sz * 0.45, 'plasma', y, false, 0.6, undefined, e.flying);
+            else if (lv===0 || e.kind==='energy') {
+              const radius=lv===0 ? .45+sz*.4 : .5+sz*.45;
+              const entry=at && {y:at.y,nx:0,nz:0,top:false,internal:true};
+              fx.explosion(at?.x??e.x,at?.z??e.y,radius,e.kind==='energy'?'plasma':'fire',y,
+                lv===0 && e.kind!=='kinetic',lv===0 ? .7 : .6,lv===0 ? paint : undefined,e.flying,entry);
+            }
           }
           if (lv === 3) { fx.dirtGeyser(e.x, e.y, 0.6 + sz * 0.4); fx.trauma = Math.min(1, fx.trauma + 0.1 + sz * 0.04); }
         }
@@ -5169,7 +5182,7 @@ export class FieldView3D implements BattleView {
           const r0 = v?.rig.radius ?? 0.3 + sz * 0.3;
           fx.scatter(e.x, e.y, e.flying ? 1.2 : 0.2, Math.round((lv === 3 ? 10 : 5) + sz * (lv === 3 ? 5 : 2.5)), r0 * (lv === 3 ? 3.2 : 2) + 0.4, 0.14 + sz * 0.07, e.kind === 'energy' ? 0.5 : 0, paint);
         }
-        if (v && !e.flying) this.toWreck(e.unit, v.rig, e.x, e.y, byId.get(e.unit)?.angle ?? 0, lv, e.kind);
+        if (v && !e.flying) this.toWreck(e.unit, v.rig, e.x, e.y, byId.get(e.unit)?.angle ?? 0, lv, e.kind,false,0,charge);
         else if (v) { this.layer.release(v.rig); this.bu.delete(e.unit); }
         break;
       }
@@ -5202,7 +5215,7 @@ export class FieldView3D implements BattleView {
 
   /** The final shot determines which side collapses and where the wreck burns.
    *  A seek restores the settled, cooled pose without replaying the blast. */
-  private toWreck(id: number, rig: Rig, x: number, y: number, angle: number, lv: WreckLevel, kind: DeathKind, catchUp = false, nose = 0): void {
+  private toWreck(id: number, rig: Rig, x: number, y: number, angle: number, lv: WreckLevel, kind: DeathKind, catchUp = false, nose = 0, charge?:ArmorSocket): void {
     const incoming = this.bu.get(id)?.strikeAngle;
     this.bu.delete(id);
     const S = rig.S;
@@ -5216,14 +5229,14 @@ export class FieldView3D implements BattleView {
       this.wrecks.push({ rig: null, x, z: y, smoke, S, fire: 0, seed: 0, hx, hz, deck: 0.1, lv, smoke0: smoke, ang: angle, born: this.rt * DT });
       return;
     }
-    const settle=this.opticalBodies?.get(rig)===id && (rig.S>=4 || Math.max(rig.L,rig.W)*this.cam.k>=24);
+    const settle=!!charge || (this.opticalBodies?.get(rig)===id && (rig.S>=4 || Math.max(rig.L,rig.W)*this.cam.k>=24));
     const damage = cripple(rig, id, x, y, angle, lv, kind, incoming, nose, catchUp, settle);
-    const deck = wreckDeck(rig);
+    const deck = charge ? Math.max(.1,charge.pose(rig).y) : wreckDeck(rig);
     // A pinhole in an elevated hull cannot ignite the road. An
     // aircraft's eventual ground impact is a separate explosive wreck.
     if (kind!=='energy' || lv!==0 || S<3)
       this.fx.scorchMark(damage.x, damage.z, Math.max(.18, damage.radius * 1.9));
-    this.wrecks.push({ rig, x, z: y, smoke, S, fire, damage, seed: damage.seed, hx, hz, deck, lv, smoke0: smoke, ang: angle, born: this.rt * DT });
+    this.wrecks.push({ rig, x, z: y, smoke, S, fire, damage, charge, seed: damage.seed, hx, hz, deck, lv, smoke0: smoke, ang: angle, born: this.rt * DT });
   }
 
   destroy(): void {

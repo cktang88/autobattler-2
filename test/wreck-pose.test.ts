@@ -20,6 +20,7 @@ import { setFoundryEnabled } from '../src/client/foundry-mode.ts';
 import { cripple, updateWreck } from '../src/client/render3d/wreckPose.ts';
 import { WreckHardware } from '../src/client/render3d/wreckHardware.ts';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
+import { Fx3D } from '../src/client/render3d/fx3d.ts';
 import { exposedPlate } from '../src/client/render3d/plateTarget.ts';
 import { nearestPlate } from '../src/client/render3d/bore-clearance.ts';
 
@@ -185,6 +186,40 @@ test('linked beams pose the recipient first and reciprocal fire advances each ri
   view.time=3;
   for(const u of byId.values())view.poseLinked(u,1/60,byId);
   assert.deepEqual(order,[1,0,0,1]);
+});
+
+test('the initial blast and delayed magazines follow a collapsing walker instead of flashing at its feet',()=>{
+  for(const chassis of ['warlord','titan']){
+    const rig=layer.acquire({id:chassis,name:chassis,chassis,mobility:'titanlegs',
+      mounts:chassis==='warlord'?[null,'cannon','cannon',null]:['annihilator',null,null,null,null]},1);
+    rig.root.position.set(48,0,31);
+    rig.update(0);
+    const entries:number[]=[], later:{t:number;fn:()=>void}[]=[];
+    const fx=Object.assign(Object.create(Fx3D.prototype),{
+      later,time:0,lodN:Math.round,heat:{at:()=>0},scorchMark(){},
+      explosion(...args:any[]){entries.push(args[9].y);},
+    });
+    const view=Object.assign(Object.create(FieldView3D.prototype),{
+      bu:new Map([[1,{rig,posed:true}]]),time:1,rt:20,fx,wrecks:[],cam:{k:70},
+      offscreen:()=>false,paintOf:()=>[1,1,1],
+    });
+    view.handleEvent({t:'death',unit:1,x:48,y:31,size:rig.S,flying:false,moduleId:'cannon',kind:'kinetic',wreck:1},
+      new Map([[1,{angle:0,side:1}]]));
+    const [wreck]=view.wrecks;
+    assert.ok(wreck.charge.mesh>=0 && wreck.damage.collapse);
+    assert.equal(entries.length,1);
+    assert.ok(entries[0]>rig.height*.5);
+    assert.ok(later.length>=2);
+    let previous=0;
+    for(const {t,fn} of later.sort((a,b)=>a.t-b.t)){
+      updateWreck(rig,wreck.damage,t-previous);
+      previous=t;
+      fn();
+      assert.equal(entries.at(-1),Math.max(.15,wreck.charge.pose(rig).y));
+    }
+    assert.ok(entries.at(-1)!<entries[0]-.1);
+    layer.release(rig);
+  }
 });
 
 test('a lethal cutter stays on the collapsing plate and lets go before pooled reuse',()=>{

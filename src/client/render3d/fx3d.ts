@@ -3428,12 +3428,13 @@ export class Fx3D {
    *  or scorch on the ground */
   explosion(x: number, z: number, r: number, style: 'fire' | 'plasma' | 'emp' = 'fire', y = 0, debris = true, q = 1,
     paint?: readonly [number, number, number], air = false,
-    entry?: { y: number; nx: number; nz: number; top: boolean }): void {
+    entry?: { y: number; nx: number; nz: number; top: boolean; internal?: boolean }): void {
     // A detonation high on a walker or its shield cannot leave a crater
     // on the road below. Keep surface interaction for a low ground burst.
-    if (y > Math.max(.48, r * .75)) air = true;
+    const internal=entry?.internal;
+    if ((internal ? entry.y : y) > Math.max(.48, r * .75)) air = true;
     r = clamp(r, 0.3, 9);
-    this.lights.pulse(this.eye, x, y + 0.35 + 0.58 * r, z, Math.min(10, 2 + 2.6 * r), 0.24 + 0.065 * r,
+    this.lights.pulse(this.eye, x, internal ? entry.y+.22*r : y + 0.35 + 0.58 * r, z, Math.min(10, 2 + 2.6 * r), 0.24 + 0.065 * r,
       style === 'fire' ? 0xff963b : style === 'emp' ? 0x74cbff : 0xb687ff, q * this.hdr);
     const kq = 1 / (1 + this.heat.at(x, z) * 0.3), h = this.hdr * kq;
     this.heat.add(x, z, q);
@@ -3447,7 +3448,7 @@ export class Fx3D {
     const red = (style === 'fire' ? 1 : style === 'emp' ? 0.16 : 0.64) * h;
     const green = (style === 'fire' ? 0.39 : style === 'emp' ? 0.68 : 0.28) * h;
     const blue = (style === 'fire' ? 0.09 : 1) * h;
-    this.add.emit(x, cy, z, 0, 0, 0, 0.14, r * 2.45, r * 0.84, 0, 0, 0, style === 'fire' ? 10 : 4, style === 'fire' ? RAMPS.ignition : fire, h);
+    this.add.emit(x, cy, z, 0, 0, 0, 0.14, r * (internal ? 1.68 : 2.45), r * 0.84, 0, 0, 0, style === 'fire' ? 10 : 4, style === 'fire' ? RAMPS.ignition : fire, h);
     this.spill(x, cy, z, Math.min(11, 1.4 + 4.4 * r), 0.42 + r * 0.06,
       style === 'fire' ? RAMPS.blastSpill : style === 'emp' ? RAMPS.ionSpill : RAMPS.violetSpill, h * q * 0.82);
     // The pressure front outruns the rising flame and leaves a hot pocket inside the smoke.
@@ -3486,7 +3487,8 @@ export class Fx3D {
         const u = Math.cos(a) * Math.cos(e), v = Math.sin(a) * Math.cos(e), w = Math.sin(e);
         const sp = r * (i === 0 ? R(4.1, 5.2) : R(1.6, 3.8)), d = r * 0.18;
         const curl = i & 1 ? -1 : 1;
-        this.tongue(x, cy, z, u, w, v, sp * (i === 0 ? 0.65 : 0.46), R(3.5, 6.5), R(0.095, 0.17), RAMPS.ignition, h);
+        const vent=internal ? (i===0 ? .34 : .28) : (i===0 ? .65 : .46);
+        this.tongue(x, cy, z, u, w, v, sp * vent, R(3.5, 6.5), R(0.095, 0.17), RAMPS.ignition, h);
         this.fire.emit(x + u*d, cy + w*d, z + v*d, u*sp, w*sp + 0.35, v*sp,
           duration * (i === 0 ? 1.32 : R(0.74, 1.19)), r * 0.38, r * R(1.04, 1.71), curl * R(0.5, 1.6), 3, 0.79,
           1 + (i & 1), fire, h * (i === 0 ? 1.06 : 0.82));
@@ -3555,9 +3557,17 @@ export class Fx3D {
   }
 
   /** multi-stage blast for big hulls: chain of secondaries, a rolling fireball and a final cook-off */
-  bigExplosion(x: number, z: number, size: number, y = 0, paint?: readonly [number, number, number], air = false): void {
+  bigExplosion(x: number, z: number, size: number, y = 0, paint?: readonly [number, number, number], air = false,
+    deck?: ()=>THREE.Vector3): void {
     const r = 0.6 + size * 0.7;
-    this.explosion(x, z, r, 'fire', y, true, 1, paint, air);
+    // A walker can lose most of its height between magazine failures.
+    // Resolve the machinery deck at ignition, never latch its first pose.
+    const ignite=(dx:number,dz:number,radius:number,debris:boolean,q:number)=>{
+      const p=deck?.();
+      const inside=p ? {y:Math.max(.15,p.y),nx:0,nz:0,top:false,internal:true} : undefined;
+      this.explosion((p?.x??x)+dx,(p?.z??z)+dz,radius,'fire',y,debris,q,paint,air,inside);
+    };
+    ignite(0,0,r,true,1);
     // Ammunition cooks off progressively along a fracture through the hull.
     const stages = size <= 1 ? 0 : Math.min(5, this.lodN((size - 1) * 1.6 / (1 + this.heat.at(x, z) * 0.12)));
     const axis = R(0, 6.283);
@@ -3565,10 +3575,10 @@ export class Fx3D {
       const t = 0.1 + i * 0.145 + R(0, 0.055);
       const a = axis + R(-0.2, 0.2), d = size * ((i + 0.5) / stages - 0.5);
       const secondary = r * R(0.38, 0.63);
-      this.later.push({ t: this.time + t, fn: () => this.explosion(x + Math.cos(a) * d, z + Math.sin(a) * d, secondary, 'fire', y, i === 0, 0.56, paint, air) });
+      this.later.push({ t: this.time + t, fn: () => ignite(Math.cos(a)*d, Math.sin(a)*d, secondary, i===0, .56) });
     }
     if (size >= 4) this.later.push({ t: this.time + 0.21 + stages * 0.145,
-      fn: () => this.explosion(x, z, r * 1.13, 'fire', y, true, 1, paint, air) });
+      fn: () => ignite(0,0,r*1.13,true,1) });
   }
 
   /** A hull blown apart (wreck level 2-3): n pieces of scrap up to `reach` cells out that stay on the field, plus a
