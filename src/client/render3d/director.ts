@@ -217,8 +217,12 @@ export class BattleDirector {
         // as the actor so cutting to its twin doesn't dominate the reel.
         const repeat = this.recent.reduce((cost,prev,i) => cost +
           (u.id===prev.id ? 5 : u.design && u.design.chassis===prev.chassis ? 2 : 0)/(i+1), 0);
-        const score = .1*u.stats.size + action + firing +
-          Math.min(1,u.hitFlash)*2 + (u.moving ? .9 : 0) + (u.side===viewer ? .35 : 0) -
+        // One exchange is one camera cue. A tank under a continuous
+        // cutter can flash on every damage tick while returning fire.
+        // Counting both repeatedly steals the take from the projector.
+        const cue=Math.max(firing,Math.min(1,u.hitFlash)*2);
+        const score = .1*u.stats.size + action + cue +
+          (u.moving ? .9 : 0) + (u.side===viewer ? .35 : 0) -
           (u.flying ? .9 : 0) - repeat - Math.abs(u.x-FIELD_W/2)*.012;
         const idleBase = b.cores?.[u.side] === u.id && !target && !firing && !u.hitFlash;
         cast.push({unit:u,score,idleBase,aim,slot:gun ? u.mounts.indexOf(gun) : -1});
