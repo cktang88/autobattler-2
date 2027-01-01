@@ -48,6 +48,40 @@ test('a buried charge lifts fans of earth from the actual slope, with longer sus
   }
 });
 
+test('each collapsing knee drives spray off its own contact rim and spares distant views', ctx => {
+  const fx=effects(ctx), {alpha,debris}=fx.emitters;
+  const lens=new PerspectiveCamera(32,16/9,.1,420);
+  fx.viewFrom(lens,720);
+  const x=38,z=70;
+  for(const map of ['bastion','plains','steppe','basin'] as const) {
+    const surface=map==='bastion'?null:new FieldSurface(map,STANDARD_FIELD);
+    ctx.after(()=>surface?.texture.dispose());
+    fx.setSurface(surface);
+    fx.setGround([.52,.46,.34],map);
+    for(const near of [true,false]) {
+      fx.clear();
+      fx.eye.set(x,near?4:76,z+4);
+      fx.dustPuff(x,z,1.55,'landing');
+      fx.update(0);
+      const {iTex,iCol,iVel,iPos}=alpha.mesh.geometry.attributes;
+      assert.equal(alpha.n,near?40:8);
+      assert.equal(debris.mesh.count,0);
+      const grains=[];
+      for(let i=0;i<alpha.n;i++) {
+        const px=iPos.getX(i), pz=iPos.getZ(i);
+        assert.ok(Math.abs(iPos.getY(i)-(surface?.height(px,pz)??0)-.043)<1e-5);
+        assert.ok(iVel.getY(i)>0 && (px-x)*iVel.getX(i)+(pz-z)*iVel.getZ(i)>0);
+        if(Math.floor(iTex.getX(i))===12)grains.push(iCol.getW(i));
+      }
+      assert.equal(grains.length,near?24:0);
+      if(map==='bastion')assert.ok(grains.every(a=>a<.5));
+      for(let i=0;i<16;i++)fx.update(.05);
+      if(map==='bastion')assert.equal(alpha.n,0);
+      if(map==='basin')assert.ok(alpha.n>0);
+    }
+  }
+});
+
 test('a fast clod reaches the bed and stays where it landed', ctx => {
   const { debris } = effects(ctx).emitters;
   const m = new Matrix4(), p = new Vector3();

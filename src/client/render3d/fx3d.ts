@@ -2699,7 +2699,30 @@ export class Fx3D {
       R(.36,.64),r*.64,r*(1.61+thrust),R(-1.4,-.5),2.1,-.23,1,this.travelDust);
   }
 
-  dustPuff(x: number, z: number, r: number): void {
+  dustPuff(x: number, z: number, r: number, source?: 'landing'): void {
+    if (source==='landing') {
+      // The knee displaces a thin layer under the guard. A low sheet
+      // escapes at the rim, then breaks into much faster drops or grit.
+      const map=this.biome, palette=spoil[map], wet=map==='bastion';
+      const detail=this.nearField(x,z), phase=R(0,6.283);
+      const n=this.lodN(8), life=wet ? .44 : map==='basin' ? 1.64 : .94;
+      for(let i=0;i<n;i++) {
+        const a=phase+6.283*i/n+R(-.21,.21), c=Math.cos(a), s=Math.sin(a);
+        const lip=r*R(.28,.46), px=x+c*lip, pz=z+s*lip;
+        const y=(this.surface?.height(px,pz)??0)+.043;
+        const v=r*R(1.71,3.03), size=r*R(.28,.47);
+        this.alpha.emit(px,y,pz,c*v+this.windX*.18,R(.33,.65),s*v+this.windZ*.18,
+          life*R(.79,1.11),size*.39,size*(wet?1.52:2.52),R(-1,1),2.91,-.19,1+(i&1),palette.fines);
+        if(!detail)continue;
+        const up=R(1.08,2.85), gravity=wet ? 12 : 10;
+        this.alpha.emit(px,y,pz,c*v,up,s*v,2*up/gravity,size*.24,size*.79,R(-1,1),1.2,-gravity,7,palette.spray);
+        for(let j=0;j<3;j++) {
+          const side=v*R(-.41,.41), rise=up*R(.63,1.22), w=r*R(.022,.055);
+          this.alpha.emit(px,y,pz,c*v-s*side,rise,s*v+c*side,2*rise/gravity,w,w*.72,0,.54,-gravity,12,palette.spray);
+        }
+      }
+      return;
+    }
     const n = this.lodN(4 + Math.round(r * 4));
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.283, s = R(0.6, 1.8) * r;

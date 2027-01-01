@@ -3817,7 +3817,7 @@ export class FieldView3D implements BattleView {
           this.shake.add(w.x,w.z,w.S*.74);
           if (!this.offscreen(w.x,w.z,w.rig.radius+2)) {
             if(w.S>=4 && this.cam.k>12)pressureKick(this.bu.values(),this.time,w.x,w.z,w.S*1.52,w.S*245);
-            if(d.supports)for(const {knee} of d.supports)this.fx.dustPuff(knee.x,knee.z,w.S*.31);
+            if(d.supports)for(const {knee} of d.supports)this.fx.dustPuff(knee.x,knee.z,w.S*.31,'landing');
           }
         }
       }
