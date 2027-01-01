@@ -110,3 +110,20 @@ test('slewing the released launcher does not drag the departing missile off axis
   assert.equal(nose.x,4.75);
   assert.equal(shot.orient(1,0,0).x,1);
 });
+
+test('a crossing jet carries a released missile sideways without turning its nozzle across the wing',()=>{
+  const {rig,lip,shot,axis}=launcher(false,true);
+  const previous=lip.clone(), step=new Vector3();
+  for(let frame=0;frame<=18;frame++){
+    const distance=frame*.15;
+    lip.z+=frame?.11:0;
+    const nose=shot.advance(rig,distance,3,0,distance/10);
+    step.subVectors(nose,previous);
+    const travel=step.length();
+    step.normalize();
+    const direction=shot.orient(step.x,step.y,step.z,travel);
+    assert.ok(direction.distanceTo(axis)<1e-8,`inherited velocity turned the motor at frame ${frame}`);
+    assert.ok(Math.abs(lip.z-nose.z)<1e-7);
+    previous.copy(nose);
+  }
+});

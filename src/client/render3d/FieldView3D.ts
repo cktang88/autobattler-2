@@ -3014,7 +3014,7 @@ export class FieldView3D implements BattleView {
         rec.dx = mx / travel; rec.dy = my / travel; rec.dz = mz / travel;
       }
       if (rec.motor) {
-        const facing = rec.motor.orient(rec.dx,rec.dy,rec.dz);
+        const facing = rec.motor.orient(rec.dx,rec.dy,rec.dz,travel);
         rec.dx = facing.x; rec.dy = facing.y; rec.dz = facing.z;
       }
       if (rec.drop) {

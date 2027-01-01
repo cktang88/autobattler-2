@@ -15,6 +15,7 @@ export class Booster {
   private readonly bore = new Vector3();
   private readonly mouth = new Vector3();
   private readonly drift = new Vector3();
+  private readonly inherited?: Vector3;
   private readonly carrier = new Vector3();
   private readonly releaseDistance: number;
   private readonly offsetX: number;
@@ -36,6 +37,7 @@ export class Booster {
     this.length = store ? store.length * rig!.root.scale.x : length;
     this.diameter = store ? store.diameter * rig!.root.scale.x : diameter;
     this.exposed = store?.exposed ?? false;
+    if(rig?.jet)this.inherited=new Vector3();
     // A fast aircraft can close on the case before boost builds up. Carry
     // its forward movement for a fuselage length, past the wing and nose.
     this.releaseDistance = Math.max(1.5 * this.length, rig?.jet ? rig.L : 0);
@@ -56,6 +58,7 @@ export class Booster {
     const L = this.length, D = this.diameter;
     const relative = distance / L;
     const muzzle = rig?.muzzleWorld(this.mount, tip, this.tube);
+    this.inherited?.copy(this.drift);
     if (!this.released) {
       // The case rides the moving rail while captive. Inherit its displacement
       // on release, then steer it out gradually over the flight to impact.
@@ -79,6 +82,7 @@ export class Booster {
     // Match the actual hit position even when the first snapshot was away
     // from the tube. Delay convergence until the booster has built speed.
     const converge = MathUtils.smoothstep(progress,.27,1);
+    this.inherited?.subVectors(this.drift,this.inherited).multiplyScalar(1-converge);
     const { nose, mouth, bore, drift } = this;
     nose.set(mouth.x + dx * steer, MathUtils.lerp(mouth.y, y, steer), mouth.z + dz * steer)
       .addScaledVector(bore, distance * (1-steer))
@@ -94,9 +98,17 @@ export class Booster {
     return nose;
   }
 
-  orient(dx: number, dy: number, dz: number) {
+  orient(dx: number, dy: number, dz: number, travel=0) {
     // Sideways motion of a moving vehicle isn't a turn of the missile.
     const k = MathUtils.smoothstep(this.plumeLimit, 0, this.length);
-    return this.direction.copy(this.bore).lerp(axis.set(dx,dy,dz), k).normalize();
+    axis.set(dx,dy,dz);
+    if(this.inherited && travel>1e-5){
+      // The case inherits the aircraft's translation. Its fins turn
+      // towards the guided trajectory relative to that motion.
+      axis.addScaledVector(this.inherited,-1/travel);
+      if(axis.lengthSq()<1e-8)axis.copy(this.bore);
+      else axis.normalize();
+    }
+    return this.direction.copy(this.bore).lerp(axis,k).normalize();
   }
 }
