@@ -3038,6 +3038,22 @@ export class FieldView3D implements BattleView {
       : st.fam==='incend' ? LOOK.incend : st.def?.id==='mlrs' ? LOOK.mlrs : LOOK.rocket;
   }
 
+  /** A replay snapshot has the old launch and lead coordinates but no
+   * render-time armor socket. Survey the receiver from that bearing.
+   * Only add the local armor offset to the recorded intercept. The gun
+   * may have switched targets several shots ago. */
+  private resumePlate(p:SimProjectile, from:THREE.Vector3, target?:SimUnit):Release|undefined {
+    if(!target?.alive || target.flying || target.cloaked || p.src===undefined || p.mount===undefined)return;
+    const source=this.bu.get(p.src)?.rig, body=this.posedRig(target.id);
+    const gun=source?.turrets?.[p.mount];
+    if(!source || source.flying || !gun || gun.fixed || gun.coupled || !body?.tpl?.solids ||
+        !trackArmor(source,body,this.cam.k,false))return;
+    const plate=exposedPlate(body,from,p.aimHeight,undefined,0,source);
+    if(!plate)return;
+    const center=body.root.position;
+    return {shot:p.shot,target:target.id,plate,dx:plate.point.x-center.x,dz:plate.point.z-center.z,height:plate.point.y};
+  }
+
   private syncProjectiles(list: SimProjectile[], byId?: Map<number, SimUnit>): void {
     const proj = this.fx.proj;
     proj.begin(this.time);
@@ -3054,6 +3070,7 @@ export class FieldView3D implements BattleView {
       const pos = this.projPos(p);
       let resumedStore = false;
       let resumedArc = false;
+      let resumedDirect = false;
       if (!rec) {
         const st = poweredStyle(p.moduleId,p.dmg);
         const key = !p.bomblet && p.src !== undefined && p.mount !== undefined ? p.src * 16 + p.mount : -1;
@@ -3107,7 +3124,11 @@ export class FieldView3D implements BattleView {
         const fallback = line && line.point.x===p.tx && line.point.z===p.ty ? line.point.y : undefined;
         const order=key<0 ? undefined : this.bu.get(p.src!)?.fireLines?.[p.mount!];
         const fired=p.shot===undefined ? undefined : this.releases?.get(p.shot) ?? order?.release;
-        const release=fired && fired.shot===p.shot && fired.target===p.aimUnit ? fired : undefined;
+        let release=fired && fired.shot===p.shot && fired.target===p.aimUnit ? fired : undefined;
+        if(initialAge && joiningRound && !release && p.kind!=='arc' && p.aimUnit!==undefined && pos.progress<1){
+          release=this.resumePlate(p,_pin.set(sx,y0,sz0),byId?.get(p.aimUnit));
+          resumedDirect=!!release;
+        }
         if(burner && release && p.tx!==undefined && p.ty!==undefined){
           // The simulator disperses fuel at the limit of its range.
           // Applying a hull offset to that fan endpoint a second time
@@ -3411,6 +3432,11 @@ export class FieldView3D implements BattleView {
           const speed=Math.hypot(dx,dy,dz)||1;
           rec.dx=dx/speed; rec.dy=dy/speed; rec.dz=dz/speed;
         }
+      }
+      if(resumedDirect){
+        // Rebase both the trail and the sweep after converting the
+        // simulator's progress to the shorter path to the armor plate.
+        rec.px=rec.ex=X; rec.lastH=rec.ey=H; rec.py=rec.ez=Z;
       }
       if (st.def?.pierce) {
         // The hit flash is current while the interpolated body trails by

@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BoxGeometry, Matrix4, Mesh, Vector3 } from 'three';
+import { rangeRig } from '../scripts/3d/arsenal.ts';
+import { foundryEnabled, setFoundryEnabled } from '../src/client/foundry-mode.ts';
+import { UnitLayer } from '../src/client/render3d/units-adapter.ts';
 import { Battle } from '../src/shared/sim/battle.ts';
 import { FIELD_W, FIELD_H } from '../src/shared/grid.ts';
 import type { SimProjectile } from '../src/shared/sim/types.ts';
@@ -1132,6 +1135,62 @@ test('seeking into direct and arcing shots restores the in-flight body, tangent 
     assert.ok(Math.abs(r.px-next.x)<1e-6 && r.lastH < atSeek && r.py === 4);
     assert.ok(Math.abs(r.dz)<1e-6);
   }
+});
+
+test('a replay joined mid-flight keeps the Warlord cannon on its peer’s torso with no false wake', ctx => {
+  const globals=globalThis as {document?:unknown}, previous=foundryEnabled();
+  const canvas=new Proxy({},{get:()=>()=>({addColorStop(){}})});
+  if(!globals.document){
+    globals.document={createElement:()=>({getContext:()=>canvas})};
+    ctx.after(()=>{delete globals.document;});
+  }
+  setFoundryEnabled(true);
+  const layer=new UnitLayer();
+  ctx.after(()=>{layer.dispose();setFoundryEnabled(previous);});
+  const design=rangeRig('warlord',[null,'cannon','cannon']);
+  const battle=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+  battle.spawnBlock(0,1,design,1,[{x:48,y:60}]);
+  battle.spawnBlock(1,2,design,1,[{x:48,y:45}]);
+  const {view,rounds}=scene();
+  delete view.unitHeight;
+  view.shotBarrels.clear();
+  view.lastBarrel.clear();
+  const byId=new Map(battle.units.map(u=>[u.id,u]));
+  Object.assign(view,{layer,battle,alpha:1,cam:{k:40},boxes:new Map(),prevU:new Map(),curU:new Map(),hitBudget:60});
+  let id:number|undefined;
+  while(!battle.done && battle.tick<90){
+    battle.step();
+    view.time+=.05;
+    view.curTick=battle.tick;
+    const p=battle.projectiles.find(r=>id===undefined ? r.src===0 && r.progress>.45 : r.id===id);
+    if(!p){
+      if(id===undefined)continue;
+      const hit=battle.events.find(e=>e.t==='hit' && e.round?.id===id);
+      assert.ok(hit?.t==='hit' && hit.unit===1);
+      const impact=view.directImpact(id,1,false,hit.x,hit.y,hit.moduleId,byId,hit.round);
+      assert.ok(impact?.plate && impact.y>view.bu.get(1).rig.height*.55,'impact dropped to a shin');
+      return;
+    }
+    // No previous fire event or posed muzzle is available on a seek.
+    const joining=id===undefined;
+    if(joining){
+      id=p.id;
+      for(const u of battle.units)view.bu.set(u.id,view.acquireActor(u));
+    }
+    view.prevP.set(p.id,p);view.curP.set(p.id,p);
+    view.syncProjectiles([p],byId);
+    if(joining){
+      const r=view.projRec.get(id);
+      assert.ok(r.hEnd>view.bu.get(1).rig.height*.55,'restored sight dropped below the torso');
+      assert.ok(r.dz<0 && rounds.length>0);
+      assert.ok(Math.hypot(r.ex-r.px,r.ey-r.lastH,r.ez-r.py)<=r.length,'wake began at a stale flight position');
+      for(const [x,y,z,hx,hy,hz] of rounds){
+        assert.ok((hx-x)*r.dx+(hy-y)*r.dy+(hz-z)*r.dz>0,'backwards tracer');
+        assert.ok(Math.hypot(hx-r.px,hy-r.lastH,hz-r.py)<=r.length,'tracer detached from casing');
+      }
+    }
+  }
+  assert.fail('no Warlord round reached its peer');
 });
 
 test('seeking into a shield approach keeps the shell facing downrange and its wake behind it', () => {
