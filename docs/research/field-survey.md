@@ -39,6 +39,23 @@ unset SUBFRAMES
 
 ## Action Cam
 
+[![Matched camera angles followed by artillery and close combat on Sea Bastion](../screenshots/action-cam-angles.jpg)](../screenshots/action-cam-angles.jpg)
+
+Compare the first two rows vertically. They show the previous and current views at the same moments on Sea Bastion. On the left, the far formation comes into view behind the scouts. The center shows the defenders after a bombing run. On the right, the helicopter separates from the wrecks while its attackers stay in frame.
+
+The third row follows a shell past a walking Titan. The camera used to travel through its leg at frame 244. The fourth row shows an incoming bomber, the blast among the escorts and the ground fight. Action Cam now chooses its own elevation. Taking manual control restores the player's tilt setting.
+
+In a projection check of 16 matchups, two seeds and three views each, mean downward pitch fell from 22.7° to 12.8°. Both the lead and its first locked target projected inside the frame on 86.7% of 30,118 eligible ticks, up from 85.6%. That check excludes dedicated projectile shots and uses estimated unit centers. Smoke and foreground armor can still hide either actor. Inspect the rendered frames as well.
+
+Reproduce the formation, shell and ground fight with the first command below. The second checks a narrow phone viewport. In `stats.json`, `take.pitchDeg` measures the rendered camera angle after terrain and wall clearance.
+
+```sh
+WIDTH=896 QUALITY=1 SEED=5 VIEWS=director TICK=1 PREROLL=1 FRAMES=552 SUBFRAMES=2 SAMPLES=78,202,244,395,635,729,1092 OUT=/tmp/formation node scripts/3d/battle.cjs bastion
+WIDTH=414 HEIGHT=736 QUALITY=1 SEED=5 VIEWS=director TICK=122 PREROLL=122 FRAMES=370 SUBFRAMES=2 SAMPLES=45,100,153,525,596,665 ARMIES='buzzsaw*3,specter*2,bulwark/hunter*2,torchbug*3,riot*2' OUT=/tmp/portrait node scripts/3d/battle.cjs bastion
+```
+
+### Earlier attack sequence
+
 [![Artillery, a bombing run, and an attack on the escorts of a heavy vehicle](../screenshots/action-cam-sequence.jpg)](../screenshots/action-cam-sequence.jpg)
 
 Read each row from left to right. The first follows the actual round past a second battery. The next follows a Nightfall as its bombs fall between aircraft. The last shows a Thunderbird in the 546-unit battle, its first releases and the response of the shielded column. These samples span camera iterations. The side of approach can change as the director weighs nearby obstacles.

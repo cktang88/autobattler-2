@@ -6,13 +6,13 @@ Start with the [firing review](../research/weapon-response.md) and [the 45 test 
 
 Updated 2027-01-01. Start here on the next pass. All current gameplay and camera changes are on the default branch.
 
-1. **Final exchanges.** Recheck `ARMIES='buzzsaw*3,riot*3/skyguard*2'` on Sea Bastion with seeds 5 and 77. In the closing camera study, four of 96 projections missed the last casualty, all in this matchup. Check both player perspectives and portrait framing through the switch from a downed scout to the remaining AA vehicle. Keep the three-second minimum and cloak rules. Watch for a wingman overlapping the blast in dense bomber formations.
-2. **Live performance.** Check the 546-unit battle on a phone and a discrete GPU at native resolution after warmup. Log simulation, submission and GPU times separately at overhead and close zoom. The twice-original FPS goal still needs hardware evidence. Run the full suite after the camera changes. The full run preceded them, followed by 71 focused checks.
+1. **Final exchanges.** Recheck `ARMIES='buzzsaw*3,riot*3/bulwark*2,skyguard*3'` on Sea Bastion at seed 5, tick 1305. Two of 96 views in the latest projection check missed the final casualty, both on side 0 in this fight, in landscape and portrait. Also replay the earlier `buzzsaw*3,riot*3/skyguard*2` case at seeds 5 and 77. Keep the three-second minimum and cloak rules when switching to the surviving AA vehicle.
+2. **Live performance.** Check the 546-unit battle on a phone and a discrete GPU at native resolution after warmup. Log simulation, submission and GPU times separately at overhead and close zoom. The twice-original FPS goal still needs hardware evidence. Run the full suite after the camera changes. The full run preceded them, followed by 75 focused checks.
 3. **Finish the films.** The [battle clips and camera study](../research/field-survey.md#first-contact) are published. The continuous 45-chassis reel and full-length automatic artillery and bomber takes were stopped during capture. Record fresh frames with the commands below. Keep the older published gallery until the new video is verified.
 
 ## Current build
 
-- [Action Cam](../research/field-survey.md#action-cam) follows a discharge into the opposing line, anticipates loaded bombers, watches the impact or interception, and frames the last defenders with the shooter. Replay resets tracking IDs.
+- [Action Cam comparisons and replay commands](../research/field-survey.md#action-cam) cover formation tracking, the shell path around a walking Titan, bomber impacts and phone framing. Action Cam controls its own angle independently of manual tilt. Replay resets tracking IDs.
 - [Simulation and display time](../research/field-survey.md#simulation-and-display-time) covers the fixed 20 Hz clock, display interpolation, pause and catch-up limits.
 - The mixed Titan loadout and production mount reviews are in the [weapon study](../research/weapon-response.md). Repeat a close rear shot and inspect the whole breech after any wrist or mount change.
 

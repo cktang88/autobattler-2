@@ -1,4 +1,5 @@
 // Requires Playwright. Example: CHROMIUM=/usr/bin/chromium OUT=/tmp/war node scripts/3d/battle.cjs bastion
+// WIDTH=414 HEIGHT=736 records a phone view. Without HEIGHT the viewport is 16:9.
 // SUBFRAMES=3 with --giants samples the game at 60 Hz, including between simulation ticks.
 // QUICK=1 with --giants records only the four frames around first discharge.
 // --torchbug records the README knee ignition drill at 40 fps by default.
@@ -74,7 +75,9 @@ async function main() {
   try {
     const dpr=Number(process.env.DPR ?? 1);
     if(!(dpr>0 && dpr<=2))throw Error('Expected 0 < DPR <= 2');
-    const page = await browser.newPage({ viewport: { width, height: Math.round(width*9/16) }, deviceScaleFactor:dpr });
+    const height=Number(process.env.HEIGHT || Math.round(width*9/16));
+    if(!Number.isInteger(height) || height<200)throw Error('Invalid viewport height');
+    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor:dpr });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -122,7 +125,7 @@ async function main() {
         results.push({name,...stats});
         console.log(name,stats.tick,stats.camera);
       }
-      fs.writeFileSync(path.join(out,'stats.json'),JSON.stringify({map,seed,units,width,dpr,quality,preroll,results},null,2));
+      fs.writeFileSync(path.join(out,'stats.json'),JSON.stringify({map,seed,units,width,height,dpr,quality,preroll,results},null,2));
       return;
     }
     const sub = formation ? 1 : Number(process.env.SUBFRAMES || (torchbug ? 2 : 1));
@@ -155,7 +158,7 @@ async function main() {
         console.log(stats);
       }
     }
-    fs.writeFileSync(path.join(out, 'stats.json'), JSON.stringify({ map, seed, units, formation, preroll, quality, width, dpr, sub, views, focus, armies, torchbug, status, results }, null, 2));
+    fs.writeFileSync(path.join(out, 'stats.json'), JSON.stringify({ map, seed, units, formation, preroll, quality, width, height, dpr, sub, views, focus, armies, torchbug, status, results }, null, 2));
   } finally { await browser.close(); }
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });

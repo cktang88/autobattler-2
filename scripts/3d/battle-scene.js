@@ -202,8 +202,10 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1, save = true) => {
   const { calls, triangles, particles } = view.stats;
   const stats = { tick: battle.tick, alive: battle.units.filter(u => u.alive).length, zoom: formation ? zoom : view.cam.k, pxPerCell:view.cam.k, sample, ms, calls, triangles, particles };
   if(view.director) {
-    const {takes,subject,low,attack}=view.director;
-    stats.take={takes,subject,chassis:battle.units[subject]?.design.chassis,low,minPitch:view.minTakePitch,yaw:view.cam.yaw};
+    const {takes,subject,low,attack,last}=view.director;
+    stats.take={takes,subject,chassis:battle.units[subject]?.design.chassis,low,minPitch:last?.minPitch,yaw:view.cam.yaw};
+    // Include any extra lift applied by the perimeter and terrain guards.
+    stats.take.pitchDeg=Math.asin(Math.max(-1,Math.min(1,view.camera.matrixWorld.elements[9])))*180/Math.PI;
     if(attack){
       // Inspect the centre of the actual rendered shell or bomb, including
       // the offset from the barrel, not the simulation root's projection.
