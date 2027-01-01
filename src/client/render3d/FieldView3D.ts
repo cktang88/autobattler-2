@@ -88,6 +88,7 @@ import { BattleDirector } from './director.ts';
 import { perimeterPitch } from './perimeterPitch.ts';
 import { GroundScatter } from './groundScatter.ts';
 import { Ruts, type Axle } from './ruts.ts';
+import { FrameQuality, type GraphicsQuality } from './frameQuality.ts';
 import { CameraShake, setActiveShake } from './shake3d.ts';
 import { loadSuspension, pressureKick, strikeHull, type ImpactMotion } from './impactMotion.ts';
 import { ELEV, FOV, pitchAt } from './view3d.ts';
@@ -833,16 +834,13 @@ export class FieldView3D implements BattleView {
   private dmgK = 1;
   // quality
   /** 'auto' scales AO / bloom / shadows / resolution from frame time; a number pins the level (0 best) */
-  quality: 'auto' | 0 | 1 | 2 | 3 = 'auto';
+  quality: GraphicsQuality = 'auto';
   /** Textured surfaces. Respect the explicit off switch even in director close-ups. */
   unitTextures = true;
   setUnitTextures(on: boolean): void { this.unitTextures = on; }
   private level = 0;
-  private severeFrames = 0;
-  private ema = 16;
+  private pacing?: FrameQuality;
   private lastRender = 0;
-  private slowT = 0;
-  private fastT = 0;
   private dprNow = 1;
   private lastUnits = 0;
   private onKey: ((e: KeyboardEvent) => void) | null = null;
@@ -1320,20 +1318,9 @@ export class FieldView3D implements BattleView {
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const dtMs = this.lastRender ? now - this.lastRender : 16;
     this.lastRender = now;
-    // Ignore a single resume or compilation gap. Repeated multi-second
-    // frames in a visible tab must still trigger automatic recovery.
     const visible = typeof document === 'undefined' || !document.hidden;
-    this.severeFrames = visible && dtMs > 145 ? this.severeFrames + 1 : 0;
-    const measured = visible && (dtMs < 1000 || this.severeFrames > 1);
-    if (measured) this.ema += (Math.min(dtMs, 150) - this.ema) * 0.08;
-    if (this.quality === 'auto') {
-      if (this.severeFrames >= 2 && load > 120) this.level = 3;
-      if (!measured) this.fastT = this.slowT = 0;
-      else if (this.ema > 26) { this.slowT += dtMs; this.fastT = 0; } else if (this.ema < 15) { this.fastT += dtMs; this.slowT = 0; } else { this.slowT = this.fastT = 0; }
-      if (this.slowT > 1500 && this.level < 3) { this.level++; this.slowT = 0; this.ema = 16; }
-      else if (this.fastT > 9000 && this.level > 0) { this.level--; this.fastT = 0; }
-    } else this.level = this.quality;
-    const L = this.level;
+    const pacing = this.pacing ??= new FrameQuality();
+    const L = this.level = pacing.sample(this.quality, dtMs, visible, load);
     // Adaptive recovery can remove the post passes and shadow map without
     // stripping all surface relief from a single screen-filling vehicle.
     // Explicit low quality and the user's texture switch still take priority.
@@ -1419,7 +1406,7 @@ export class FieldView3D implements BattleView {
     const i = this.renderer.info;
     return {
       calls: i.render.calls, triangles: i.render.triangles, geometries: i.memory.geometries, textures: i.memory.textures,
-      units: this.lastUnits, particles: this.fx.particleCount, level: this.level, frameMs: this.ema, templates: this.layer.stats.templates,
+      units: this.lastUnits, particles: this.fx.particleCount, level: this.level, frameMs: this.pacing?.meanMs ?? 16, templates: this.layer.stats.templates,
       instancedMeshes: this.layer.liveMeshes, overlayQuads: this.ui.quads, lodFar: this.lodFar,
     };
   }
