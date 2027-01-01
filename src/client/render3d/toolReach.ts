@@ -118,6 +118,30 @@ export function toolPlate(victim:Rig, tip:T.Vector3, axis:T.Vector3, calibre:num
   return mesh;
 }
 
+function toolGap(victim:Rig, point:T.Vector3, back:number, ahead:number) {
+  from.copy(point).addScaledVector(direction,-back);
+  to.copy(point).addScaledVector(direction,ahead);
+  return toolStop(victim.tpl.solids,victim,from,to) ? to.sub(point).dot(direction) : Infinity;
+}
+
+// The Mantis marker sits in the air between two electrodes. Either
+// stud or the wider collar behind it can catch a curled blade while
+// the centre line clears its lip. Sweep the actual upper and lower edges
+// in the moving slide's frame (dimensions from foundry/guns.ts).
+const shoe = new T.Vector3();
+function prodGap(victim:Rig, tool:Turret, back:number, ahead:number) {
+  const length=tool.muzzles[0].position.x, frame=tool.recoil.matrixWorld;
+  let gap=Infinity;
+  for(let side=-1;side<=1;side+=2)for(let edge=-1;edge<=1;edge+=2){
+    const z=side*.105*length;
+    shoe.set(length,edge*.021*length,z).applyMatrix4(frame);
+    gap=Math.min(gap,toolGap(victim,shoe,back,Math.min(gap,ahead)));
+    shoe.set(.94*length,edge*.058*length,z).applyMatrix4(frame);
+    gap=Math.min(gap,toolGap(victim,shoe,back,Math.min(gap,ahead)));
+  }
+  return gap;
+}
+
 /** At peak extension both interpolated poses are available. The deck
  * estimate chooses the incline. Now stop the slide against the actual
  * first surface, including rotating tracks and raised armor. This only
@@ -130,11 +154,12 @@ export function seatTool(attacker:Rig,mount:number,victim:Rig,closing=false,pres
   const scale=attacker.root.scale.x, dx=t.recoil.position.x;
   direction.setFromMatrixColumn(t.recoil.matrixWorld,0).normalize();
   const limit=t.ramLimit ?? (t.cutterDip!==undefined ? 1.005 : t.thrust*1.22);
-  from.copy(tip).addScaledVector(direction,-(dx+.05)*scale);
-  to.copy(tip).addScaledVector(direction,(limit-dx+.03)*scale);
-  if(!toolStop(victim.tpl.solids,victim,from,to))return;
-  const bite=t.spin?.022:.008;
-  const travel=T.MathUtils.clamp(dx+(to.sub(tip).dot(direction)+bite)/scale,.009,limit);
+  const back=(dx+.05)*scale, ahead=(limit-dx+.03)*scale;
+  // A returning fork can only yield, so stop each probe at its own edge.
+  const gap=t.poweredContact ? prodGap(victim,t,back,pressing ? 0 : ahead) : toolGap(victim,tip,back,ahead);
+  if(gap===Infinity)return;
+  const bite=t.poweredContact ? .003 : t.spin ? .022 : .008;
+  const travel=T.MathUtils.clamp(dx+(gap+bite)/scale,.009,limit);
   if (pressing) {
     // Withdraw through the remaining dwell if the two hulls close.
     // Preserve the release fraction. Do not stretch a returning wrist

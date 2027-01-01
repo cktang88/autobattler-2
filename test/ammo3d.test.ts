@@ -722,10 +722,11 @@ test('Mantis wrists yield against a closing plate through the dwell and release 
   t.after(() => { layer.dispose(); mode.setFoundryEnabled(previous); });
   const plate = layer.acquire(D('front','warden','treads',['cannon']),1);
   plate.root.position.x = 2.29;
-  plate.root.rotation.y = Math.PI;
-  plate.update(0);
   const d = D('rush','mantis','legs',['shockprod','shockprod']);
-  for (const hz of [20,30,60,120]) {
+  const profile = [[1,0],[1,.021],[1,-.021],[.94,.058],[.94,-.058]];
+  for (const [hz,yaw] of [[20,0],[30,0],[60,0],[120,0],[20,.24],[60,-.24]]) {
+    plate.root.rotation.y = Math.PI+yaw;
+    plate.update(0);
     const rig = layer.acquire(d,0), dt = 1/hz;
     const q = new ToolContacts(), hits = [0,0];
     rig.update(0);
@@ -743,10 +744,19 @@ test('Mantis wrists yield against a closing plate through the dwell and release 
         const dir = rig.muzzleDir(i,new THREE.Vector3())!;
         const from = tip.clone().addScaledVector(dir,-.55), to = tip.clone().addScaledVector(dir,.8);
         assert.ok(toolStop(plate.tpl.solids,plate,from,to));
-        const clearance = to.sub(tip).dot(dir);
+        // The marker runs between the copper shoes. At an oblique
+        // approach the nearer stud or its collar takes the load first.
+        const wrist = rig.turrets[i]!;
+        let clearance = to.sub(tip).dot(dir);
+        for (const side of [-1,1]) for (const [x,y] of profile) {
+          const stud = new THREE.Vector3(x,y,side*.105).multiplyScalar(wrist.muzzles[0].position.x)
+            .applyMatrix4(wrist.recoil.matrixWorld);
+          from.copy(stud).addScaledVector(dir,-.55);
+          to.copy(stud).addScaledVector(dir,.8);
+          if (toolStop(plate.tpl.solids,plate,from,to)) clearance = Math.min(clearance,to.sub(stud).dot(dir));
+        }
         assert.ok(clearance > -.011, `${hz} Hz wrist ${i} crossed by ${-clearance}`);
         if (hits[i] && f/hz < .118) assert.ok(clearance < .002, 'lost pressure during dwell');
-        const wrist = rig.turrets[i]!;
         assert.ok(Math.abs(wrist.recoil.position.x - wrist.second!.position.x*2) < 1e-6);
       }
     }
