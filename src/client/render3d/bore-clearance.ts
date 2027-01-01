@@ -118,11 +118,31 @@ export function toolStop(parts:Solids,pose:Pose,from:T.Vector3,to:T.Vector3) {
   return surfaceStop(parts,pose,from,to,true)>=0;
 }
 
-const tri = new T.Triangle(a,b,c), bounds = new T.Box3();
+const tri = new T.Triangle(a,b,c), slice = new T.Line3(), bounds = new T.Box3();
+
+// A long sloping glacis can span a gun stop. If the unconstrained
+// projection lies outside the band, its nearest reachable point must
+// lie on the segment where the triangle crosses that height.
+function clipAt(p:T.Vector3,y:number) {
+  if(y<Math.min(a.y,b.y,c.y) || y>Math.max(a.y,b.y,c.y))return false;
+  let n=0;
+  function edge(v:T.Vector3,w:T.Vector3) {
+    if(v.y===y) (n++ ? slice.end : slice.start).copy(v);
+    else if(w.y!==y && (v.y<y)!==(w.y<y))
+      (n++ ? slice.end : slice.start).lerpVectors(v,w,(y-v.y)/(w.y-v.y));
+  }
+  edge(a,b); edge(b,c); edge(c,a);
+  if(!n)return false;
+  if(n===1 || slice.start.equals(slice.end))corner.copy(slice.start);
+  else slice.closestPointToPoint(p,true,corner);
+  corner.y=y;
+  return true;
+}
 /** Ground pools and splashes can land between legs. Find the nearest
  * solid plate using the same cached triangle groups as the bore tests.
  * Compare in world units because articulated parts have different scales. */
-export function nearestPlate(parts:Solids,pose:Pose,point:T.Vector3,out:T.Vector3,owner?:number,ceiling=Infinity) {
+export function nearestPlate(parts:Solids,pose:Pose,point:T.Vector3,out:T.Vector3,owner?:number,ceiling=Infinity,floor=-Infinity) {
+  if(floor>ceiling)return -1;
   let best=Infinity, index=-1;
   for(let i=0;i<parts.meshes.length;i++){
     if(owner!==undefined && parts.owner[i]!==owner)continue;
@@ -130,17 +150,18 @@ export function nearestPlate(parts:Solids,pose:Pose,point:T.Vector3,out:T.Vector
     if(mat.transparent || mat.alphaTest>0 || !geo.attributes.position)continue;
     pose.meshMatrix(i,world);
     if(!geo.boundingBox)geo.computeBoundingBox();
-    if(bounds.copy(geo.boundingBox!).applyMatrix4(world).distanceToPoint(point)>=best || bounds.min.y>ceiling)continue;
+    if(bounds.copy(geo.boundingBox!).applyMatrix4(world).distanceToPoint(point)>=best || bounds.min.y>ceiling || bounds.max.y<floor)continue;
     const pos=geo.getAttribute('position'), ix=geo.index?.array, boxes=triangleGroups(geo);
     for(let k=0;k<boxes.length;k++){
-      if(bounds.copy(boxes[k]).applyMatrix4(world).distanceToPoint(point)>=best || bounds.min.y>ceiling)continue;
+      if(bounds.copy(boxes[k]).applyMatrix4(world).distanceToPoint(point)>=best || bounds.min.y>ceiling || bounds.max.y<floor)continue;
       const stop=Math.min(ix?.length ?? pos.count,(k+1)*groupSize);
       for(let j=k*groupSize;j+2<stop;j+=3){
         a.fromBufferAttribute(pos,ix ? ix[j] : j).applyMatrix4(world);
         b.fromBufferAttribute(pos,ix ? ix[j+1] : j+1).applyMatrix4(world);
         c.fromBufferAttribute(pos,ix ? ix[j+2] : j+2).applyMatrix4(world);
         tri.closestPointToPoint(point,corner);
-        if(corner.y>ceiling)continue;
+        if(corner.y>ceiling && !clipAt(point,ceiling))continue;
+        if(corner.y<floor && !clipAt(point,floor))continue;
         const distance=point.distanceTo(corner);
         if(distance<best){ best=distance; index=i; out.copy(corner); }
       }

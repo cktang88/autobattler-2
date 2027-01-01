@@ -30,9 +30,27 @@ export function arrivingPlate(rig:Rig, lock:ArmorSocket,
  * Query armor and running gear first. A long gun barrel should not attract
  * every shot merely because it sticks out farther than the glacis. A weapon
  * actually crossing the chosen line can still catch the round. */
-export function exposedPlate(rig:Rig, from:Vector3,ceiling?:number) {
+export function exposedPlate(rig:Rig, from:Vector3,ceiling?:number,gun?:Rig['turrets'][number],heading=0) {
   const parts=rig.tpl.solids;
-  const body=nearestPlate(parts,rig,from,closest,-1,ceiling);
+  let body=nearestPlate(parts,rig,from,closest,-1,ceiling);
+  // A gunship abreast of a shoulder may only be able to reach the hip.
+  // A high turret approaching a low skirt has the opposite problem.
+  // Slice at the stop for this bearing, then refine if a new face is
+  // nearer in plan. The final check still uses the actual posed gun.
+  if(gun && (gun.elevation || gun.depression)){
+    let lo=-Infinity, hi=ceiling??Infinity;
+    for(let i=0;body>=0 && i<2;i++){
+      const x=closest.x-from.x,z=closest.z-from.z,d=Math.hypot(x,z);
+      const c=Math.cos(Math.atan2(z,x)+heading);
+      const pitch=Math.atan2(closest.y-from.y,d);
+      const top=gun.elevation ? gun.elevation(c)-.018 : Infinity;
+      const bottom=gun.depression ? .018-gun.depression(c,gun.clearancePitch?.rotation.z) : -Infinity;
+      if(pitch>top)hi=Math.min(hi,from.y+d*Math.tan(top-.01));
+      else if(pitch<bottom)lo=Math.max(lo,from.y+d*Math.tan(bottom+.01));
+      else break;
+      body=nearestPlate(parts,rig,from,closest,-1,hi,lo);
+    }
+  }
   if(body<0)return;
   const socket=new ArmorSocket();
   stop.copy(closest).addScaledVector(ray.subVectors(closest,from).normalize(),.035);
@@ -54,7 +72,8 @@ export class PlateTarget {
   private bearing=0;
   private ceiling?:number;
 
-  track(id:number,rig:Rig,from:Vector3,tick:number,ceiling?:number,reach=0,feed=0) {
+  track(id:number,rig:Rig,from:Vector3,tick:number,ceiling?:number,reach=0,feed=0,
+        gun?:Rig['turrets'][number],heading=0) {
     const same=this.target===id && tick>=this.last && (ceiling===this.ceiling || feed>0);
     const old=same ? this.socket : undefined;
     old?.pose(rig);
@@ -71,7 +90,7 @@ export class PlateTarget {
     this.last=tick;
     this.next=tick+6;
     const bearing=reach ? Math.atan2(offset.z,offset.x)+this.heading : 0;
-    const fresh=exposedPlate(rig,from,ceiling);
+    const fresh=exposedPlate(rig,from,ceiling,gun,heading);
     if(fresh && reachable){
       // Trading knees costs a whole traverse. Let a walker transfer
       // its weight under a direct burst without dragging the muzzle
@@ -81,7 +100,9 @@ export class PlateTarget {
       const span=hold ? Math.max(feed,Math.min(1.2,.28*old.point.distanceTo(fresh.point))) : 0;
       // Preserve normal pre-aim hysteresis while closing. A reachable
       // alternative wins immediately on a flank or at the range limit.
-      const moved=reach && (Math.cos(bearing-this.bearing)<.995 || (!hold && best<=reach));
+      // Keep a continuous stream on a turning shin through a half step.
+      // The spray can already be airborne before the first fuel lands.
+      const moved=reach && (Math.cos(bearing-this.bearing)<(gun?.shot==='flame' ? .98 : .995) || (!hold && best<=reach));
       // Stay on this panel through small suspension movements, unless
       // another part has crossed the line of sight.
       if(!moved && d<best+Math.max(.24,span)){
