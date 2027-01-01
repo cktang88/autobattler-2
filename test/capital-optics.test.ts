@@ -22,6 +22,7 @@ test('each Annihilator marker looks into a separate unobstructed curved objectiv
       const glass=new Set<T.Object3D>();
       for (const pin of pins) {
         assert.equal(pin.parent?.name,'recoil');
+        const pupil=new Set<T.Object3D>();
         for(let j=-1;j<12;j++) {
           const angle=j*Math.PI/6;
           ray.ray.origin.copy(pin.position);
@@ -33,16 +34,24 @@ test('each Annihilator marker looks into a separate unobstructed curved objectiv
           const hit=ray.intersectObject(gun)[0];
           assert.equal(hit?.object.name,'glass',chassis+' optical return');
           assert.ok(hit.distance>.021 && hit.distance<.056);
-          glass.add(hit.object);
+          pupil.add(hit.object);
+        }
+        // At inspection distance each aperture has a powered centre and
+        // a separate reflective rim. Distant optics use one surface.
+        assert.equal(pupil.size,far ? 1 : 2);
+        for(const lens of pupil){
+          assert.ok(!glass.has(lens),'the two launch sockets share a lens');
+          glass.add(lens);
         }
       }
-      assert.equal(glass.size,2);
     }
   }
 });
 
 test('a single baked slide carries the optic coating and the two travelling collimator clamps',()=>{
   const gun=buildGun('annihilator',3,false,'titan');
+  const offset=Math.abs(gun.getObjectsByProperty('name','muzzle')[0].position.z);
+  const diameter=gun.userData.boreDiameter;
   const moving=cast(gun.getObjectByName('recoil') as T.Group,0,false,'0slide')!;
   const {uv,machine,position}=moving.geometry.attributes;
   let optics=0,clamps=0;
@@ -50,7 +59,11 @@ test('a single baked slide carries the optic coating and the two travelling coll
     if(uv.getY(i)<0){
       assert.equal(machine.getX(i),2);
       assert.ok(machine.getW(i)>0,'lens lost its powered coating');
-      assert.ok(Math.hypot(uv.getX(i),uv.getY(i)+2)<1.001);
+      // The glow radius is half the pupil radius. The curved coating
+      // continues beyond it, centred independently on each socket.
+      const radial=Math.hypot(position.getY(i),Math.abs(position.getZ(i))-offset);
+      assert.ok(radial<diameter*.36);
+      assert.ok(Math.abs(Math.hypot(uv.getX(i),uv.getY(i)+2)*diameter*.25-radial)<1e-6);
       assert.ok(position.getX(i)>.95);
       optics++;
     } else if(machine.getX(i)===5) {
