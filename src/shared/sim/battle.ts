@@ -3042,6 +3042,10 @@ export class Battle {
     const burst: Extract<BattleEvent, { t: 'explode' }> | undefined = emit ? { t: 'explode', x, y, radius: R, energy:raw, moduleId } : undefined;
     if (burst) {
       if (air) burst.air = true;
+      if (projectile?.kind === 'arc') {
+        burst.splashRound = projectile.id;
+        burst.shot = projectile.shot;
+      }
       this.events.push(burst);
     }
     const edge = MODULE_BY_ID.get(moduleId)?.splashEdge ?? SPLASH_EDGE; // per-weapon falloff (heavy shells: a flat lethal radius)
@@ -3058,6 +3062,7 @@ export class Battle {
       // An incendiary splash touches each victim on the side of the
       // detonation. Keep that contact even for jets with no explosion.
       const event = this.damage(o, raw * f, ap, airBonus, side, moduleId, fx?.burn ? x : o.x, fx?.burn ? y : o.y, fx, fxMult, ox, oy, cls, id === direct ? projectile : undefined);
+      if (event && burst?.splashRound !== undefined) event.splashRound = burst.splashRound;
       if (id === direct) directHit = event;
     }
     if (burst && directHit && projectile && (directHit.shieldHit || this.units[direct].stats.size >= 4)) {
@@ -3084,7 +3089,7 @@ export class Battle {
         p.z = 4 * p.arcH * k * (1 - k) + p.z0 * (1 - k);
         if (k >= 1) {
           this.groundBurst = true;
-          this.splash(p.tx, p.ty, p.splash, p.dmg, p.ap, p.airBonus, p.side, false, p.moduleId, -1, true, p.fx, p.fxMult, p.cls);
+          this.splash(p.tx, p.ty, p.splash, p.dmg, p.ap, p.airBonus, p.side, false, p.moduleId, -1, true, p.fx, p.fxMult, p.cls, p.tx, p.ty, p);
           this.groundBurst = false;
           p.dead = true;
           this.dropFire(p, p.tx, p.ty);

@@ -15,8 +15,8 @@ export class DispenserWave {
   private count=0;
   next(e:Burst, def:ModuleDef):DropCue {
     const start=this.markers[0];
-    if (!start || start.moduleId!==e.moduleId || this.count>=(def.pellets??1)
-        || Math.hypot(e.x-start.x,e.y-start.y)>3*(def.spread??e.radius)) {
+    if (!start || start.moduleId!==e.moduleId || start.shot!==e.shot || this.count>=(def.pellets??1)
+        || (e.shot===undefined && Math.hypot(e.x-start.x,e.y-start.y)>3*(def.spread??e.radius))) {
       this.count=1;
       this.markers.length=0;
       this.markers.push(e);

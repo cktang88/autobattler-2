@@ -197,13 +197,18 @@ export type BattleEvent =
   /** Only the direct victim owns a fuel parcel. Burn and fallout pulses
    * carry burnTick because neither has an incoming round. */
   | { t: 'hit'; unit: number; damage: number; energy?:number; shieldHit: boolean; x: number; y: number; moduleId: string; burnTick?: true; fuelParcel?: number;
+      /** ID of the arcing projectile whose burst reached this unit. */
+      splashRound?: number;
       /** Incoming trajectory for direct hits on large hulls and shield interceptions. */
       round?: { id: number; src: number; mount?: number; angle: number; aimUnit?: number; shot?: number } }
   /** air: the blast went off in the air (a round fired at aircraft, e.g. a flak proximity burst): only flyers are hit,
    *  and the renderers draw it at the aircraft's altitude with no mark on the ground (absent for ground bursts) */
   | { t: 'explode'; x: number; y: number; radius: number; moduleId: string; energy?:number; air?: true;
       /** Match the direct hit on the shield or large hull to the same burst. */
-      round?: number; unit?: number; shieldHit?: true }
+      round?: number; unit?: number; shieldHit?: true;
+      /** Area fire has no direct victim. The separate projectile ID
+       * keeps the contacts of a shared release in their own lanes. */
+      splashRound?: number; shot?: number }
   | { t: 'heal'; unit: number; amount: number; from: number }
   /** overkill / hit: how far below 0 hp the killing blow went, and that blow's size (after armour), both in max hp;
    *  kind: what killed it; wreck: WreckLevel derived from the three (visual only) */

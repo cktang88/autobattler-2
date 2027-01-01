@@ -126,6 +126,8 @@ test('artillery landing on a Titan has no direct victim or projectile claim',()=
     assert.equal(burst.shieldHit,undefined);
     const hit=b.events.find(e=>e.t==='hit');
     assert.ok(hit && hit.damage>0 && !hit.round && !hit.burnTick);
+    assert.ok(burst.splashRound!==undefined);
+    assert.equal(hit.splashRound,burst.splashRound);
     return;
   }
   assert.fail('no artillery impact');

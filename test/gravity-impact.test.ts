@@ -1,9 +1,47 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { MODULE_BY_ID } from '../src/shared/parts.ts';
+import { Battle } from '../src/shared/sim/battle.ts';
+import { installation, rangeTarget } from '../scripts/3d/arsenal.ts';
 import { BlastExposure } from '../src/client/render3d/combatTiming.ts';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 import { DispenserWave } from '../src/client/render3d/gravityImpact.ts';
+
+test('a carpet keeps its individual round IDs from release to the damaging bursts',()=>{
+  const b=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+  const def=MODULE_BY_ID.get('clusterbombs')!;
+  b.spawnBlock(0,1,installation(def.id),1,[{x:48,y:52}]);
+  b.spawnBlock(1,2,rangeTarget(false),1,[{x:48,y:47-def.range!}]);
+  const rounds=new Set<number>(), bursts=new Set<number>(), wave=new DispenserWave();
+  let shot:number|undefined, hits=0;
+  for(let t=0;t<320 && !bursts.size;t++){
+    b.step();
+    for(const p of b.projectiles)if(p.moduleId===def.id){
+      shot??=p.shot;
+      if(p.shot===shot)rounds.add(p.id);
+    }
+    for(const event of b.events){
+      if(event.t==='explode' && event.shot===shot){
+        assert.ok(rounds.has(event.splashRound!));
+        assert.equal(event.round,undefined);
+        assert.equal(wave.next(event,def)==='lead',!bursts.size);
+        bursts.add(event.splashRound!);
+        // Nearby strikes from a second release carry a new pressure front.
+        if(bursts.size===1){
+          const parallel=new DispenserWave();
+          parallel.next(event,def);
+          assert.equal(parallel.next({...event,shot:shot!+100},def),'lead');
+        }
+      }else if(event.t==='hit'){
+        assert.ok(bursts.has(event.splashRound!));
+        hits++;
+      }
+    }
+  }
+  assert.ok(shot!==undefined && hits);
+  assert.equal(rounds.size,def.pellets);
+  assert.deepEqual(bursts,rounds);
+});
 
 function strike(moduleId:string, count=1, boost=1, height=3.8) {
   const def=MODULE_BY_ID.get(moduleId)!;
