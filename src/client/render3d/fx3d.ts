@@ -2138,14 +2138,21 @@ export class Fx3D {
         }
         break;
       }
-      case 'heavyShell': // big artillery shell: a lazy grey smoke streamer
+      case 'heavyShell': // Thunderhead retains its original smoke streamer
         if (Math.random() < 0.5) this.alpha.emit(x, y, z, R(-0.05, 0.05) + this.windX * 0.6, R(0, 0.1), R(-0.05, 0.05) + this.windZ * 0.6, R(0.5, 0.8), 0.06 * size, 0.25 * size, R(-1, 1), 0.6, 0, pf, RAMPS.smokeLight);
         if (Math.random() < 0.5) this.add.emit(x, y, z, 0, 0, 0, 0.08, 0.2 * size, 0.08, 0, 0, 0, 0, RAMPS.flame, this.hdr * 0.6);
         break;
-      case 'shell':
-        if (Math.random() < 0.3) this.alpha.emit(x, y, z, 0, 0, 0, R(0.3, 0.5), 0.06 * size, 0.2 * size, R(-1, 1), 1.5, 0, 1, RAMPS.smokeLight);
-        this.add.emit(x, y, z, 0, 0, 0, 0.1, 0.3 * size, 0.12, 0, 0, 0, 0, RAMPS.flame, this.hdr);
+      case 'shell': {
+        // Only the travelling tracer burns. Centre the cooling vapour
+        // on the swept interval and carry it away with the crosswind.
+        const eddy=Math.sin(4.7*x+3.3*y+5.1*z);
+        const radius=Math.min(.24,.207*size)*(1+.13*eddy);
+        this.alpha.emit(x-.5*tx,y-.5*ty,z-.5*tz,
+          this.windX*.67+.036*eddy,.063+.04*eddy,this.windZ*.67-.052*eddy,
+          .185+.108*size+.033*eddy,radius,radius*(1.86+.32*eddy),
+          eddy,1,.044,11,RAMPS.powderMist,1,tx,ty,tz);
         break;
+      }
       case 'flame':
         this.fire.emit(x + R(-0.1, 0.1), y, z + R(-0.1, 0.1), R(-0.4, 0.4), R(0.2, 1.0), R(-0.4, 0.4), R(0.25, 0.45), 0.3 * size, 0.9 * size, R(-3, 3), 1, 0, 1 + (Math.random() < 0.5 ? 1 : 0), RAMPS.flame, this.hdr);
         break;

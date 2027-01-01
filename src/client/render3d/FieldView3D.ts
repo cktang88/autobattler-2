@@ -3434,7 +3434,7 @@ export class FieldView3D implements BattleView {
               if (shock) trailAlong(len*.5,'contrail',Math.min(.62,d*5.5)*spread,.13);
               else {
                 this.fx.glow(bx(len * 0.5), by(len * 0.5), bz(len * 0.5), (.18 + .1 * sz)*spread, dt * 2.2, RAMPS.exhaust);
-                trailAlong(len * 0.5, 'heavyShell', (.55 + sz)*spread, .2);
+                trailAlong(len * 0.5, 'shell', (.55 + sz)*spread, .2);
               }
               break;
             }
@@ -3461,7 +3461,7 @@ export class FieldView3D implements BattleView {
                 this.fx.glow(bx(t0),by(t0),bz(t0),d*2.8*spread,dt*2.2,RAMPS.ember);
                 payloadWake(this.fx,rec,bx(t0),by(t0),bz(t0),'incendiary',spread);
               } else if (bar) trailAlong(t0,'contrail',Math.min(.57, d * 13) * spread,.18);
-              else trailAlong(t0,'heavyShell',(.8+sz)*spread,.2);
+              else trailAlong(t0,'shell',(.8+sz)*spread,.2);
               break;
             }
           }

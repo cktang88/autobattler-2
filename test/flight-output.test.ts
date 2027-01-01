@@ -119,6 +119,25 @@ test('a terminal shotgun exposure keeps one marked pellet even on a short flight
   assert.equal(widths[1],widths[7]);
 });
 
+test('the hot tracer moves with the shell and only vapour is left in the swept interval',()=>{
+  const vapor:number[][]=[];
+  const fx=Object.assign(Object.create(Fx3D.prototype),{
+    windX:.4,windZ:0,alpha:{emit:(...args:number[])=>vapor.push(args)},
+    add:{emit:()=>assert.fail('incandescent beads behind the shell')},
+  });
+  for(const size of [.5,1.2]){
+    for(const pitch of [.19,.7])fx.trail(4,2,1,'shell',size,pitch,pitch,0,0);
+  }
+  assert.equal(vapor.length,4);
+  for(const p of vapor){
+    assert.equal(p[12],11);
+    assert.equal(p[0]+p[15]*.5,4);
+    assert.ok(p[3]>0 && p[8]>p[7]);
+  }
+  assert.equal(vapor[0][7],vapor[1][7]);
+  assert.ok(vapor[0][7]<vapor[2][7] && vapor[0][6]<vapor[2][6]);
+});
+
 test('skipped frames cannot enlarge a sniper wake and unlit rocket exhaust cools immediately',()=>{
   const scales:number[]=[], fx=Object.assign(Object.create(Fx3D.prototype),{
     windX:0,windZ:0,alpha:{emit:(...a:number[])=>scales.push(a[7])},
