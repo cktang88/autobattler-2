@@ -1089,3 +1089,69 @@ test('seeking into direct and arcing shots restores the in-flight body, tangent 
     assert.ok(Math.abs(r.dz)<1e-6);
   }
 });
+
+test('a detached motor resumes on its own course without walking the rack or firing an ejector again', () => {
+  for (const moduleId of ['guidedrocket','rockets','mlrs','missilebattery','tactnuke']) {
+    const { view, fire, launches } = scene();
+    const rig = view.bu.get(1).rig;
+    rig.nextBarrel = () => assert.fail('seek advanced the firing sequence');
+    rig.muzzleDir = (_:number, v:Vector3) => v.set(0,0,1);
+    rig.blocked = () => true;
+    const kind = moduleId === 'mlrs' || moduleId === 'rockets' ? 'rocket' : 'missile';
+    const round = {
+      ...projectile(kind,moduleId,60), sx:2, sy:4, tx:22, ty:4, x:11, y:4, z:1.2,
+      total:20, progress:.45, loft:1.2,
+    };
+    view.prevP.set(round.id,round); view.curP.set(round.id,round); view.alpha=1;
+    const r=fire(round);
+    assert.equal(launches.length,0);
+    assert.ok(r.motor.visible===1 && r.motor.deployment===1 && r.motor.plumeLimit>0);
+    assert.ok(Math.abs(r.px-11)<1e-6 && Math.abs(r.py-4)<1, moduleId);
+    assert.ok(r.dx>.95 && Math.abs(r.dz)<.01, moduleId);
+    const heading=[r.dx,r.dy,r.dz];
+    view.time += 1/60;
+    fire(round);
+    assert.deepEqual([r.dx,r.dy,r.dz],heading,'flutter between equal snapshots cannot rotate a motor');
+    // The carrier turns well away from the shot before the next frame.
+    rig.muzzleWorld = (_:number, v:Vector3) => v.set(-4,2,-4);
+    view.time += .05;
+    const next = {...round,x:12,progress:.5};
+    view.curP.set(round.id,next);
+    fire(next);
+    assert.ok(Math.abs(r.px-12)<1e-6 && Math.abs(r.py-4)<1, moduleId);
+    assert.equal(launches.length,0);
+  }
+});
+
+test('an aircraft seek preserves the height of each bomb and keeps an open dispenser separated', () => {
+  for (const moduleId of ['bombs','stuncluster']) {
+    const { view, fire } = scene(true);
+    const rig = view.bu.get(1).rig;
+    rig.root.position.set(4,6,8);
+    rig.muzzleCount = () => 2;
+    const cluster = moduleId==='stuncluster';
+    const rounds=Array.from({length:cluster ? 12 : 2},(_,i)=>({
+      ...projectile('arc',moduleId,60+i),shot:cluster ? 60 : 60+i,
+      sx:2, sy:8, tx:5, ty:8+(i-5)*.2,
+      x:3.8, y:8+(i-5)*.12, z:.6, progress:!cluster && i ? .2 : .6,
+    }));
+    for (const p of rounds) { view.prevP.set(p.id,p); view.curP.set(p.id,p); }
+    view.alpha=1;
+    const a=fire(...rounds);
+    assert.ok(a.lastH<5 && a.lastH>2);
+    if (!cluster) {
+      assert.ok(view.projRec.get(61).lastH>a.lastH+.8);
+      assert.ok(a.dx>.1 && a.dy<0, 'the released bomb retains its carrier velocity');
+    }
+    else for (const r of view.projRec.values()) {
+      assert.ok(r.drop.separated && !r.drop.opening);
+      assert.ok(r.lastH<5);
+    }
+    for (const p of rounds) p.progress=1;
+    fire(...rounds);
+    for (const p of rounds) {
+      const r=view.projRec.get(p.id);
+      assert.deepEqual([r.px,r.py],[p.tx,p.ty]);
+    }
+  }
+});

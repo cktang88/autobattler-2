@@ -92,6 +92,17 @@ export class GravityRelease {
     this.slot = ((cell.index+.5)/cell.size-.5)*this.length*.78;
   }
 
+  /** Restore the underwing station at release, retaining only the
+   * translation inherited during the fall. An open dispenser stays open. */
+  resume(rig: Rig | undefined, sx: number, sz: number, q: number) {
+    this.separated = this.cluster && q >= SPLIT;
+    if (!rig || q <= 0) return;
+    const at = rig.root.position;
+    this.carrier.set(at.x - sx, 0, at.z - sz);
+    this.origin.sub(this.carrier);
+    this.carrier.divideScalar(q);
+  }
+
   advance(rig: Rig | undefined, q: number, tx: number, tz: number) {
     // While leaving the bay, inherit the carrier's motion. In particular
     // don't rotate a long bomb down through its own aft hinge on frame 2.

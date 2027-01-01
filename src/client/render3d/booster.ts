@@ -2,6 +2,8 @@
 // must remain outside the cell even when the launcher outruns the simulation's
 // low initial boost speed.
 import { Vector3, MathUtils } from 'three';
+import { cruiseLoft } from '../../shared/sim/artillery.ts';
+import type { SimProjectile } from '../../shared/sim/types.ts';
 import type { Rig } from './units-adapter.ts';
 
 const tip = new Vector3(), axis = new Vector3();
@@ -23,6 +25,8 @@ export class Booster {
   private readonly tube: number;
   private readonly mount: number;
   private released = false;
+  private detached = false;
+  private restoredAt?: number;
   visible = 0;
   deployment = 0;
   plumeLimit = 0;
@@ -51,9 +55,33 @@ export class Booster {
     this.tube = tube;
   }
 
+  /** A replay seek can land during ejection or well after separation.
+   * Keep a captive case on the guide. A free one has already acquired
+   * its own bearing and can no longer be steered by the rail. */
+  resume(x: number, z: number, progress: number) {
+    this.restoredAt = progress;
+    this.ignitionAge = -1;
+    const dx = x - this.mouth.x, dz = z - this.mouth.z;
+    this.detached = this.released = Math.hypot(dx, dz) >= this.length * 1.5
+      && Math.hypot(dx + this.offsetX, dz + this.offsetZ) >= this.releaseDistance;
+  }
+
+  /** The restored snapshot has no previous position to differentiate.
+   * Use the tangent of the simulated loft until motion takes over. */
+  heading(p: SimProjectile, q: number, angle: number, rise: number, lofts: boolean) {
+    if (lofts && p.loft) {
+      const slope = p.kind === 'rocket' ? 4 * (1 - 2*q) : p.lofted
+        ? (cruiseLoft(q+.001) - cruiseLoft(q-.001)) * 500
+        : Math.PI * Math.cos(Math.PI*q);
+      rise += p.loft * slope;
+    }
+    return this.direction.set(Math.cos(angle), rise / Math.max(.1, p.total ?? 1), Math.sin(angle)).normalize();
+  }
+
   /** dx/dz are displacements from the first interpolated snapshot. y is
    * absolute and already includes target height and simulated loft. */
   advance(rig: Rig | undefined, dx: number, y: number, dz: number, progress: number, cruise=false) {
+    if (this.restoredAt !== undefined && progress > this.restoredAt) this.restoredAt = undefined;
     const distance = Math.hypot(dx, dz);
     const L = this.length, D = this.diameter;
     const relative = distance / L;
@@ -78,10 +106,10 @@ export class Booster {
     // and third derivatives at handoff. Start only after the tail clears.
     const u=MathUtils.clamp((relative-1)/9,0,1);
     const arc=cruise ? 1-(1-u)**4*(1+4*u) : MathUtils.smoothstep(relative,1,6);
-    const steer = Math.max(arc, MathUtils.smoothstep(progress,.16,1));
+    const steer = this.detached ? 1 : Math.max(arc, MathUtils.smoothstep(progress,.16,1));
     // Match the actual hit position even when the first snapshot was away
     // from the tube. Delay convergence until the booster has built speed.
-    const converge = MathUtils.smoothstep(progress,.27,1);
+    const converge = this.detached ? 1 : MathUtils.smoothstep(progress,.27,1);
     this.inherited?.subVectors(this.drift,this.inherited).multiplyScalar(1-converge);
     const { nose, mouth, bore, drift } = this;
     nose.set(mouth.x + dx * steer, MathUtils.lerp(mouth.y, y, steer), mouth.z + dz * steer)
@@ -99,6 +127,10 @@ export class Booster {
   }
 
   orient(dx: number, dy: number, dz: number, travel=0) {
+    // The first two interpolation samples of a seek can be identical.
+    // Hold the bearing through aim drift and corkscrew flutter.
+    if (this.restoredAt !== undefined) return this.detached ? this.direction : this.direction.copy(this.bore);
+    if (this.detached) return this.direction.set(dx,dy,dz).normalize();
     // Sideways motion of a moving vehicle isn't a turn of the missile.
     const k = MathUtils.smoothstep(this.plumeLimit, 0, this.length);
     axis.set(dx,dy,dz);
