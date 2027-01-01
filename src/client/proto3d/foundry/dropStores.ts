@@ -68,22 +68,13 @@ function ejector(t:Bench,far:boolean,r:number,bomb:boolean,wing:boolean){
 // Fluted doors fit the same two hinge pins as the common gravity bay.
 // Give the heavy cassette its own transversely stiffened external skin.
 function blastDoors(t:Bench,far:boolean,r:number){
-  payloadBay(t,far,r,.024,false);
+  payloadBay(t,far,r,.024,false,'reinforced');
   if(far)return;
-  const {plate,tube,loom}=t;
+  const {plate,tube}=t;
   const hinge=-r-.044;
   for(const s of sides){
     const z=s*(r+.095);
     const door=(m:T.Mesh)=>{m.userData.machine=[6,hinge,z,s*Math.PI/2];};
-    // Fixed service pipe and two return cylinders.
-    loom('steel',.011,[-.124,hinge+.048,z+s*.041],[.014,hinge+.156,z+s*.088],
-      [.514,hinge+.147,z+s*.111],[.672,hinge+.048,z+s*.046]);
-    tube('steel',.177,.377,hinge+.051,z+s*.06,.019,.019,14);
-    tube('trim',.348,.701,hinge+.051,z+s*.06,.009,.009,12);
-    for(const x of [.148,.35,.69]){
-      plate('armor',x-.021,x+.019,hinge+.049,z+s*.044,.068,.061,.9,-.18);
-      tube('trim',x-.007,x+.007,hinge+.053,z+s*.078,.013,.013,10).rotation.y=Math.PI/2;
-    }
     const outside=z+s*.026;
     for(const [a,b] of [[-.156,.129],[.19,.659],[.731,.95]]){
       door(plate('steel',a,b,hinge-.136,outside,.155,.014,.82,-.249));
