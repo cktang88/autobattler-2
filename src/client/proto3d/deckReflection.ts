@@ -11,6 +11,7 @@ const reflection=/* glsl */`
   uniform vec3 deckUp, east;
   uniform vec3 flowOrigin;  // world XZ and presentation time
   uniform float deckEye;
+  uniform vec2 focus;
   vec3 deckReflection(vec4 original,vec2 uv){
     // Coverage lives in the alpha of the opaque deck samples. The unit
     // pass writes 1, MSAA resolves silhouettes and smoke softens coverage.
@@ -92,16 +93,25 @@ export function deckReflection(pass:OutputPass, camera:T.PerspectiveCamera){
   const deckDepth={ value:null as T.DepthTexture|null }, deckEye={ value:0 };
   const lens={value:new T.Vector4()}, deckUp={value:new T.Vector3()};
   const east={value:new T.Vector3()}, flowOrigin={value:new T.Vector3()};
-  Object.assign(pass.uniforms,{deckDepth,deckEye,lens,deckUp,east,flowOrigin});
+  const focus={value:new T.Vector2()};
+  Object.assign(pass.uniforms,{deckDepth,deckEye,lens,deckUp,east,flowOrigin,focus});
   pass.material.fragmentShader = pass.material.fragmentShader
     .replace('void main() {',reflection+'\nvoid main() {')
     .replace('// tone mapping',`
       if(deckEye>0.)gl_FragColor=vec4(deckReflection(gl_FragColor,vUv),1.);
+      // Send the circle of confusion to the final grade. No blur on
+      // the focus plane. The grade outputs opaque colour to the canvas.
+      if(focus.y>0.) {
+        float inverseZ=(lens.z-texture2D(deckDepth,vUv).x)/lens.w;
+        float radius=abs(inverseZ-focus.x)*focus.y;
+        gl_FragColor.a=1.-min(1.,.46*radius);
+      }
       // tone mapping`);
-  return (read:T.WebGLRenderTarget,enabled:boolean,time=0) => {
-    deckDepth.value=enabled ? read.depthTexture : null;
-    deckEye.value=deckDepth.value ? camera.position.y : 0;
-    if(!deckEye.value)return;
+  return (read:T.WebGLRenderTarget,enabled:boolean,time=0,inverseFocus=0,pupil=0) => {
+    deckDepth.value=enabled || pupil>0 ? read.depthTexture : null;
+    deckEye.value=enabled && deckDepth.value ? camera.position.y : 0;
+    focus.value.set(inverseFocus,deckDepth.value ? pupil : 0);
+    if(!deckDepth.value)return;
     const m=camera.matrixWorld.elements;
     deckUp.value.set(m[1],m[5],m[9]);
     east.value.set(m[0],m[4],m[8]);

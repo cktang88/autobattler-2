@@ -141,6 +141,7 @@ export interface Post {
   shimmer?: AirShimmer;
   gtao: GTAOPass | null;
   bloom: UnrealBloomPass | null;
+  setBattleLens?(amount:number, pixelScale:number, flashScale:number):void;
   setSize(w: number, h: number): void;
   render(): void;
 }
@@ -148,6 +149,7 @@ export interface Post {
 // Keep the existing five-level bloom pyramid. The extraction and lens response
 // run at half resolution, before tone mapping, without another fullscreen pass.
 function fitLens(bloom: UnrealBloomPass) {
+  bloom.compositeMaterial.uniforms.scatter={value:0};
   bloom.materialHighPassFilter.fragmentShader = /* glsl */ `
     varying vec2 vUv;
     uniform sampler2D tDiffuse;
@@ -170,7 +172,7 @@ function fitLens(bloom: UnrealBloomPass) {
   bloom.compositeMaterial.fragmentShader = /* glsl */ `
     varying vec2 vUv;
     uniform sampler2D blurTexture1, blurTexture2, blurTexture3, blurTexture4, blurTexture5;
-    uniform float bloomStrength, bloomRadius;
+    uniform float bloomStrength, bloomRadius, scatter;
     vec3 pairAt(sampler2D layer, float x) {
       vec2 delta = vec2(x, 0.0);
       return texture2D(layer, vUv - delta).rgb + texture2D(layer, vUv + delta).rgb;
@@ -190,27 +192,54 @@ function fitLens(bloom: UnrealBloomPass) {
       vec3 farGlow = halo * 0.7 + veil * 0.3;
       vec3 glow = mix(nearGlow, farGlow, 0.58 * bloomRadius);
       vec3 c = bloomStrength * (4.0 * glow + vec3(0.92, 1.04, 1.18) * streak);
+      // A second internal reflection uses the wide, defocused mips.
+      // Only visible sources appear. A wall occludes even a bright flash.
+      if(scatter>0.) {
+        vec2 offset=vUv-.5;
+        vec2 ghost=.5-1.46*offset;
+        float gate=1.-smoothstep(.36,.50,max(abs(ghost.x-.5),abs(ghost.y-.5)));
+        vec3 source=texture2D(blurTexture4,ghost).rgb;
+        vec3 coat=texture2D(blurTexture5,.5-.76*offset).rgb;
+        float peak=max(source.r,max(source.g,source.b));
+        float energy=max(coat.r,max(coat.g,coat.b));
+        vec3 echo=source*gate*vec3(.54,.96,1.21)*smoothstep(.025,.24,peak)/(1.+peak);
+        vec3 wash=coat*smoothstep(.017,.13,energy)/(1.+energy);
+        c+=scatter*(echo*.134+wash*.057+.08*veil/(1.+veil));
+      }
       gl_FragColor = vec4(c, max(c.r, max(c.g, c.b)));
     }`;
 }
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, vig: { value: 0.22 } },
+  uniforms: { tDiffuse: { value: null as THREE.Texture | null }, vig: { value: 0.22 }, lensStrength:{ value:0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float vig; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float vig,lensStrength; varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main(){
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
+      vec4 photo = texture2D(tDiffuse, vUv);
+      vec3 c = photo.rgb;
+      float defocus=lensStrength>0. ? clamp(1.-photo.a,0.,1.) : 0.;
       // Recover medium contrast etched detail lost to the MSAA resolve
       // without drawing a dark fringe around white-hot projectiles.
       vec2 px = 1.0 / vec2(textureSize(tDiffuse, 0));
-      vec3 mean = (texture2D(tDiffuse, vUv + vec2(px.x,0)).rgb
-                 + texture2D(tDiffuse, vUv - vec2(px.x,0)).rgb
-                 + texture2D(tDiffuse, vUv + vec2(0,px.y)).rgb
-                 + texture2D(tDiffuse, vUv - vec2(0,px.y)).rgb) * 0.25;
+      px*=1.+defocus*.42;
+      vec3 east=texture2D(tDiffuse,vUv+vec2(px.x,0)).rgb;
+      vec3 west=texture2D(tDiffuse,vUv-vec2(px.x,0)).rgb;
+      vec3 north=texture2D(tDiffuse,vUv+vec2(0,px.y)).rgb;
+      vec3 south=texture2D(tDiffuse,vUv-vec2(0,px.y)).rgb;
+      vec3 mean=(east+west+north+south)*.25;
       vec3 detail = c - mean;
       float sharp = 0.32 * (1.0 - smoothstep(0.09, 0.29, length(detail)));
+      sharp=mix(sharp,-.76,smoothstep(.016,.75,defocus));
+      #ifdef BATTLE
+        // Subpixel lateral colour only at bright edges near the rim.
+        vec2 dxy=(vUv-.5)*2.;
+        vec3 gradient=(east-west)*dxy.x+(north-south)*dxy.y;
+        float hot=smoothstep(.32,.95,max(mean.r,max(mean.g,mean.b)));
+        float radial=smoothstep(.4,1.4,dot(dxy,dxy));
+        c+=gradient*vec3(.123,0.,-.091)*(hot*radial*lensStrength);
+      #endif
       c = clamp(c + sharp * detail, 0.0, 1.0);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       // gentle contrast S-curve + split tone (cool shadows, warm highlights). No saturation boost: the units wear
@@ -273,16 +302,28 @@ export function setupPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
   const output=new OutputPass();
   const reflection=o.battle && camera instanceof THREE.PerspectiveCamera ? deckReflection(output,camera) : null;
   composer.addPass(output);
+  let grade:ShaderPass | undefined, inverseFocus=0, pupil=0;
   if (o.grade !== false) {
-    const grade = new ShaderPass(GradeShader);
+    grade = new ShaderPass(GradeShader);
     if (o.battle) grade.material.defines.BATTLE = 1;
     composer.addPass(grade);
   }
   return {
     composer, gtao, bloom, shimmer,
+    setBattleLens(amount,pixelScale,flashScale) {
+      if(!reflection||!grade)return;
+      // 24 mm film height, f/2, five metres per cell. Keep focus on the
+      // point tracked by the camera even when debris passes the lens.
+      const focal=12*camera.projectionMatrix.elements[5];
+      const height=composer.readBuffer.height;
+      inverseFocus=24*pixelScale/focal;
+      pupil=amount*height*focal*focal/(4*24*5000);
+      grade.uniforms.lensStrength.value=amount;
+      if(bloom)bloom.compositeMaterial.uniforms.scatter.value=amount*Math.min(1,Math.max(0,flashScale));
+    },
     setSize(nw, nh) { composer.setSize(nw, nh); },
     render() {
-      reflection?.(composer.readBuffer, !!scene.userData.reflectDeck,scene.userData.fieldTime);
+      reflection?.(composer.readBuffer, !!scene.userData.reflectDeck,scene.userData.fieldTime,inverseFocus,pupil);
       composer.render();
     },
   };

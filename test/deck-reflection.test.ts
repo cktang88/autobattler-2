@@ -26,6 +26,27 @@ test('a dry or depthless frame cannot sample a stale deck image',()=>{
   assert.equal(pass.uniforms.deckEye.value,0);
 });
 
+test('focus can use scene depth on a dry map and releases it on a tactical cut',()=>{
+  const {camera,target,pass,prepare}=fixture();
+  target.depthTexture=new DepthTexture(256,144);
+  camera.position.set(-4,8,2);
+  camera.lookAt(0,0,0);
+  camera.updateMatrixWorld();
+  const {deckDepth,deckEye,focus,flowOrigin}=pass.uniforms;
+  prepare(target,false,3.25,1/9,2.4);
+  assert.equal(deckDepth.value,target.depthTexture);
+  assert.equal(deckEye.value,0);
+  assert.deepEqual(focus.value.toArray(),[1/9,2.4]);
+  assert.deepEqual(flowOrigin.value.toArray(),[-4,2,3.25]);
+  prepare(target,true,.125,1/14,1.2);
+  assert.equal(flowOrigin.value.z,.125);
+  assert.equal(deckEye.value,8);
+  prepare(target,false);
+  assert.equal(deckDepth.value,null);
+  assert.equal(deckEye.value,0);
+  assert.equal(focus.value.y,0);
+});
+
 test('the deck trace intersects the projection of the mirrored object while the camera moves',()=>{
   const {camera,target,pass,prepare}=fixture();
   target.depthTexture=new DepthTexture(256,144);
