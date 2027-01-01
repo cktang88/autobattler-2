@@ -6,7 +6,7 @@ import * as T from 'three';
 type Point=[number,number,number];
 type Panel=(u:number,v:number,relief?:number)=>Point;
 const left=.3145, right=.681, lintel=.566;
-const back=-2.54, width=4.52, height=width*.49;
+const back=-2.54, front=2.25, width=4.52, height=width*.49;
 
 export function maintenanceHall(redraw:()=>void) {
   const group=new T.Group();
@@ -31,9 +31,28 @@ export function maintenanceHall(redraw:()=>void) {
     quad(a,b,point(U,v),point(u,v),u,v,U,v+.009,light*.29,side);
   }
   const rear:Panel=(u,v,d=0)=>[width*(u-.5),height*(v-.029),back+d];
+  // Continue the service aisle past the camera and above the crane rail.
+  // Pulled back over Monolith on a portrait canvas the extreme rays can
+  // reach 12 bay radii up or down the aisle. Keep the upper maintenance
+  // gallery in the same batch even when the ceiling panels are cut away.
+  function upper(point:Panel,near:boolean){
+    const sill=.293;
+    const gallery:Panel=(u,v,d)=>point(u,1+v-sill,d);
+    face(gallery,0,sill,1,1,0,.66,1);
+    if(near){
+      face(gallery,0,sill,1,.349,.105,.66,1);
+      for(const u of [.19,.49,.806])face(gallery,u-.011,.349,u+.011,.858,.058,.73,1);
+    }
+    // Unlit upper stories visible only at the widest inspection angles.
+    for(let i=0;i<4;i++){
+      const level:Panel=(u,v,d)=>gallery(u,1+i+v,d);
+      face(level,0,0,1,1,0,.32/(1+i),1);
+    }
+  }
   face(rear,0,.025,left,1,0);
   face(rear,right,.025,1,1,0);
   face(rear,left,lintel,right,1,0);
+  upper(rear,true);
   // Recess the distant, cloudy shipyard behind the actual portal. It
   // covers the opening for panned and low-angle views as well.
   // The horizon turns under the apron. A vertical card meeting a
@@ -57,9 +76,14 @@ export function maintenanceHall(redraw:()=>void) {
     face(rear,sign<0?.093:.833,.03,sign<0?.156:.871,.147,.083);
     // Walls are parallel to the service aisle. The first station of
     // each gallery turns inward to meet the side of the blast door.
-    const front=2.25;
     const side:Panel=(u,v,d=0)=>[sign*(width*.5-d),height*(v-.029),back+(front-back)*u];
     face(side,0,.02,1,1,0,.86,1);
+    upper(side,true);
+    for(let i=1;i<5;i++){
+      const next:Panel=(u,v,d)=>side(i+u,v,d);
+      face(next,0,.02,1,1,0,.72,1);
+      upper(next,false);
+    }
     for(const u of [.19,.406,.617,.817])face(side,u-.013,.029,u+.013,.71,.059,.95,1);
     face(side,.005,.289,.925,.348,.166,.82,1);
     if(sign>0)face(side,.043,.39,.321,.663,.277,.81,1);
@@ -67,9 +91,10 @@ export function maintenanceHall(redraw:()=>void) {
   }
   face(rear,.198,lintel,.783,lintel+.036,.09);
   face(rear,0,.855,1,.915,.179);
-  // Keep the ceiling last in the batch. Above it, omit just those
-  // triangles from both the colour and ambient occlusion passes.
-  const roofY=2.141, walls=indices.length;
+  // Clear the Monolith's crown at 2.38 radii. Keep the ceiling last
+  // so the overhead camera can omit only these two triangles from
+  // the colour and ambient occlusion passes.
+  const roofY=2.87, walls=indices.length;
   quad([-2.28,roofY,back],[2.28,roofY,back],[2.28,roofY,2.3],[-2.28,roofY,2.3],0,.718,1,.854,.4,1);
   const geo=new T.BufferGeometry();
   geo.setIndex(indices);
@@ -121,7 +146,7 @@ export function maintenanceHall(redraw:()=>void) {
         rgb=mix(base,rgb,loaded);
         float lamp=exterior?0.:smoothstep(.43,.86,rgb.r)*smoothstep(.07,.35,rgb.r-rgb.b);
         rgb=rgb*vec3(.89,1.,1.082)*light*(exterior?.83:.91);
-        rgb+=vec3(1.,.53,.17)*3.8*lamp;
+        rgb+=vec3(1.,.53,.17)*3.8*lamp*min(1.,light*1.38);
         rgb=mix(rgb,air,.043+.095*opening);
         if(exterior){
           // Merge the low cloud layer with the air over the apron.

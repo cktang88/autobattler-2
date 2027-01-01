@@ -4,7 +4,11 @@ import * as T from 'three';
 // the bay. The trolley is parked to port to leave the vehicle outline clear.
 // Both the deck reflection and the lens scatter use the real centre
 // of each row of work lamps, in coordinates local to the moving portal.
-export const bayLamp = { x:1.199, y:.624, z:.288 };
+const front = (y:number)=>.319-.12*y;
+// On the upper strap, above the line of a parked mech's armament.
+// Follow the rake of the trestle so the shoe still bears on its flange.
+const lampY=.837;
+export const bayLamp = { x:1.199, y:lampY, z:front(lampY)+.044 };
 
 export function hoist(): T.Group {
   const root = new T.Group();
@@ -20,7 +24,7 @@ export function hoist(): T.Group {
       roughness:metal?.323:color===orange?.46:.57
     });
     if(color===amber)mat.userData.luminous=1.86;
-    if(color===flood)mat.userData.luminous=4;
+    if(color===flood)mat.userData.luminous=2.6;
     paints.set(color,mat);
   }
   function piece(geo: T.BufferGeometry, color: number, x: number, y: number, z: number) {
@@ -90,7 +94,6 @@ export function hoist(): T.Group {
     box(alloy,x-side*.016,.362,.31,.052,.012,.003);
     // Service access along the front flange. The two lines bend
     // round the distribution box. The flange straps hold them clear.
-    const front=(y:number)=>.319-.12*y;
     for(const u of [-1,1]){
       const px=x+side*(.039+u*.009);
       box(u>0?cable:steel,px,.966,front(.966),.01,1.02,.011).rotation.x=-.12;
@@ -105,14 +108,14 @@ export function hoist(): T.Group {
     // Corner flood, pitched ahead of the front axle to illuminate
     // the approach. Two banks of warm lamps within a deep eyebrow.
     const lx=side*bayLamp.x, ly=bayLamp.y, lz=bayLamp.z;
-    box(oxide,x,ly+.026,.223,.144,.114,.039).rotation.x=-.12;
-    box(steel,lx,ly+.013,.241,.204,.033,.049);
-    box(black,lx,ly,.267,.217,.08,.052).rotation.x=.491;
-    box(orange,lx,ly+.043,.281,.223,.012,.077).rotation.x=.12;
+    box(oxide,x,ly+.026,lz-.065,.144,.114,.039).rotation.x=-.12;
+    box(steel,lx,ly+.013,lz-.047,.204,.033,.049);
+    box(black,lx,ly,lz-.021,.217,.08,.052).rotation.x=.491;
+    box(orange,lx,ly+.043,lz-.007,.223,.012,.077).rotation.x=.12;
     for(const u of [-1,1]){
       box(steel,lx+u*.05,ly,lz,.096,.043,.011).rotation.x=.491;
       box(flood,lx+u*.05,ly-.004,lz+.007,.081,.029,.008).rotation.x=.491;
-      box(cable,lx+u*.107,ly,.277,.011,.085,.073).rotation.x=.491;
+      box(cable,lx+u*.107,ly,lz-.011,.011,.085,.073).rotation.x=.491;
     }
     // A separate guide track and bus bar rise inside each channel.
     box(cable,x-side*.058,.832,.161,.019,1.306,.022).rotation.x=-.12;

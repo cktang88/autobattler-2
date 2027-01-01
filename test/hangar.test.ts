@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import { OrbitCam } from '../src/client/render3d/stage-math.ts';
+import { OrbitCam, fitK, stagePitch, STAGE_HIGH, STAGE_LOW, ZOOM_MIN } from '../src/client/render3d/stage-math.ts';
+import { FOV } from '../src/client/render3d/view3d.ts';
 import { Hangar } from '../src/client/render3d/hangar.ts';
 
 test('crew stay life-sized on the ground or the raised gallery across aircraft, scouts and Titans', () => {
@@ -126,5 +127,40 @@ test('the hangar ceiling opens above the workpiece and returns when the camera c
     hangar.update(false, cam.tableYaw(), ceiling*.95);
     assert.equal(up.intersectObject(hall)[0].distance, ceiling);
     assert.equal(hall.geometry.drawRange.count, inside);
+  }
+});
+
+test('the Monolith inspection bay encloses the full frame even when viewed from outside the crane aisle', () => {
+  const hangar = new Hangar(), cam = new OrbitCam(), ray = new T.Raycaster();
+  const hall = hangar.root.getObjectByName('Maintenance galleries')!;
+  // Seven by seven pad and a 65 m walker. Its head used to stick through
+  // the roof while the shipyard sky card showed over both side walls.
+  const radius = Math.hypot(7, 7) * .55, height = 13;
+  hangar.fit(radius, 0, height);
+  hangar.root.updateMatrixWorld(true);
+  hangar.update(false, 0, 0);
+  ray.set(new T.Vector3(), new T.Vector3(0, 1, 0));
+  assert.ok(ray.intersectObject(hall)[0].distance > height);
+  for (const aspect of [9/16, 16/9]) {
+    const camera = new T.PerspectiveCamera(FOV, aspect);
+    cam.fitK = fitK(600 * aspect, 600, 1.53 * height);
+    for (const zoom of [ZOOM_MIN, 1]) for (const pitch of [STAGE_LOW, stagePitch(1), STAGE_HIGH]) {
+      cam.zoom = zoom;
+      cam.tilt = pitch - stagePitch(zoom);
+      const { pos, focus, up, D } = cam.displayPose(600, [0, .43 * height, 0]);
+      hangar.update(false, cam.tableYaw(), pos[1]);
+      camera.position.set(...pos);
+      camera.up.set(...up);
+      camera.lookAt(...focus);
+      camera.updateMatrixWorld();
+      ray.setFromCamera(new T.Vector2(), camera);
+      assert.ok((ray.intersectObject(hall)[0]?.distance ?? Infinity) > D, 'clear sight line to the walker');
+      if (pitch === STAGE_HIGH) continue;
+      for (const x of [-1, -.5, 0, .5, 1]) {
+        ray.setFromCamera(new T.Vector2(x, .99), camera);
+        const hit = ray.intersectObject(hall)[0];
+        assert.ok(hit && hit.point.z > -3 * radius, 'upper frame must meet the hall before the yard');
+      }
+    }
   }
 });
