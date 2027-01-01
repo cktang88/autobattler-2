@@ -5,7 +5,7 @@
 // --status crossfire and --status crossfire-matriarch test four fire
 // streams plus bullets and beams on a moving target.
 // --status collapse follows a Titan from first impact through the fall.
-// Use FRAMES=64 SUBFRAMES=3 for a complete sequence at 60 Hz.
+// Use FRAMES=72 SUBFRAMES=3 for a complete sequence at 60 Hz.
 // --status overlap records a Titan under four different effects. TOP=1
 // looks down on the same drill. Use --status <heavy chassis id> to
 // test a --giants loadout under simultaneous stun and slow fire.

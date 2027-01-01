@@ -104,7 +104,20 @@ window.ready = () => (!playing || surfaceDetailReady()) && reliefReady(view.mapT
   !!view.horizon.mesh.material.uniforms.rangeMap.value?.image &&
   (!view.mapTheme.baked || view.terrain.ground.name === 'field');
 function frame(zoom,sample=0) {
-  if(status){
+  if(status?.fall){
+    const {fall,yaw:[a,b]}=status, tick=battle.tick-status.start+sample;
+    // Carry the orbit through the second volley. Slide across the line of
+    // fire to clear the five muzzles, lowering with the knees at ticks 11–33.
+    const ease=v=>.5-.5*Math.cos(Math.PI*Math.min(1,Math.max(0,v)));
+    const t=Math.min(1,Math.max(0,tick/72)), travel=.5*(t+ease(t));
+    const slide=fall.slide[0]+(fall.slide[1]-fall.slide[0])*travel;
+    const yaw=view.cam.yaw=view.cam.tyaw=a+(b-a)*travel;
+    const magnification=status.zoom+(fall.zoom-status.zoom)*travel;
+    view.focusOn(subject.x+Math.cos(yaw)*slide,subject.y+Math.sin(yaw)*slide,magnification,true);
+    view.lensHeight=status.height+(fall.height-status.height)*ease((tick-11)/22);
+    view.lowTake=status.low;
+  }
+  else if(status){
     const [a,b]=status.yaw;
     const t=Math.min(1,Math.max(0,(battle.tick-status.start+sample)/59));
     view.cam.yaw=view.cam.tyaw=a+(b-a)*(.5-.5*Math.cos(Math.PI*t));

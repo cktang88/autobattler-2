@@ -73,6 +73,10 @@ module.exports = function statusDrill(name='overlap') {
   if(Object.hasOwn(rigs,name))return crossfire(name,top);
   if(!Object.hasOwn(cases,name))throw Error('Choose a status drill from '+[...Object.keys(cases),...Object.keys(rigs)].join(', '));
   const drill={name,target:1,height:6.15,...cases[name],top};
+  if(!top && name==='collapse')Object.assign(drill,{
+    zoom:6.25,height:5.42,low:.83,yaw:[-1.075,-.8],
+    fall:{zoom:7.3,height:3.58,slide:[.82,-.65]},
+  });
   if(top && name.startsWith('crossfire'))drill.zoom=3.52;
   return drill;
 };
