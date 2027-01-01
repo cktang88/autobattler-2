@@ -988,19 +988,31 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
       if (driver instanceof LocalDriver) buttons.push(h('button.primary', { onclick: () => rematch() }, 'Rematch'));
       if (driver.mode === 'pvp') buttons.push(h('button.primary', { onclick: () => app.go({ name: 'lobby' }) }, 'Back to lobby'));
       buttons.push(h('button', { onclick: () => app.go({ name: 'menu' }) }, 'Main menu'));
-      overlayEl.append(h('div.gameover-back'), h('div.panel.banner', { class: won ? 'win' : lost ? 'lose' : 'draw' },
-        h('h4', null, `vs ${foe().name}`),
-        h('h1', null, won ? 'Victory' : lost ? 'Defeat' : 'Draw'),
-        h('div.lines', null,
-          h('span', null, 'Rounds played'), h('b', null, String(m.history.length)),
-          h('span', null, 'Rounds won'), h('b', null, `${roundsWon}`),
-          h('span', null, 'Commander damage dealt'), h('b.good', null, String(dealt)),
-          h('span', null, 'Commander damage taken'), h('b.bad', null, String(taken)),
-          h('span', { title: 'Blocks on your board at the end (a squad block counts once)' }, 'Blocks fielded'), h('b', null, String(me().board.length), fieldedUnits()),
-          h('span', null, 'Final HP'), h('b', null, `${Math.max(0, me().hp)} – ${Math.max(0, foe().hp)}`),
+      const rounds = m.history.map(({ round, result }) => {
+        const outcome = result.winner === side ? 'Won' : result.winner === opp ? 'Lost' : 'Draw';
+        const label = `Round ${round} · ${outcome}`;
+        return h('li', { class: outcome.toLowerCase(), title: label, 'aria-label': label }, outcome[0]);
+      });
+      const mine = Math.max(0, me().hp), theirs = Math.max(0, foe().hp);
+      const report = h('section.match-report', { class: won ? 'win' : lost ? 'lose' : 'draw', 'aria-labelledby': 'match-outcome' },
+        h('header', null,
+          h('div', null, h('small', null, `vs ${foe().name || driver.opponentName() || 'Opponent'}`),
+            h('h1#match-outcome', null, won ? 'Victory' : lost ? 'Defeat' : 'Draw')),
+          h('div.report-score', null, h('small', null, 'Final HP'),
+            h('strong', null, h('span', null, String(mine)), '–', h('span', null, String(theirs)))),
         ),
-        h('div.actions', null, ...buttons),
-      ));
+        rounds.length ? h('div.report-rounds', null,
+          h('span', null, 'Rounds won'), h('b', null, String(roundsWon), h('small', null, ` of ${rounds.length} played`)),
+          h('ol', { 'aria-label': 'Round results' }, ...rounds),
+        ) : h('div.report-rounds', null, 'No rounds played'),
+        h('dl', null,
+          h('dt', null, 'Commander damage dealt'), h('dd', null, String(dealt)),
+          h('dt', null, 'Commander damage taken'), h('dd', null, String(taken)),
+          h('dt', { title: 'Blocks on your board at the end (a squad block counts once)' }, 'Blocks fielded'), h('dd', null, String(me().board.length), fieldedUnits()),
+        ),
+        h('footer', null, ...buttons),
+      );
+      overlayEl.append(h('div.gameover-back', null, report));
     }
   }
 
@@ -1502,6 +1514,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
   function setPhase(p: Phase) {
     const prev = phase;
     phase = p;
+    fieldwrap.classList.toggle('match-ended', p === 'over');
     // Reframe only after the canvas has gained/lost the roster's width (height on phones).
     if (sideEl.classList.contains('hidden') !== (p !== 'deploy')) {
       sideEl.classList.toggle('hidden', p !== 'deploy');
@@ -1509,7 +1522,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
     }
     // a shop-card / block tooltip belongs to the phase it was opened in (disabled cards never get pointerleave);
     // a unit pinned mid-battle may stay up through the result
-    if (p !== prev && (!liveTip || p === 'deploy' || p === 'waiting')) hideTip();
+    if (p !== prev && (!liveTip || p === 'deploy' || p === 'waiting' || p === 'over')) hideTip();
     if (p === 'waiting' && prev !== 'waiting' && m.history.length && lastDmg?.round !== m.history[m.history.length - 1].round) setTimeout(ensureLastDamage, 600);
     if (p === 'deploy' && prev !== 'deploy') {
       playMusic('deploy');
@@ -1711,7 +1724,10 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
   const autoCam = new AutoCam(view);
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
-    fps.tick(now);
+    // Only idle poses and lingering effects move behind the finished match report.
+    // Keep the replay and its intermediate results at the normal refresh rate.
+    if (phase === 'over' && now - last < 1000 / 15 - 1) return;
+    if (phase !== 'over') fps.tick(now);
     view.controls.doubleClickZoom = phase !== 'deploy' || (selCard < 0 && !sel);
     // right-drag (Ctrl / Option + drag), a two-finger twist and Q / E turn the 3D view in every phase, deploying too
     view.controls.rotate = !!view.canRotate;
@@ -1750,7 +1766,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
         drawRanges();
         dockInfo();
       }
-      minimap.update(miniDots());
+      if (phase !== 'over') minimap.update(miniDots());
     } catch (e) {
       if (!drawErr) { drawErr = true; console.error('field draw', e); }
     }

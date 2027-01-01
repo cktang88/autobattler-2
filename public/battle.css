@@ -145,6 +145,74 @@
 .battle-hud :is(.speedbar,.rbtns) button.active { background: var(--hud-high); border-color: transparent; color: #081825; }
 .battle-hud .rbtns button.foe.active { background: #ff9786; }
 .battle-hud .info, .battle-hud .banner { background: #101b28fa; border-color: #394e61; }
+
+/* Final report. The battlefield stays visible, with chat and the command bar in reach. */
+.battle-hud .match-ended > :is(.minimap,.zoombtns,.fps) { display: none; }
+.battle-hud .gameover-back {
+  display: flex; overflow: auto; overscroll-behavior: contain;
+  padding: 12px max(10px,env(safe-area-inset-right)) calc(12px + var(--safe-b)) max(10px,env(safe-area-inset-left));
+  background: radial-gradient(ellipse, #040b14a8, #05091261 70%, #05091294);
+}
+.match-report {
+  --result: #e4ecf6;
+  --gutter: clamp(14px, 4vw, 24px);
+  flex: none; width: min(100%, 488px); margin: auto;
+  color: #c1d1df; font-size: 15px;
+  border: 1px solid #43596c; border-top: 3px solid var(--result);
+  background: linear-gradient(114deg,#172637fa,#0d1621fc 80%);
+  box-shadow: 0 16px 60px #02060bc9;
+}
+.match-report.win { --result: var(--hud-gold); }
+.match-report.lose { --result: #ff8b77; }
+.match-report header {
+  display: flex; align-items: end; justify-content: space-between; gap: 10px;
+  padding: 20px var(--gutter); border-bottom: 1px solid #354a5f;
+  background: linear-gradient(104deg,#142131 36%,#1624363d 77%,#14202d),
+    repeating-linear-gradient(120deg,#b2d4ea09 0 4px,transparent 4px 12px);
+}
+.match-report header small { display: block; font: 600 13px/1.2 var(--font-body); overflow-wrap: anywhere; }
+.match-report h1 { font: 700 56px/.98 var(--hud-head); color: var(--result); margin: 4px 0 0; }
+.report-score { flex: none; text-align: right; }
+.report-score strong { display: flex; align-items: center; gap: 8px; margin: 6px 0 2px; color: #859bae; font: 600 26px/1 var(--hud-head); }
+.report-score span { font: 700 42px/1 var(--hud-head); }
+.report-score span:first-child { color: var(--hud-high); }
+.report-score span:last-child { color: #ff9786; }
+.report-rounds, .match-report dl {
+  display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 7px 10px;
+  margin: 0 var(--gutter); padding: 16px 0;
+}
+.report-rounds { border-bottom: 1px solid var(--hud-line); }
+.report-rounds b, .match-report dd { color: #eff6fd; margin: 0; text-align: right; font-weight: 650; }
+.report-rounds small, .match-report dd small { color: #b9cddd; font-weight: 500; font-size: .92em; }
+.report-rounds ol { grid-column: 1 / -1; display: flex; gap: 3px; padding: 0; margin: 3px 0 0; list-style: none; }
+.report-rounds li {
+  flex: 1; text-align: center; font: 600 14px/22px var(--hud-head);
+  color: #cadaeb; border-bottom: 2px solid; background: #29394a;
+}
+.report-rounds .won { color: #86dcf0; background: #193b50; }
+.report-rounds .lost { color: #ffa18d; background: #422d32; }
+.match-report footer { display: flex; gap: 10px; padding: 4px var(--gutter) 20px; }
+.match-report button { flex: 1; min-height: 44px; padding: 6px; font: 700 17px/1.1 var(--hud-head); border-radius: 1px; }
+@media (max-width: 400px), (max-height: 520px) {
+  .match-report { font-size: 13px; }
+  .match-report h1 { font-size: 42px; }
+  .report-score span { font-size: 33px; }
+  .report-score strong { gap: 5px; }
+  .report-rounds ol { gap: 2px; }
+  .match-report button { font-size: 15px; }
+}
+@media (max-height: 520px) {
+  .battle-hud .gameover-back { padding-block: 6px calc(6px + var(--safe-b)); }
+  .match-report header { padding-block: 9px; }
+  .report-rounds, .match-report dl { padding-block: 8px; row-gap: 3px; }
+  .report-rounds li { line-height: 18px; }
+  .match-report footer { padding-bottom: 10px; }
+}
+@media (max-height: 360px) and (min-width: 520px) {
+  .report-rounds:has(ol) { grid-template-columns: auto 1fr auto; }
+  .report-rounds ol { grid-area: 1 / 2; margin: 0; }
+  .match-ended:has(> .chat) .match-report { max-width: calc(100% - 92px); }
+}
 @media (max-width: 760px), (max-height: 520px) {
   .battle-hud .mbar { gap: 8px; min-height: 48px; padding-inline: 8px; }
   .battle-hud .round { min-width: 78px; font-size: 17px; }
