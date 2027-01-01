@@ -2,6 +2,7 @@
 // SAMPLES=-1,0,2,5 or SAMPLES=-3:18 selects 60 Hz frames relative to the
 // first firing tick. Default: pre-fire, release, active and next shot/fade.
 // Set SCALE, YAW (radians), SEED or WIDTH to repeat a specific camera.
+// SPAN=30 fixes the view width in field cells across different guns.
 // TAKE=muzzle, exchange, overhead or impact. QUALITY=0..3 checks bloom
 // against the game's cheaper direct path as well as the full HDR view.
 const { chromium }=require('playwright');
@@ -23,6 +24,8 @@ async function main(){
   if(!['muzzle','exchange','overhead','impact'].includes(take)||![0,1,2,3].includes(quality))throw Error('Invalid TAKE or QUALITY');
   const seed=Number(env.SEED||13), yaw=Number(env.YAW||(take==='muzzle'?-2.13:take==='impact'?-.89:-1.47)), scale=Number(env.SCALE||1);
   const samples=selection(env.SAMPLES);
+  const span=env.SPAN===undefined?undefined:Number(env.SPAN);
+  if(span!==undefined && !(span>0&&Number.isFinite(span)))throw Error('Invalid SPAN');
   if(!Number.isInteger(width)||width<200||!Number.isSafeInteger(seed)||!Number.isFinite(yaw)||
      !(scale>0&&Number.isFinite(scale))||samples?.some(f=>!Number.isSafeInteger(f)||f>600))throw Error('Invalid capture settings');
   const src=buildSync({entryPoints:[path.join(__dirname,'beam-scene.js')],bundle:true,format:'esm',write:false}).outputFiles[0].text;
@@ -55,9 +58,9 @@ async function main(){
       const plan=await page.evaluate(args=>window.lineup(...args),[id,seed]);
       await page.waitForFunction(()=>window.ready(),null,{timeout:180000});
       if(id===ids[0])await page.waitForLoadState('networkidle');
-      const frames=await page.evaluate(args=>window.record(...args),[id,plan,samples,yaw,scale,take,quality]);
+      const frames=await page.evaluate(args=>window.record(...args),[id,plan,samples,yaw,scale,take,quality,span]);
       if(errors.length)throw Error(errors.join('\n'));
-      fs.writeFileSync(path.join(out,id,'stats.json'),JSON.stringify({id,seed,width,yaw,scale,take,quality,...plan,frames},null,2));
+      fs.writeFileSync(path.join(out,id,'stats.json'),JSON.stringify({id,seed,width,yaw,scale,span,take,quality,...plan,frames},null,2));
       console.log(id,plan.chassis,'tick',plan.first,'frames',frames.map(f=>f.f).join(', '));
     }
   } finally {await browser.close();}

@@ -47,7 +47,7 @@ window.lineup=(id,seed)=>{
   return {first,second,chassis};
 };
 
-window.record=async(id,{first,second},samples,yaw,scale,take='muzzle',quality=1)=>{
+window.record=async(id,{first,second},samples,yaw,scale,take='muzzle',quality=1,fixedSpan)=>{
   const mount=subject.design.mounts.indexOf(id);
   const frames=samples??[-1,0,3,second?(second-first)*sub:30];
   const end=Math.max(...frames);
@@ -56,7 +56,7 @@ window.record=async(id,{first,second},samples,yaw,scale,take='muzzle',quality=1)
   const target=battle.units[1], top=take==='overhead', impact=take==='impact';
   const piercing=MODULE_BY_ID.get(id).projectile==='rail';
   const both=top||take==='exchange', range=subject.y-target.y;
-  const span=(both?range+15:impact?8:mounts[id][1])/scale;
+  const span=(fixedSpan??(both?range+15:impact?8:mounts[id][1]))/scale;
   const k=canvas.clientWidth/span, zoom=k/view.cam.minK;
   view.reset(battle);
   view.quality=quality;
@@ -123,11 +123,15 @@ window.record=async(id,{first,second},samples,yaw,scale,take='muzzle',quality=1)
       const lines=Array.from({length:column?.instanceCount??0},(_,index)=>{
         const start=new Vector3().fromBufferAttribute(column.getAttribute('iA'),index);
         const end=new Vector3().fromBufferAttribute(column.getAttribute('iB'),index);
-        return {start:start.toArray(),end:end.toArray(),tipDistance:start.distanceTo(tip),
+        const width=column.getAttribute('iA').getW(index);
+        const sigma=width*column.getAttribute('iColor').getW(index);
+        return {start:start.toArray(),end:end.toArray(),tipDistance:start.distanceTo(tip),width,sigma,
+          shaft:column.getAttribute('iPower').getX(index),charge:column.getAttribute('iDrive').getX(index),
           angle:dir.angleTo(end.sub(start))*180/Math.PI};
       });
       stats.push({f,tick:battle.tick,sample,fire:sample===0&&triggered(id),tube,muzzle,dir:dir.toArray(),
         aperture,pupilPixels:aperture*k,focus:center.toArray(),lines,hit,
+        energy:sample?undefined:battle.events.find(e=>e.t==='beam'&&e.unit===subject.id&&e.mount===mount)?.energy,
         hp:target.hp,hits:sample?[]:battle.events.filter(e=>e.t==='hit'&&e.unit===target.id)});
       await window.saveShot(id,f,canvas.toDataURL('image/jpeg',.96));
     }
