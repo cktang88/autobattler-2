@@ -2645,7 +2645,7 @@ export class FieldView3D implements BattleView {
       // of this first interval. The launch is rebased to the real muzzle.
       if (p.kind === 'arc' && !p.bomblet && c.progress < 1) {
         const st = styleOf(p.moduleId);
-        if (st.fam === 'bomb') return c.progress <= DT / BOMB_FALL + 1e-5 ? { ...c, progress: c.progress * this.alpha } : c;
+        if (st.fam === 'bomb') return c.progress <= DT / (p.drop?.time??BOMB_FALL) + 1e-5 ? { ...c, progress: c.progress * this.alpha } : c;
         // Preserve the Thunderhead's bespoke magazine exit. For the
         // other launchers, advance from the lip as the cradle retracts.
         if (p.moduleId === 'howitzer' && p.src !== undefined && this.bu.get(p.src)?.rig.tpl?.design?.chassis === 'longarm') return c;
@@ -2961,8 +2961,8 @@ export class FieldView3D implements BattleView {
           const elapsed=pos.progress*Math.hypot(p.tx-p.sx,p.ty-p.sy)/(st.def?.projectileSpeed ?? 15);
           if (elapsed>DT+1e-5 || (burner && !tip)) initialAge=elapsed;
         }
-        const sx = initialAge ? p.sx! : cp?.ex ?? tip?.x ?? (resumedStore ? p.sx! : pos.x);
-        const sz0 = initialAge ? p.sy! : cp?.ez ?? tip?.z ?? (resumedStore ? p.sy! : pos.y);
+        const sx = initialAge || p.drop ? p.sx! : cp?.ex ?? tip?.x ?? (resumedStore ? p.sx! : pos.x);
+        const sz0 = initialAge || p.drop ? p.sy! : cp?.ez ?? tip?.z ?? (resumedStore ? p.sy! : pos.y);
         let y0 = tip?.y ?? GUN_H;
         const bore = !initialAge && tip && (booster || p.kind === 'arc') ? rig?.muzzleDir(p.mount!, new THREE.Vector3(), bi) ?? undefined : undefined;
         const shots = p.belt ?? (key >= 0 ? (this.shotN.get(key) ?? 0) + 1 : p.id);
@@ -3016,6 +3016,7 @@ export class FieldView3D implements BattleView {
           y0 = carrier?.flying ? flyHeight(carrier.stats.size, carrier.design.mobility === 'jet') + .4 + (carrier.flightLift ?? 0)
             : .12 + pos.z / (1 - pos.progress);
         }
+        if(p.drop)y0=p.drop.height;
         const ca = Math.cos(pos.angle), sa = Math.sin(pos.angle);
         // Ballistic ground artillery follows the tangent of its elevated gun.
         // An underslung air-to-ground launcher fires down, clear of the wing.
@@ -3109,14 +3110,14 @@ export class FieldView3D implements BattleView {
         }
         if (burner && key>=0) rec.fuelKey=key;
         seen.set(p.id, rec);
-        if (resumedStore) {
+        if (resumedStore || p.drop) {
           rec.k0 = rec.altitude = 0;
           rec.fx0 = p.sx!; rec.fz0 = p.sy!;
-          rec.born -= pos.progress * (cell ? BOMB_FALL : (p.total ?? 1) / (st.def?.projectileSpeed ?? 15));
+          rec.born -= pos.progress * (cell ? p.drop?.time??BOMB_FALL : (p.total ?? 1) / (st.def?.projectileSpeed ?? 15));
         }
         if (cell) {
           rec.drop = new GravityRelease(rack, p.mount!, cell, _v3.set(sx,y0,sz0), bore ?? _v3b.set(ca,0,sa),
-            (.08+.07*warheadOf(st.def)) * (cell.size > 1 ? .62 : 1));
+            (.08+.07*warheadOf(st.def)) * (cell.size > 1 ? .62 : 1),p.drop);
           if (resumedStore) {
             rec.drop.resume(tip ? rig : undefined, rec.fx0, rec.fz0, pos.progress);
             rec.sx = rec.drop.origin.x; rec.sz = rec.drop.origin.z;
@@ -3213,11 +3214,11 @@ export class FieldView3D implements BattleView {
           // Keep the inherited aircraft velocity in the first visible
           // attitude, including a split dispenser's outward trajectory.
           const separated = drop.separated;
-          const before = drop.advance(undefined, Math.max(0,q-.001), tx, tz);
+          const before = drop.advance(Math.max(0,q-.001), tx, tz);
           rec.px = before.x; rec.py = before.z; rec.lastH = before.y;
           drop.separated = separated;
         }
-        const center=drop.advance(this.posedRig(p.src),q,tx,tz);
+        const center=drop.advance(q,tx,tz);
         X = center.x; H = center.y; Z = center.z;
       } else if (rec.motor) {
         const loft = lofts ? pos.z - rec.altitude * (1 - q) : 0;
@@ -3945,7 +3946,12 @@ export class FieldView3D implements BattleView {
 
   private landedStore(e:Extract<BattleEvent,{t:'explode'}>,byId:Map<number,SimUnit>,intercepted?:number[]){
     const rec=e.splashRound===undefined ? undefined : this.projRec.get(e.splashRound);
-    return this.dropPoint(e.x,e.y,byId,rec?.side,true,rec?.drop?.intercepted??intercepted);
+    const hit=this.dropPoint(e.x,e.y,byId,rec?.side,true,rec?.drop?.intercepted??intercepted);
+    if(hit && rec?.drop){
+      const speed=Math.hypot(rec.dx,rec.dz);
+      if(speed>.001){hit.nx=rec.dx/speed;hit.nz=rec.dz/speed;}
+    }
+    return hit;
   }
 
   private dropPoint(x:number,z:number,byId:Map<number,SimUnit>,side:Side|undefined,landed:boolean,intercepted?:number[]):Impact|null {
@@ -3953,9 +3959,8 @@ export class FieldView3D implements BattleView {
     for(const u of byId.values()){
       if(u.side===side || u.flying || u.cloaked || (!landed && !u.alive))continue;
       const rig=this.posedRig(u.id);
-      // Distant formations still have a complete live pose. Sample it
-      // once at impact so zooming in later never reveals a false crater.
-      if(!rig || (!landed && rig.inFormation))continue;
+      // Trajectory and roof contact agree even on a formation mesh.
+      if(!rig)continue;
       const c=rig.root.position, reach=Math.max(rig.W,rig.L)+.5;
       if(Math.abs(c.x-x)>reach || Math.abs(c.z-z)>reach)continue;
       const hit=dropSurface(rig,x,z,u.shield>0 || u.auraShield>0 || !!intercepted?.includes(u.id));

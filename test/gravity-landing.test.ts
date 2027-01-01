@@ -35,16 +35,16 @@ test('adjacent stores land on the actual foot, open road, shoulder and shield in
 test('the same dispenser opens on one path and converges on different roofs without a position step',()=>{
   const store=(i:number)=>new GravityRelease(undefined,0,dispenserCell(i,2,1),new Vector3(0,13,0),new Vector3(1,0,0),.06);
   const a=store(0), b=store(1);
-  for(const t of [.06,.24,.3])assert.ok(a.advance(undefined,t,-1,2).equals(b.advance(undefined,t,1,2)));
+  for(const t of [.06,.24,.3])assert.ok(a.advance(t,-1,2).equals(b.advance(t,1,2)));
   a.surface(.32,0);
   b.surface(.32,9);
-  const pre=b.advance(undefined,.61,1,2).clone();
+  const pre=b.advance(.61,1,2).clone();
   b.surface(.61,8);
-  assert.ok(b.advance(undefined,.61,1,2).distanceTo(pre)<1e-6);
+  assert.ok(b.advance(.61,1,2).distanceTo(pre)<1e-6);
   for(const item of [a,b]){
     let y=13;
     for(let i=61;i<=100;i++){
-      const now=item.advance(undefined,i/100,item===a ? -1 : 1,2);
+      const now=item.advance(i/100,item===a ? -1 : 1,2);
       assert.ok(now.y<y);
       y=now.y;
     }

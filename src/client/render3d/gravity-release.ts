@@ -3,9 +3,8 @@ import type { Rig } from './units-adapter.ts';
 import { surfaceStop } from './bore-clearance.ts';
 import { shieldEntry } from './shields.ts';
 import { ArmorSocket } from './statusPatch.ts';
+import { bombDrift, descent, DISPENSER_SPLIT as SPLIT, type BombFlight } from '../../shared/sim/artillery.ts';
 
-const tip = new Vector3();
-const SPLIT = .31;
 const sky = new Vector3(), road = new Vector3();
 
 /** Test the actual column of a single bomb. A walker may have a firing
@@ -51,6 +50,7 @@ export class GravityRelease {
   readonly cluster: boolean;
   readonly leader: boolean;
   private readonly carrier = new Vector3();
+  private readonly flight?:BombFlight;
   private readonly center = new Vector3();
   private readonly slot: number;
   private readonly direction = new Vector3();
@@ -79,13 +79,18 @@ export class GravityRelease {
   }
 
   constructor(rig: Rig | undefined, mount: number, cell: ReturnType<typeof dispenserCell>,
-              origin: Vector3, axis: Vector3, diameter: number) {
+              origin: Vector3, axis: Vector3, diameter: number,flight?:BombFlight) {
     this.mount = mount;
     this.tube = cell.tube;
     this.cluster = cell.size > 1;
     this.leader = cell.index === 0;
     this.origin = origin.clone();
     this.axis = axis.clone();
+    this.flight=flight;
+    if(flight){
+      this.carrier.set(flight.vx*flight.time,0,flight.vy*flight.time);
+      this.axis.set(Math.cos(flight.heading),0,Math.sin(flight.heading));
+    }
     const store = rig?.turrets?.[mount]?.store;
     this.length = store ? store.length * rig!.root.scale.x : diameter * 3;
     this.diameter = store ? store.diameter * rig!.root.scale.x : diameter;
@@ -96,22 +101,16 @@ export class GravityRelease {
    * translation inherited during the fall. An open dispenser stays open. */
   resume(rig: Rig | undefined, sx: number, sz: number, q: number) {
     this.separated = this.cluster && q >= SPLIT;
-    if (!rig || q <= 0) return;
+    if (this.flight || !rig || q <= 0) return;
     const at = rig.root.position;
     this.carrier.set(at.x - sx, 0, at.z - sz);
     this.origin.sub(this.carrier);
     this.carrier.divideScalar(q);
   }
 
-  advance(rig: Rig | undefined, q: number, tx: number, tz: number) {
-    // While leaving the bay, inherit the carrier's motion. In particular
-    // don't rotate a long bomb down through its own aft hinge on frame 2.
-    if (q > 0 && q <= .24 && rig?.muzzleWorld(this.mount,tip,this.tube)) {
-      this.carrier.subVectors(tip,this.origin).multiplyScalar(1/q);
-      rig.muzzleDir(this.mount,this.axis,this.tube);
-    }
+  advance(q: number, tx: number, tz: number) {
     const {x,y,z} = this.origin;
-    const free = MathUtils.smoothstep(q,this.cluster ? SPLIT : .14,.97);
+    const free=bombDrift(q,this.cluster);
     // The intact container leaves the shoe on a common path. Once
     // clear, gravity steepens each descent to its own roof or the road.
     const roof=(this.roof??0)+(this.correction && q<1 ?
@@ -119,16 +118,20 @@ export class GravityRelease {
     const toe=Math.max(.066,this.length*(this.cluster ? .061 : .48));
     const target=Math.min(y-.07,roof+toe);
     const t=this.cluster ? Math.max(0,q-SPLIT)/(1-SPLIT) : q;
-    const fall=t*(.32+.68*t);
-    const leave=this.cluster ? Math.min(.68,this.length*.56+.1)*Math.min(1,q/SPLIT) : 0;
-    this.center.set(x + (tx-x)*q*free, MathUtils.lerp(y-leave,target,fall), z+(tz-z)*q*free)
-      .addScaledVector(this.carrier,q*(1-free));
+    const f=this.flight;
+    // Use the same gravity and initial momentum as collision samples.
+    // Correct only the final deck height. Before separation all contents
+    // share the intact store's path, even above different moving limbs.
+    const h=f ? y-descent(q*f.time)+(target-y+descent(f.time))*t*t
+      : MathUtils.lerp(y-(this.cluster ? Math.min(.68,this.length*.56+.1)*Math.min(1,q/SPLIT) : 0),target,t*(.32+.68*t));
+    this.center.set(x + (tx-x)*free,h,z+(tz-z)*free)
+      .addScaledVector(this.carrier,q-free);
     if (this.cluster) {
       this.opening = !this.separated && q >= SPLIT;
       this.separated = q >= SPLIT;
       // The first independent points lie along the length of the case.
       // All offsets decay to zero at their own simulated impact points.
-      const spread = this.separated ? 1-MathUtils.smoothstep(q,.39,.94) : 0;
+      const spread = this.separated ? MathUtils.smoothstep(q,SPLIT,.37)*(1-MathUtils.smoothstep(q,.39,.94)) : 0;
       this.center.addScaledVector(this.axis,spread*this.slot);
     }
     return this.center;

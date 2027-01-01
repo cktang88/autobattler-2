@@ -317,7 +317,8 @@ test('twin dispensers fall from separate shoes before their contents scatter wit
     view.handleEvent({t:'fire', unit:1, mount:0, moduleId, x:4, y:8, angle:0, aimX:10, aimY:8, target:2, shot:10}, new Map());
     assert.equal(view.muzzleQueue.length, 0);
     const pellets = Array.from({length:12}, (_, i) => ({
-      ...projectile('arc',moduleId,10+i), shot:10, z:1.125, ty:7+i/6,
+      ...projectile('arc',moduleId,10+i), shot:10, z:6, ty:7+i/6, progress:0,
+      sx:4,sy:i<6?8:9,drop:{height:6,time:2,vx:1,vy:0,heading:0},
     }));
     fire(...pellets);
     assert.equal(view.projRec.size, pellets.length);
@@ -328,12 +329,14 @@ test('twin dispensers fall from separate shoes before their contents scatter wit
       assert.equal(b[7], .1*.8);
     }
     for (const [id,r] of view.projRec) assert.deepEqual([r.px,r.lastH,r.py],[4,6,id<16?8:9]);
-    for (const progress of [.4,.65,1]) {
-      rig.muzzleWorld = (_:number,p:Vector3,tube:number)=>p.set(4.4,6,8+tube);
+    for (const progress of [.2,.65,1]) {
+      // The bomber has already banked away. The intact cans must keep
+      // their old course and separate without following the new pose.
+      rig.muzzleWorld = (_:number,p:Vector3,tube:number)=>p.set(2,7,13+tube);
       bodies.length=0;
       for (const p of pellets) p.progress=progress;
       fire(...pellets);
-      if (progress===.4) {
+      if (progress===.2) {
         assert.equal(bodies.length, 2);
         assert.ok(bodies.every(b=>b[0]===4.4 && b[1]<6),'failed to inherit the carrier motion');
       } else {
