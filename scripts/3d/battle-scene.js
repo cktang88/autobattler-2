@@ -202,8 +202,16 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1, save = true) => {
   const { calls, triangles, particles } = view.stats;
   const stats = { tick: battle.tick, alive: battle.units.filter(u => u.alive).length, zoom: formation ? zoom : view.cam.k, pxPerCell:view.cam.k, sample, ms, calls, triangles, particles };
   if(view.director) {
-    const {takes,subject,low,minPitch}=view.director;
-    stats.take={takes,subject,chassis:battle.units[subject]?.design.chassis,low,minPitch,yaw:view.cam.yaw};
+    const {takes,subject,low,attack}=view.director;
+    stats.take={takes,subject,chassis:battle.units[subject]?.design.chassis,low,minPitch:view.minTakePitch,yaw:view.cam.yaw};
+    if(attack){
+      // Inspect the centre of the actual rendered shell or bomb, including
+      // the offset from the barrel, not the simulation root's projection.
+      const {kind,phase,target,roundId}=attack;
+      const r=view.projRec.get(roundId);
+      const ndc=r && new Vector3(r.px,r.lastH,r.py).project(view.camera);
+      stats.take.attack={kind,phase,target,roundId,ndc:ndc?.toArray()};
+    }
   }
   if(status){
     const {hp,stun,slow,disarm,burning,shield}=subject;

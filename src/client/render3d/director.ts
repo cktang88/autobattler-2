@@ -3,12 +3,17 @@ import { fireOffsets } from '../../shared/mountgeo.ts';
 import { MODULE_BY_ID } from '../../shared/parts.ts';
 import type { Battle } from '../../shared/sim/battle.ts';
 import { flyHeight } from '../../shared/sim/flightBank.ts';
-import type { SimUnit } from '../../shared/sim/types.ts';
+import type { BattleEvent, SimProjectile, SimUnit } from '../../shared/sim/types.ts';
 import type { Side } from '../../shared/types.ts';
 import { angleDiff } from '../render/camera.ts';
 import { FOV, pitchAt } from './view3d.ts';
+import { AttackTrack, nextAttack } from './attackTrack.ts';
 
-interface DirectorScene {
+export interface DirectorScene {
+  /** Same interpolated release as the visible shot. */
+  flight?(p:SimProjectile):Pick<SimProjectile,'progress'|'z'>;
+  drawn?(u:SimUnit):{x:number; y:number};
+  ground?(x:number,y:number):number;
   /** World-space extents in the resting vehicle's local axes. */
   hull(id: number): readonly [number, number, number, number, number, number] | undefined;
   /** Distance in cells from the optical centre to the focus at this field height. */
@@ -28,7 +33,7 @@ const sweepRange = 23;
 const pullback = .42;
 const ease = (t: number) => .5 - .5*Math.cos(Math.PI*Math.min(1,t));
 
-interface Shot {
+export interface Shot {
   x: number; y: number; yaw: number; zoom: number;
   field: number; minField: number; lift: number; minPitch: number; cut: boolean;
 }
@@ -61,6 +66,12 @@ function pathDepth(full:number, start:number, travel:number) {
 export class BattleDirector {
   private subject = -1;
   private age = 0;
+  private duration = takeLength;
+  private attack?:AttackTrack;
+  private time=0;
+  private nextProbe=0;
+  private nextShell=0;
+  private nextRun=0;
   private last?: Shot;
   private lostAt?: number;
   private fall?: {land:number; start:Shot};
@@ -87,6 +98,10 @@ export class BattleDirector {
     this.showcase = showcase;
     this.scene = scene;
   }
+
+  // Skip → Replay can replace the battle without returning to the
+  // board. Keep the chosen camera mode but never reuse projectile IDs.
+  restart(){ return new BattleDirector(this.showcase,this.scene); }
   // Keep enough diagonal depth to see past a broadside into the next rank.
   private readonly flankAngle = .94;
 
@@ -388,14 +403,35 @@ export class BattleDirector {
     return rise;
   }
 
-  shot(b: Battle, viewer: Side, dt: number): Shot | null {
-    const elapsed = Math.min(.1, Math.max(0, dt));
+  event(e:BattleEvent){ this.attack?.event(e); }
+
+  private remember(u:SimUnit){
+    this.recent.unshift({id:u.id,chassis:u.design?.chassis});
+    if(this.recent.length>3)this.recent.pop();
+  }
+
+  shot(b: Battle, viewer: Side, dt: number, rate=1): Shot | null {
+    const elapsed = Math.min(.25, Math.max(0, dt));
+    this.time += elapsed;
     this.age += elapsed;
     const visible = (u: SimUnit | undefined): u is SimUnit =>
       !!u?.alive && (!u.cloaked || u.side === viewer);
+    let returning:AttackTrack|undefined;
+    if(this.attack){
+      // Stay with the public round even if its shooter has disappeared.
+      const s=this.attack.shot(b,this.age,minTake);
+      if(s)return this.last=s;
+      returning=this.attack;
+      this.attack=undefined;
+      this.lostAt=undefined;
+      this.fall=undefined;
+    }
+    // A deciding hit still gets its landing and aftermath. Never start
+    // a new take while the result panel is coming up.
+    if(b.done)return null;
     let lead = b.units[this.subject];
     let cut = false;
-    if (this.last && (!visible(lead) || this.lostAt !== undefined)) {
+    if (!returning && this.last && (!visible(lead) || this.lostAt !== undefined)) {
       // Hold the aftermath, even if the lead disappears on the first
       // frame. Coast out from the last public pose, never track a cloak.
       if(this.lostAt===undefined){
@@ -430,14 +466,35 @@ export class BattleDirector {
         return this.last;
       }
     }
+    // Let a first pass interrupt a routine seven-second sweep, never
+    // a witnessed collapse or the first three viewing seconds. Space
+    // out battery coverage across all guns, even in an artillery army.
+    if(b.projectiles && !returning && rate>0 && this.time>=this.nextProbe &&
+       (!this.last && !this.showcase || this.age>=minTake) &&
+       (this.time>=this.nextRun || this.time>=this.nextShell)){
+      this.nextProbe=this.time+Math.min(.23,.23/rate);
+      const cue=nextAttack(b,viewer,this.time>=this.nextRun,this.time>=this.nextShell,rate);
+      if(cue){
+        this.attack=new AttackTrack(cue,b,viewer,this.scene,rate);
+        this.subject=cue.source.id;
+        this.remember(cue.source);
+        this.lostAt=this.fall=this.transition=undefined;
+        this.low=true;
+        this.takes++;
+        this.age=0;
+        if(cue.kind==='bomb')this.nextRun=this.time+16;
+        else this.nextShell=this.time+24;
+        return this.last=this.attack.shot(b,0,minTake)!;
+      }
+    }
     // An empty Tug lane opens on a castle. Once troops arrive, let
     // them take over after the minimum hold instead of watching an idle base.
     const leaveBase = this.age >= minTake && visible(lead) && b.cores?.[lead.side] === lead.id &&
       !lead.hitFlash && !lead.mounts.some(m => m.flash > .1 || visible(b.units[m.target])) &&
       b.units.some(u => visible(u) && b.cores[u.side] !== u.id);
-    if (!visible(lead) || this.lostAt !== undefined || this.age >= takeLength || leaveBase) {
+    if (returning || !visible(lead) || this.lostAt !== undefined || this.age >= this.duration || leaveBase) {
       const side = viewer === 0 ? 1 : -1;
-      const cast: {unit:SimUnit; score:number; idleBase:boolean; aim:number; slot:number}[] = [];
+      const cast: {unit:SimUnit; score:number; idleBase:boolean; aim:number; slot:number; battery:boolean}[] = [];
       for (const u of b.units) {
         if (!visible(u)) continue;
         // A second weapon can keep cutting between flashes while the
@@ -468,11 +525,21 @@ export class BattleDirector {
         // win the cut and leave a three-second shot of a tiny wreck.
         const hit = u.stats.size<=2 && u.hp<u.maxHp*.15 ? u.hp/(u.maxHp*.15) : 1;
         const cue=Math.max(firing,Math.min(1,u.hitFlash)*2*hit);
-        const score = .1*u.stats.size + action + cue +
+        // Prefer the defenders returning fire, or the survivors coming
+        // through the breach. Don't watch another Howitzer reload while
+        // the front line is breaking, even if it still holds a lock.
+        const near=returning?.phase==='impact' ? Math.max(0,1-Math.hypot(
+          u.x-returning.arrival.x,u.y-returning.arrival.y)/13) : 0;
+        const response=near*(target || u.hitFlash || u.moving ? 4.2 : 1);
+        const battery=u.mounts.some(m=>m.moduleId && MODULE_BY_ID.get(m.moduleId)?.category==='artillery') &&
+          !u.mounts.some(m=>m.moduleId && MODULE_BY_ID.get(m.moduleId)?.kind==='weapon' &&
+            MODULE_BY_ID.get(m.moduleId)?.category!=='artillery' && visible(b.units[m.target]));
+        const rear=battery ? (u.hitFlash ? 1.25 : target ? 6.5 : 2.7) : 0;
+        const score = .1*u.stats.size + action + cue + response - rear +
           (u.moving ? .9 : 0) + (u.side===viewer ? .35 : 0) -
           (u.flying ? .9 : 0) - repeat - Math.abs(u.x-FIELD_W/2)*.012;
         const idleBase = b.cores?.[u.side] === u.id && !target && !firing && !u.hitFlash;
-        cast.push({unit:u,score,idleBase,aim,slot:gun ? u.mounts.indexOf(gun) : -1});
+        cast.push({unit:u,score,idleBase,aim,slot:gun ? u.mounts.indexOf(gun) : -1,battery});
       }
       if (!cast.length) return null;
       // Keep idle castles in the obstruction tests, even when skipped
@@ -565,6 +632,7 @@ export class BattleDirector {
         }
       }
       lead = chosen.unit;
+      this.duration=chosen.battery ? 3.65 : takeLength;
       this.subject = lead.id;
       this.aim = chosen.aim;
       // A rear sweep directly behind an outboard gun passes through
@@ -575,8 +643,7 @@ export class BattleDirector {
       this.shoulder = !!offset;
       if (offset) this.orbit = -Math.sign(offset);
       this.framing = this.frame(lead, this.low, opening);
-      this.recent.unshift({id:lead.id,chassis:lead.design?.chassis});
-      if (this.recent.length > 3) this.recent.pop();
+      this.remember(lead);
       if (opening) this.orbit = 1;
       this.minPitch = 0;
       this.reveal = 0;
@@ -660,7 +727,7 @@ export class BattleDirector {
     // Ease out along the battle line, then push back into the action
     // on the next take. Apply the same move to the hull-fit constraint
     // so the zoom remains visible on a giant without cropping its gun.
-    const progress = ease(this.age/takeLength);
+    const progress = ease(this.age/this.duration);
     const wide = this.low ? 0 : this.flank ? progress : 1-progress;
     const scale = 1 - (this.duel?.lens.pullback ?? pullback)*wide;
     const shot: Shot = {
@@ -673,7 +740,7 @@ export class BattleDirector {
       // Let the exchange fill the left or right third, then close back
       // on the firing mount. Pan around the eye, not around the focus:
       // this preserves the checked camera path even on portrait screens.
-      const amount = this.reveal*revealAt(this.age/takeLength);
+      const amount = this.reveal*revealAt(this.age/this.duration);
       shot.field *= 1+revealDepth*amount;
       const d = this.scene?.distance(shot.field) ?? shot.field/(2*halfAngle);
       shot.yaw -= this.orbit*Math.atan2(.245*amount*shot.field,d);

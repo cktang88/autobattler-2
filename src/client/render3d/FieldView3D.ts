@@ -774,6 +774,9 @@ export class FieldView3D implements BattleView {
   private directorSpan(): number { return Math.min(this.cssH,this.cssW/1.6); }
   setDirector(on: boolean, showcase = false): void {
     this.director = on ? new BattleDirector(showcase, {
+      flight: p=>this.projPos(p),
+      drawn: u=>this.drawnAt(u),
+      ground: (x,y)=>this.surface?.height(x,y)??0,
       hull: id => this.bu.get(id)?.rig.hull,
       span: () => this.directorSpan()/this.cam.minK,
       perimeter: (x,z,dx,dz,d,h) => perimeterPitch(0, this.map.id, x, z, dx, dz, d, h + (this.surface?.height(x,z) ?? 0)),
@@ -1557,10 +1560,20 @@ export class FieldView3D implements BattleView {
       this.pendingBattle=battle;
     }
     this.usePush = true;
+    if(this.director && (!battle || battle===this.battle)){
+      for(const e of events){
+        if(e.t==='explode')this.director.event(e);
+        if(e.t==='fire'){
+          const u=(battle??this.battle)?.units[e.unit];
+          if(u && (!u.cloaked || u.side===this.viewerSide))this.director.event(e);
+        }
+      }
+    }
     this.pending.push(events);
   }
 
   private reset(b: Battle): void {
+    if(this.battle && this.director)this.director=this.director.restart();
     // The timer may have posted the opening volley before the first draw.
     const pending = this.usePush && (!this.pendingBattle || this.pendingBattle===b) ? this.pending : null;
     this.clearBattle();
@@ -1695,10 +1708,10 @@ export class FieldView3D implements BattleView {
     }
     if(catchUp)this.resumeBeams(byId);
     if (this.director && this.cam.userAt !== this.directorInput) this.setDirector(false);
-    if (this.director && !battle.done) {
+    if (this.director) {
       // Shot length is measured in viewing seconds, excluding pause.
-      const takeDt=playback?.rate===0 ? 0 : cameraDt;
-      const shot = this.director.shot(battle, this.viewerSide, takeDt);
+      const takeDt=playback?.rate===0 ? 0 : clamp(frameDt,0,.25);
+      const shot = this.director.shot(battle, this.viewerSide, takeDt, playback ? playback.rate*DT : 1);
       if (shot) {
         this.cam.tyaw = shot.yaw;
         if (shot.cut) this.cam.yaw = shot.yaw;
