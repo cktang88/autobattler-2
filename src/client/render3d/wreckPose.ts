@@ -72,7 +72,9 @@ function seatGun(rig:Rig, i:number, lift:Lift) {
     rig.meshMatrix(j,temp);
     const m=temp.elements, stride=Math.max(1,Math.floor(pos.count/640));
     for(let k=0;k<pos.count;k+=stride){
-      const y=m[1]*pos.getX(k)+m[5]*pos.getY(k)+m[9]*pos.getZ(k)+m[13];
+      const vx=pos.getX(k), vy=pos.getY(k), vz=pos.getZ(k);
+      const ground=rig.surface?.height(m[0]*vx+m[4]*vy+m[8]*vz+m[12],m[2]*vx+m[6]*vy+m[10]*vz+m[14])??0;
+      const y=m[1]*vx+m[5]*vy+m[9]*vz+m[13]-ground;
       heights[Math.max(0,Math.min(255,128+Math.floor(y/step)))]++;
       total++;
     }
@@ -128,8 +130,11 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
   const roll=side*tilt*(.58+.38*Math.abs(across));
   const pitch=nose+along*tilt*.67;
   const burial=walker?rig.height*(.22+.095*level):Math.min(.15*rig.height,.028+level*.027);
-  rig.root.position.set(x,-burial,z);
+  rig.root.position.set(x,(rig.surface?.height(x,z)??0)-burial,z);
   rig.root.quaternion.setFromEuler(new T.Euler(roll,-heading,pitch,'YXZ'));
+  const slope = rig.surface && new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),
+    rig.surface.normal(x,z,Math.max(.64,.28*Math.min(rig.L,rig.W)),vec));
+  if (slope) rig.root.quaternion.premultiply(slope);
   const eject=explosive && level>=1 && !rig.flying;
   let main=-1;
   for(let i=0;i<rig.all.length;i++){
@@ -179,7 +184,13 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
     // on an InstancedMesh would reverse winding for all its link normals.
     const origin = new T.Vector3(-run*.23*side,0,side*rig.W*.45).applyAxisAngle(vec.set(0,1,0),-heading);
     origin.x+=x; origin.z+=z;
-    damage.tread=new T.Matrix4().compose(origin,new T.Quaternion().setFromAxisAngle(vec,side>0?-heading:Math.PI-heading),new T.Vector3(run,size,rig.W));
+    const headingQ = new T.Quaternion().setFromAxisAngle(vec,side>0?-heading:Math.PI-heading);
+    if (rig.surface) {
+      origin.y=rig.surface.height(origin.x,origin.z);
+      const normal=rig.surface.normal(origin.x,origin.z,Math.max(.6,run*.35),new T.Vector3());
+      headingQ.premultiply(new T.Quaternion().setFromUnitVectors(vec,normal));
+    }
+    damage.tread=new T.Matrix4().compose(origin,headingQ,new T.Vector3(run,size,rig.W));
   }
   if(collapse) {
     damage.collapse=collapse;

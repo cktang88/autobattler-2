@@ -185,8 +185,8 @@ export class AirShimmer extends Pass {
   }
 
   /** The peak of the distortion runs at 79% of the support radius. */
-  pressure(x:number,z:number,radius:number,strength:number){
-    if(strength>0)this.enqueue(x,.72*radius,z,radius/.79,-strength)
+  pressure(x:number,z:number,radius:number,strength:number,ground=0){
+    if(strength>0)this.enqueue(x,ground+.72*radius,z,radius/.79,-strength)
   }
 
   private enqueue(x:number,y:number,z:number,radius:number,strength:number){

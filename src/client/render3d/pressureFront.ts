@@ -3,6 +3,7 @@
 // which can be several metres lower and laterally offset from that plate.
 import type { AirShimmer } from '../proto3d/airShimmer.ts';
 import type { Fx3D } from './fx3d.ts';
+import type { FieldSurface } from './fieldSurface.ts';
 import { RAMPS } from './fx3d.ts';
 
 const N = 64;
@@ -17,6 +18,7 @@ const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
  * edge needs to be reprojected for scene refraction. One bounded pool
  * covers all batteries and shares the existing pass with engine exhaust. */
 export class PressureFronts {
+  surface?: FieldSurface;
   private data = new Float32Array(N * stride);
   private next = 0;
   private count = 0;
@@ -37,7 +39,7 @@ export class PressureFronts {
     const density = 1/(1+.43*heat.at(x,z));
     const h = fx.hdr*density;
     heat.add(x,z,.6);
-    const px = plate?.x ?? x, py = plate?.y ?? .095, pz = plate?.z ?? z;
+    const px = plate?.x ?? x, py = plate?.y ?? .095 + (this.surface?.height(x,z) ?? 0), pz = plate?.z ?? z;
     lights.pulse(fx.eye,px,py+.18,pz,2.38*load,.094,0xffddab,.78*h);
     spill(px, py, pz, 1.24*load, .16, RAMPS.blastSpill, .54*h);
     add.emit(px,py,pz,0,0,0,.077,.94*load,.20*load,0,0,0,10,RAMPS.ignition,.86*h);
@@ -57,6 +59,7 @@ export class PressureFronts {
       // Drag slows a sheet from ~2 R / lifetime to a standstill at R.
       const velocity = rand(5.85,7.05)*radius;
       const start = radius*rand(.035,.14);
+      const y = this.surface?.height(x+start*u,z+start*v) ?? 0;
       // Rough patches shed broad sheets, bare sectors just a few
       // grains. Avoid stamping a necklace of identical puffs.
       const patch = .5+.21*Math.sin(5*a+phase+ground)+.29*Math.cos(3*a-2*phase);
@@ -66,16 +69,16 @@ export class PressureFronts {
         // A few denser sheets hug the ground and keep pace with the
         // pressure front. Reuse the dust slots even in a rapid barrage.
         const edge=(6.24+.31*patch)*radius;
-        alpha.emit(x+start*u,.059,z+start*v,u*edge,rand(.29,.5),v*edge,
+        alpha.emit(x+start*u,y+.059,z+start*v,u*edge,rand(.29,.5),v*edge,
           rand(.27,.34)+patch*.07,radius*(.08+.094*patch),radius*rand(.37,.57),
           j%2 ? 1.8 : -1.1,4.9,-1.35,1+(j&1),grit);
       } else {
-        alpha.emit(x+start*u,.077,z+start*v, u*speed, rand(.16,.59), v*speed,
+        alpha.emit(x+start*u,y+.077,z+start*v, u*speed, rand(.16,.59), v*speed,
           rand(.28,.41)+patch*.28,radius*(.08+.17*patch),radius*(.21+.54*patch),
           j%2 ? 2.4 : -1.9,6.8,-.4,1+(j&1),dust);
       }
       if (j%4===0) {
-        debris.add(x+u*start,.09,z+v*start,u*speed*.36,rand(1.55,3.92)*load,v*speed*.36,rand(.018,.034)*load,.08,.63);
+        debris.add(x+u*start,y+.09,z+v*start,u*speed*.36,rand(1.55,3.92)*load,v*speed*.36,rand(.018,.034)*load,.08,.63);
       } else if (j%2===1) {
         add.emit(px,py,pz,.48*velocity*u,rand(.91,2.87)*load,.48*velocity*v,
           rand(.096,.203),.057*load,.009,0,1.6,-9,3,RAMPS.spark,.68*h);
@@ -95,7 +98,8 @@ export class PressureFronts {
       const u = Math.max(0,(time-this.data[i+3])/life);
       const r = this.data[i+2]*(1-.92*(1-u)*(1-u));
       // Greater pressure refracts more light over the same combat radius.
-      shimmer.pressure(this.data[i],this.data[i+1],r,1.36*this.data[i+4]*(1-u*u));
+      const x=this.data[i], z=this.data[i+1];
+      shimmer.pressure(x,z,r,1.36*this.data[i+4]*(1-u*u),this.surface?.height(x,z) ?? 0);
     }
   }
 }
