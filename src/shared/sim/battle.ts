@@ -1104,6 +1104,9 @@ export class Battle {
         I.slowDmg = Math.max(0, I.slowDmg - u.maxHp * SLOW_DMG_DECAY * DT);
         u.slow = MAX_SLOW * Math.min(1, I.slowDmg / u.maxHp);
       } else if (u.slow > 0) u.slow = 0;
+      if (u.paraSpot && !u.para) u.paraSpot = undefined;
+      if (u.slowSpot && !u.slow) u.slowSpot = undefined;
+      if (u.disarmSpot && !I.disarmDmg) u.disarmSpot = undefined;
       if (u.burning > 0) {
         I.burnTick += DT;
         if (I.burnTick >= BURN_EVERY || u.burning <= DT) {
@@ -2719,6 +2722,28 @@ export class Battle {
       t.auraShield = Math.max(0, t.auraShield - (drain - a));
     }
     if (fx && !T.hardened && !shielded) {
+      // Keep separate contacts. A chain can hit a different side from a
+      // concurrent slow ray, and both can outlive their source by seconds.
+      if (t.stats.size >= 4 && (fx.stun || fx.slow || fx.disarm)) {
+        let dx = x - t.x, dy = y - t.y;
+        if (dx * dx + dy * dy < .0025) {
+          // Centre hits carry the last chain hop, muzzle, or blast origin.
+          dx = ox - t.x; dy = oy - t.y;
+          if (!(dx * dx + dy * dy >= .0025)) {
+            const source = this.units[this.dmgSrc];
+            dx = (source?.x ?? t.x) - t.x; dy = (source?.y ?? t.y) - t.y;
+          }
+        }
+        const c = Math.cos(t.angle), s = Math.sin(t.angle), len = Math.hypot(dx, dy);
+        const spot = {
+          x: len ? (dx * c + dy * s) / len : 1,
+          y: len ? (dy * c - dx * s) / len : 0,
+          top: fx.projectile === 'arc', tick: this.tick, moduleId,
+        };
+        if (fx.stun) t.paraSpot = spot;
+        if (fx.slow) t.slowSpot = spot;
+        if (fx.disarm) t.disarmSpot = spot;
+      }
       // shred: each hit strips armour (never below none); it grows back once the hits stop
       if (fx.shred) { T.shred = Math.min(t.stats.armor, T.shred + fx.shred * fxMult); T.shredT = SHRED_HOLD; }
       // disarm: like paralysis, builds against max hp
@@ -2757,7 +2782,9 @@ export class Battle {
     // what gets through hits the hull, where reactive armour / mirror coating and then flat armour apply
     let dmg = raw;
     let dealt = 0;
-    let shieldHit = false;
+    // A paralysis pulse can exhaust the last shield point before raw
+    // damage gets here. It still struck the field on this tick.
+    const shieldHit = shielded;
     // lightning and the like overload shields: each point of the hit takes `sm` points of shield
     const sm = SHIELD_MULT.get(moduleId) ?? 1;
     if (t.shield > 0) {
@@ -2765,14 +2792,12 @@ export class Battle {
       t.shield -= a;
       dmg -= a / sm;
       dealt += a;
-      shieldHit = true;
     }
     if (dmg > 0 && t.auraShield > 0) {
       const a = Math.min(t.auraShield, dmg * sm);
       t.auraShield -= a;
       dmg -= a / sm;
       dealt += a;
-      shieldHit = true;
     }
     if (dmg > 0) {
       if ((cls & CLS_ENERGY) && T.energyResist > 0) dmg *= 1 - T.energyResist;
@@ -2804,7 +2829,8 @@ export class Battle {
     t.hitFlash = 1;
     // The director still sees incoming fire, even if a plate or shield
     // supplies the light and the rest of the vehicle should stay dark.
-    t.localHit = this.dmgKind === 'fire' || !!fx?.burn || moduleId === 'annihilator';
+    t.localHit = this.dmgKind === 'fire' || !!fx?.burn || moduleId === 'annihilator'
+      || (t.stats.size >= 4 && !!(fx?.stun || fx?.slow || fx?.disarm));
     T.sinceDamage = 0;
     if (moduleId === 'crush' && srcU) {
       // Contact takes place on the facing rim of the victim's capsule,

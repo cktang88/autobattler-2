@@ -76,6 +76,15 @@ export interface BurnSpot {
   aimHeight?: number;
 }
 
+/** Direction of a disabling hit in the victim's frame. Remains usable
+ * after a turn, a replay seek, or time spent outside the camera. */
+export interface StatusSpot {
+  x: number; y: number;
+  top: boolean;
+  tick: number;
+  moduleId: string;
+}
+
 export interface SimUnit {
   /** unique within the battle */
   id: number;
@@ -111,13 +120,16 @@ export interface SimUnit {
   stun: number;
   /** paralysis damage (Zero-K style): stun weapons pile it up; above maxHp the unit is stunned until it drains back */
   para: number;
+  paraSpot?: StatusSpot;
   /** current slow fraction 0..0.6 (reduces move speed and fire rate) */
   slow: number;
+  slowSpot?: StatusSpot;
   /** seconds of burning remaining */
   burning: number;
   burnSpot?: BurnSpot;
   /** seconds remaining during which it can't fire (but can move) */
   disarm: number;
+  disarmSpot?: StatusSpot;
   /** true while enemies can't target it (cloak not revealed) */
   cloaked: boolean;
   /** reactive armor charges left */
