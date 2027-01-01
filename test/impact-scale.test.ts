@@ -14,6 +14,17 @@ test('a focusing cutter deepens its burn and field effects cannot punch molten h
   assert.ok(scar('stormcore')>scar('tesla'));
 });
 
+test('scars use the work on this link, counting ramp and target HP just once',()=>{
+  const coil=MODULE_BY_ID.get('tesla')!, cutter=MODULE_BY_ID.get('annihilator')!;
+  const voidGun=MODULE_BY_ID.get('voidlance')!;
+  assert.ok(opticalScar(coil,800,0,15)<opticalScar(coil,800,0,60));
+  assert.ok(opticalScar(coil,800,0,120)>opticalScar(coil,800,0,60));
+  assert.equal(opticalScar(coil,800,0,0),0);
+  assert.equal(opticalScar(cutter,800,1,cutter.damage!*cutter.ramp!),opticalScar(cutter,800,1));
+  assert.equal(opticalScar(voidGun,800,0,voidGun.damage!+800*voidGun.pctHp!),opticalScar(voidGun,800));
+  assert.equal(opticalScar(MODULE_BY_ID.get('entropy')!,800,0,120),0);
+});
+
 function impact(id: string) {
   const m = MODULE_BY_ID.get(id)!;
   const {size, blast} = ordnanceScale(m);

@@ -23,10 +23,13 @@ export function plateCharge(damage: number, blast: number): number {
 /** Corrosion and field-driven disruption have their own material
  * response. Only a hot discharge punches a glowing crater. Scale the
  * affected area with deposited energy including ramp and void damage. */
-export function opticalScar(def:ModuleDef,maxHp:number,focus=0) {
+export function opticalScar(def:ModuleDef,maxHp:number,focus=0,energy?:number) {
   if(!def.damage || def.heal || def.slow || def.shred || def.visual==='gravity' ||
      (def.disarm && def.projectile==='beam'))return 0;
-  const work=def.damage*(1+((def.ramp??1)-1)*focus)+(def.pctHp??0)*maxHp;
+  // A live beam already carries the ramp and target-dependent work.
+  // Each reflected or chained leg has its own (usually smaller) value.
+  const work=energy??(def.damage*(1+((def.ramp??1)-1)*focus)+(def.pctHp??0)*maxHp);
+  if(!(work>0))return 0;
   const sustained=def.ramp ? .04+.16*focus : 0;
   return Math.min(.56,.044+.015*Math.sqrt(Math.max(0,work))+sustained);
 }

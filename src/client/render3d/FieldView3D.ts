@@ -3885,7 +3885,7 @@ export class FieldView3D implements BattleView {
   }
 
   /** Track one armor contact for a beam or an electrical discharge. */
-  private armorContact(end:{x:number;y:number;target?:number},byId:Map<number,SimUnit>,moduleId:string,feed?:number,terminal?:ArmorSocket,intercepted=false,focus=0,ceiling?:number):ArcContact|undefined {
+  private armorContact(end:{x:number;y:number;target?:number},byId:Map<number,SimUnit>,moduleId:string,feed?:number,terminal?:ArmorSocket,intercepted=false,focus=0,ceiling?:number,energy?:number):ArcContact|undefined {
     const target=end.target;
     const victim = target !== undefined ? byId.get(target) : undefined;
     if (victim && target !== undefined) {
@@ -3970,7 +3970,7 @@ export class FieldView3D implements BattleView {
           // The pilot illuminates the plate. Only the arriving pressure
           // front can put a crater in it.
           if(def?.pctHp ? collapse : first){
-            const radius=def && !distant && victim.alive && opticalScar(def,victim.maxHp,focus);
+            const radius=def && !distant && victim.alive && opticalScar(def,victim.maxHp,focus,energy);
             if(radius){
               const damage=view.damage??=new HullDamage();
               damage.strike(rig,terminal!,this.rt*DT,radius,true);
@@ -4265,7 +4265,7 @@ export class FieldView3D implements BattleView {
           } : undefined;
         const feed=st.def?.slow && unit!==undefined && mount!==undefined ? unit*16+mount : undefined;
         const intercepted=e.shieldHit;
-        const contact = runout??this.armorContact(end,byId,e.moduleId,feed,terminal,intercepted,rk,e.aimHeight);
+        const contact = runout??this.armorContact(end,byId,e.moduleId,feed,terminal,intercepted,rk,e.aimHeight,energy);
         const heldFocus = st.fam==='focus' && unit!==undefined && mount!==undefined && target!==undefined
           ? () => {
             const src=this.battle?.units[unit], m=src?.mounts[mount];
@@ -4376,7 +4376,7 @@ export class FieldView3D implements BattleView {
             ? () => this.posedRig(unit)?.muzzleWorld(mount,lens,tube)??(this.bu.has(unit)?origin:null) : undefined;
           const terminal=i===1 && shooter && mount!==undefined && end.target!==undefined ?
             this.nearPlate(shooter,mount,byId.get(end.target),shooter.posed,ceiling) : undefined;
-          const contact = this.armorContact(end,byId,e.moduleId,undefined,terminal,p.shieldHit,0,ceiling);
+          const contact = this.armorContact(end,byId,e.moduleId,undefined,terminal,p.shieldHit,0,ceiling,p.energy);
           const electrodes=emitter && mount!==undefined
             ? (out:THREE.Vector3[],axis:THREE.Vector3) => readElectrodes(this.posedRig(unit)?.turrets[mount],out,axis)
             : undefined;
