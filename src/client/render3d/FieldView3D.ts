@@ -55,6 +55,7 @@ import type { BoardOverlay, BoardUnit } from '../render/field.ts';
 import { MAPS, defaultMap, type BakedSun, type MapTheme } from '../render/ground.ts';
 import { clipTerrain } from './terrainRange.ts';
 import { loadBakedMap, outcropMaterial } from './bakedmap.ts';
+import { outcropAlong } from '../proto3d/landmarks.ts';
 import { TerrainCache } from './terrainCache.ts';
 import { drawnBore } from '../proto3d/weapons3d.ts';
 import { TEAM_PAL } from '../render/palette.ts';
@@ -971,10 +972,12 @@ export class FieldView3D implements BattleView {
     const position = new THREE.Vector3(), scale = new THREE.Vector3();
     let count = 0;
     for (let i = 0; i < 32; i++) {
-      const d = 3.4 + rnd() * 12;
-      const x = i % 2 ? (i % 4 === 1 ? -d : FIELD_W + d) : rnd() * FIELD_W;
-      const z = i % 2 ? rnd() * FIELD_H : (i % 4 ? -d : FIELD_H + d);
+      const d = 3.4 + rnd() * 12, sample = rnd();
       const size = Math.min(d * .38, 1.2 + rnd() * 1.7);
+      const lateral = i%2 === 1, side = i%4 === 1 || i%4 === 2 ? -1 : 1;
+      const along = outcropAlong(lateral ? FIELD_H : FIELD_W, lateral, side, size, sample);
+      const x = lateral ? (side < 0 ? -d : FIELD_W + d) : along;
+      const z = lateral ? along : (side < 0 ? -d : FIELD_H + d);
       for (let j = 0; j < 4; j++) {
         const sc = j ? size * (.12 + rnd() * .48) : size;
         const radius = j ? size * (1 + rnd() * .72) : 0;

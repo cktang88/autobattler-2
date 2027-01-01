@@ -8,6 +8,22 @@ export type Biome = 'basin' | 'plains' | 'steppe' | 'bastion';
 const steel = 0x596068, zinc = 0x9a9c96, dark = 0x262d30, white = 0xc9c8b8, rust = 0x994d29;
 const vec = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
+// Haul-road endpoints in the terrain's local axes, a quarter turn from
+// the renderer. Both ends of each road have the same works after a half turn.
+function roadOffset(span: number, lateral: boolean) {
+  return span * (lateral ? .22 : -.16);
+}
+
+/** Distribute the outcrops along the two remaining shoulders. The largest
+ * companion rock can reach 1.72 parent radii plus its own 1.12. Keep the
+ * whole cluster clear of the access road without reseeding adjacent ones. */
+export function outcropAlong(span: number, lateral: boolean, side: number, radius: number, sample: number) {
+  const center = span*.5 - side*Math.abs(roadOffset(span,lateral));
+  const reserve = 4.5 + 2.9*radius;
+  const u = sample * (span - 2*reserve);
+  return u < center - reserve ? u : u + 2*reserve;
+}
+
 export function landmarks(biome: Biome, w: number, h: number) {
   const parts: THREE.BufferGeometry[] = [];
   const origin = new THREE.Vector3();
@@ -139,7 +155,7 @@ export function landmarks(biome: Biome, w: number, h: number) {
       continue;
     }
     const distance = (i%2 ? w : h)/2 + 29;
-    const along = (i%2 ? h : w) * (i%2 ? -.16 : .22);
+    const along = roadOffset(i%2 ? h : w, i%2 === 0);
     origin.set(along,0,distance-20).applyAxisAngle(vec(0,1,0),yaw);
     checkpoint();
     origin.set(along,0,distance).applyAxisAngle(vec(0,1,0),yaw);
