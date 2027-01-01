@@ -2424,10 +2424,12 @@ export class Battle {
     }
     if (kind === 'beam') {
       if (!t || !t.alive) return;
-      this.events.push({ t: 'beam', moduleId: def.id, x1: mx, y1: my, x2: t.x, y2: t.y, target: t.id, focus, side: u.side, unit: u.id, mount: mi });
+      const beam: Extract<BattleEvent, { t: 'beam' }> = { t: 'beam', moduleId: def.id, x1: mx, y1: my, x2: t.x, y2: t.y, target: t.id, focus, side: u.side, unit: u.id, mount: mi };
+      this.events.push(beam);
       // void lance: on top of its own damage, a share of the target's max hp (nothing to a scout, a lot to a titan)
       const pct = def.pctHp ? def.pctHp * lm : 0;
-      this.damage(t, raw + t.maxHp * pct, ap, airBonus, u.side, def.id, t.x, t.y, fx, lm, mx, my, cls);
+      const hit = this.damage(t, raw + t.maxHp * pct, ap, airBonus, u.side, def.id, t.x, t.y, fx, lm, mx, my, cls);
+      if (hit?.shieldHit) beam.shieldHit = true;
       if (def.split && def.split > 1) {
         // A nearby contact can be ahead of the trunnion yet behind the
         // end of the optical path. Measure from the actual split.
@@ -2459,8 +2461,10 @@ export class Battle {
         picks.sort((a, b) => a.d - b.d || a.j - b.j);
         for (let k = 0; k < Math.min(def.split - 1, picks.length); k++) {
           const o = this.units[picks[k].j];
-          this.events.push({ t: 'beam', moduleId: def.id, x1: mx, y1: my, x2: o.x, y2: o.y, target: o.id, splitFrom: t.id, side: u.side, unit: u.id, mount: mi });
-          this.damage(o, raw + o.maxHp * pct, ap, airBonus, u.side, def.id, o.x, o.y, fx, lm, mx, my, cls);
+          const branch: typeof beam = { t: 'beam', moduleId: def.id, x1: mx, y1: my, x2: o.x, y2: o.y, target: o.id, splitFrom: t.id, side: u.side, unit: u.id, mount: mi };
+          this.events.push(branch);
+          const splitHit = this.damage(o, raw + o.maxHp * pct, ap, airBonus, u.side, def.id, o.x, o.y, fx, lm, mx, my, cls);
+          if (splitHit?.shieldHit) branch.shieldHit = true;
         }
       }
       return;
@@ -2599,7 +2603,7 @@ export class Battle {
   }
 
   private lightning(u: SimUnit, w: Wpn, first: SimUnit, raw: number, ap: number, airBonus: number, mx: number, my: number, fx: ModuleDef | null, lm: number, mi = -1): void {
-    const pts: { x: number; y: number; target?: number }[] = [{ x: mx, y: my }];
+    const pts: Extract<BattleEvent, { t: 'chain' }>['points'] = [{ x: mx, y: my }];
     const hit: number[] = [];
     let cur: SimUnit | null = first;
     let dmg = raw;
@@ -2608,7 +2612,8 @@ export class Battle {
       const from = pts[pts.length - 1];
       pts.push({ x: cur.x, y: cur.y, target: cur.id });
       hit.push(cur.id);
-      this.damage(cur, dmg, ap, airBonus, u.side, w.def.id, cur.x, cur.y, fx, lm, from.x, from.y, w.cls);
+      const strike = this.damage(cur, dmg, ap, airBonus, u.side, w.def.id, cur.x, cur.y, fx, lm, from.x, from.y, w.cls);
+      if (strike?.shieldHit) pts[pts.length - 1].shieldHit = true;
       dmg *= CHAIN_FALLOFF;
       if (k === jumps) break;
       // next jump: nearest unhit enemy near the current one
@@ -2903,7 +2908,11 @@ export class Battle {
 
   private splash(x: number, y: number, R: number, raw: number, ap: number, airBonus: number, side: Side, air: boolean, moduleId: string, direct: number, emit: boolean, fx: ModuleDef | null = null, fxMult = 1, cls = 0, ox = x, oy = y, projectile?: Proj): HitEvent | undefined {
     let directHit: HitEvent | undefined;
-    if (emit) this.events.push(air ? { t: 'explode', x, y, radius: R, moduleId, air: true } : { t: 'explode', x, y, radius: R, moduleId });
+    const burst: Extract<BattleEvent, { t: 'explode' }> | undefined = emit ? { t: 'explode', x, y, radius: R, moduleId } : undefined;
+    if (burst) {
+      if (air) burst.air = true;
+      this.events.push(burst);
+    }
     const edge = MODULE_BY_ID.get(moduleId)?.splashEdge ?? SPLASH_EDGE; // per-weapon falloff (heavy shells: a flat lethal radius)
     const cnt = this.gather(x, y, R + MAX_RADIUS);
     for (let q = 0; q < cnt; q++) {
@@ -2919,6 +2928,11 @@ export class Battle {
       // detonation. Keep that contact even for jets with no explosion.
       const event = this.damage(o, raw * f, ap, airBonus, side, moduleId, fx?.burn ? x : o.x, fx?.burn ? y : o.y, fx, fxMult, ox, oy, cls, id === direct ? projectile : undefined);
       if (id === direct) directHit = event;
+    }
+    if (burst && directHit && projectile && this.units[direct].stats.size >= 4) {
+      burst.round = projectile.id;
+      burst.unit = direct;
+      if (directHit.shieldHit) burst.shieldHit = true;
     }
     return directHit;
   }
@@ -3130,7 +3144,8 @@ export class Battle {
           if (f.rad) {
             // fallout: a pulse of damage that ignores armor (shields still soak it), fading as the zone decays
             this.dmgSrc = f.src;
-            this.damage(o, f.dps * BURN_EVERY * Math.min(1, 0.4 + f.t / 10), 1, 1, f.side, f.moduleId, o.x, o.y, null, 1, NaN, NaN, CLS_FIRE);
+            const pulse = this.damage(o, f.dps * BURN_EVERY * Math.min(1, 0.4 + f.t / 10), 1, 1, f.side, f.moduleId, o.x, o.y, null, 1, NaN, NaN, CLS_FIRE);
+            if (pulse) pulse.burnTick = true;
             this.dmgSrc = -1;
           } else this.ignite(o, f.dps, FIELD_BURN, f.side, f.src, f.moduleId, f.x, f.y, true);
         }

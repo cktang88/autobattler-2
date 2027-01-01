@@ -182,16 +182,19 @@ export interface SimProjectile {
 
 export type BattleEvent =
   | { t: 'fire'; unit: number; mount: number; moduleId: string; x: number; y: number; angle: number; aimX?:number; aimY?:number; aimHeight?:number; target?:number; shot?:number }
-  | { t: 'beam'; target?: number; splitFrom?: number; focus?: number; moduleId: string; x1: number; y1: number; x2: number; y2: number; side: Side; unit?: number; mount?: number }
-  | { t: 'chain'; moduleId: string; points: { x: number; y: number; target?: number }[]; side: Side; unit?: number; mount?: number }
-  /** Only the direct victim owns a fuel parcel. Splash and subsequent
-   * burn damage must never divert a drawn jet to a different target. */
+  /** Capture shield interception per ray or hop, even when that pulse drains the field. */
+  | { t: 'beam'; target?: number; splitFrom?: number; focus?: number; moduleId: string; x1: number; y1: number; x2: number; y2: number; side: Side; unit?: number; mount?: number; shieldHit?: true }
+  | { t: 'chain'; moduleId: string; points: { x: number; y: number; target?: number; shieldHit?: true }[]; side: Side; unit?: number; mount?: number }
+  /** Only the direct victim owns a fuel parcel. Burn and fallout pulses
+   * carry burnTick because neither has an incoming round. */
   | { t: 'hit'; unit: number; damage: number; shieldHit: boolean; x: number; y: number; moduleId: string; burnTick?: true; fuelParcel?: number;
       /** Only direct projectile hits on large hulls carry the incoming trajectory. */
       round?: { id: number; src: number; mount?: number; angle: number; aimUnit?: number; shot?: number } }
   /** air: the blast went off in the air (a round fired at aircraft, e.g. a flak proximity burst): only flyers are hit,
    *  and the renderers draw it at the aircraft's altitude with no mark on the ground (absent for ground bursts) */
-  | { t: 'explode'; x: number; y: number; radius: number; moduleId: string; air?: true }
+  | { t: 'explode'; x: number; y: number; radius: number; moduleId: string; air?: true;
+      /** Projectile and direct victim IDs, only for a strike on a large hull. */
+      round?: number; unit?: number; shieldHit?: true }
   | { t: 'heal'; unit: number; amount: number; from: number }
   /** overkill / hit: how far below 0 hp the killing blow went, and that blow's size (after armour), both in max hp;
    *  kind: what killed it; wreck: WreckLevel derived from the three (visual only) */
