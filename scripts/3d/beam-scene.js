@@ -116,7 +116,10 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
     if(e.t==='explode' && e.moduleId===id){
       const key=e.splashRound??e.round;
       const spot=view.detonations?.get(key);
+      // A near miss can hurt both feet through splash. Keep its ground
+      // contact in frame even when no plate owns the damage event.
       if(key!==undefined && spot)bursts.set(key,new Vector3(spot.x,spot.y,spot.z));
+      else if(e.splashRound!==undefined && !e.air)bursts.set(e.splashRound,new Vector3(e.x,0,e.y));
     }
     return result;
   };
@@ -191,6 +194,10 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
       const aperture=(rig.turrets[mount].boreDiameter??0)*rig.root.scale.x;
       const receiver=view.bu.get(target.id);
       const plate=receiver?.impact?.socket??receiver?.damage?.marks[0]?.socket;
+      const marks=receiver?.damage?.marks.map(m=>({
+        mesh:m.mesh,world:m.socket.pose(receiver.rig).toArray(),radius:m.radius,
+        type:m.etched?'etch':m.burn?'scorch':'entry',
+      }))??[];
       const hit=plate && {mesh:plate.mesh,world:plate.pose(receiver.rig).toArray(),
         age:receiver.impact?view.time-receiver.impact.time:undefined};
       const column=view.fx.group.getObjectByName('beam-ribbons')?.geometry;
@@ -206,7 +213,7 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
       const trigger=sample?undefined:battle.events.find(e=>e.t==='fire'&&e.unit===subject.id&&e.mount===mount);
       stats.push({f:f-offset,tick:battle.tick,sample,fire:!!trigger,tube,muzzle,dir:dir.toArray(),
         blocked:rig.blocked(mount),aimHeight:trigger?.aimHeight,
-        aperture,pupilPixels:aperture*k,focus:center.toArray(),lines,hit,
+        aperture,pupilPixels:aperture*k,focus:center.toArray(),lines,hit,marks,
         energy:sample?undefined:battle.events.find(e=>e.t==='beam'&&e.unit===subject.id&&e.mount===mount)?.energy??trigger?.energy,
         hp:target.hp,hits:sample?[]:battle.events.filter(e=>e.t==='hit'&&e.unit===target.id)});
       await window.saveShot(id,f-offset,canvas.toDataURL('image/jpeg',.96));
