@@ -2451,22 +2451,88 @@ export class FieldView3D implements BattleView {
     // muzzle and a shot intercepted to one side cannot leave this streak.
     const gap=Math.hypot(x-ox,y-oy,z-oz);
     if(gap<.04 || along<gap*(record ? .72 : .96))return;
-    const sniper=st.fam==='sniper', hot=sniper || (record?.tracer??(!AUTOMATIC.has(st.fam) || round.id%4===0));
-    const width=Math.min(diameter,st.rw)*.6*st.trace;
-    const length=Math.min(gap,sniper ? 1.58 : hot ? .8 : .31);
-    const proj=this.fx.proj;
-    proj.side=AUTOMATIC.has(st.fam) ? undefined : record?.team;
-    const stroke=(len:number,w:number,r:number,g:number,b:number)=>{
-      const f=len/gap;
-      proj.round(x+(ox-x)*f,y+(oy-y)*f,z+(oz-z)*f,x,y,z,w,r,g,b,gap-len);
+    // Preserve the original payload and tracer selection through the
+    // last exposure. In particular, seven pellets must stay unlit.
+    st=record?.st ?? st;
+    if(st.def?.projectile==='shell'){
+      const len=Math.min(gap,diameter*8*st.trace), f=len/gap;
+      this.fx.proj.side=undefined;
+      this.fx.proj.round(x+(ox-x)*f,y+(oy-y)*f,z+(oz-z)*f,x,y,z,
+        diameter*.43*Math.sqrt(st.trace),1.69,.61,.17,gap-len);
+    }else this.drawBullet(round,record,st,diameter,x,y,z,(x-ox)/gap,(y-oy)/gap,(z-oz)/gap,gap);
+  }
+
+  /** One shutter response per round, whether it is in flight or has
+   * just arrived. The width of the light varies with payload energy.
+   * The actual muzzle and the path length bound the exposure. */
+  private drawBullet(p:Pick<SimProjectile,'id'|'shot'>,rec:ProjRec|undefined,st:WStyle,diameter:number,
+                     x:number,y:number,z:number,dx:number,dy:number,dz:number,flown:number){
+    const proj=this.fx.proj, automatic=AUTOMATIC.has(st.fam);
+    proj.side=automatic ? undefined : rec?.team;
+    const w=Math.min(diameter,st.rw)*.6*st.trace;
+    const stroke=(length:number,width:number,r:number,g:number,b:number)=>{
+      const l=Math.min(length,flown);
+      proj.round(x-dx*l,y-dy*l,z-dz*l,x,y,z,width,r,g,b,flown-l);
     };
-    if(sniper){
-      stroke(length,2.35*width,1.1,.47,.12);
-      stroke(.72*length,.76*width,4.1,2.65,.88);
-      stroke(Math.min(.19,length),1.12*width,5.2,4.6,3.1);
+    if(flown<.001){
+      if(automatic && st.def?.id!=='avenger'){
+        const l=Math.min(.094,diameter*1.72);
+        proj.round(x,y,z,x+dx*l,y+dy*l,z+dz*l,w*1.43,.41,.16,.034,0);
+        proj.round(x,y,z,x+dx*l,y+dy*l,z+dz*l,w*.67,2.22,1.34,.51,0);
+      }
+      return;
+    }
+    const seed=rec?.seed ?? p.id*.618, age=rec ? this.time-rec.born : 0;
+    const tracer=rec?.tracer ?? (p.id%4===0);
+    if(st.fam==='sniper'){
+      const tail=Math.min(1.57*st.trace,.25+flown*.4);
+      stroke(tail,w*2.2,1.02,.43,.11);
+      stroke(tail*.72,w*.74,3.84,2.46,.81);
+      stroke(.19,w*1.12,4.7,4.1,2.73);
+    }else if(automatic){
+      const spin=st.fam==='gatling' ? .6+.4*(rec?.k ?? 1) : 1;
+      const copper=rec?.team===1;
+      if(st.def?.id==='avenger'){
+        const length=(tracer ? 1.24 : .43)*spin*st.trace;
+        const gain=(tracer ? 3.1 : 1.08)*spin;
+        const green=st.tint[1]*(copper ? .85 : 1), blue=st.tint[2]*(copper ? .85 : 1);
+        stroke(length,w*(tracer ? 2.09 : 1.21),gain*.31,gain*green*.28,gain*blue*.27);
+        stroke(.78*length,w*.76,gain,gain*green,gain*blue);
+        stroke(.15,w*.71,2.23*spin,1.36*spin,.44*spin);
+        return;
+      }
+      // Tracer combustion is brief in a rifle belt. Leave a longer,
+      // hotter magnesium wake on the larger autocannon rounds.
+      const heavy=st.fam==='ac', speed=st.def?.projectileSpeed ?? 24;
+      if(tracer){
+        const gain=(heavy ? 3.14 : 2.25)*spin*st.trace;
+        const len=Math.min(1.12,speed*(heavy ? .017 : .014)*st.trace);
+        stroke(len,w*1.7,gain*.24,gain*(copper?.042:.096),gain*.014);
+        stroke(.84*len,w*.68,gain,gain*(copper?.37:.66),gain*(copper?.083:.19));
+      }else{
+        const roll=.5+.5*Math.sin(seed+age*44);
+        const shine=(.26+.46*roll*roll)*spin*(heavy ? 1.21 : 1);
+        stroke(speed*(.0035+.004*roll)*st.trace,w*.58,shine,shine*.64,shine*.31);
+      }
+    }else if(st.fam==='shotgun' || st.fam==='flechette'){
+      // A single pellet carries a tracer per cup. The others only
+      // glint briefly as the fan opens. Darts expose a longer flank.
+      const darts=st.fam==='flechette';
+      const marker=((p.id+((p.shot ?? 0)>>>3))&7)===0;
+      const open=clamp(flown*1.19,.05,1);
+      const glint=.5+.5*Math.sin(seed+age*(darts ? 22 : 37));
+      const gain=darts ? marker ? .92 : (.16+.37*glint*glint)*open
+        : marker ? 1.43 : (.22+.45*glint*glint)*open;
+      const exposure=darts ? (.014+.011*glint)*(marker ? 1.12 : 1)
+        : marker ? .0134 : .005+.007*glint;
+      const width=w*(darts ? (marker?.52:.29) : (marker?.88:.4));
+      const tint=st.tint, red=rec?.team===1 ? .85 : 1;
+      if(!marker)proj.side=undefined;
+      stroke((st.def?.projectileSpeed??20)*exposure,width,1.18*gain*tint[0],
+        1.18*gain*tint[1]*red*(darts ? 1.05 : .74),1.18*gain*tint[2]*red*(darts ? 1 : .46));
     }else{
-      const lum=hot ? 3.6 : 1.18, tint=st.tint;
-      stroke(length,width,lum*tint[0],lum*tint[1],lum*tint[2]);
+      const [r,g,b]=st.tint, lum=tracer ? 3.6 : 1.18;
+      stroke(st.rw*10,w,r*lum,g*lum,b*lum);
     }
   }
 
@@ -2484,7 +2550,7 @@ export class FieldView3D implements BattleView {
     if(closing){ closing.events.push(e); return true; }
     const rec=this.projRec.get(id);
     if(rec && (!rec.motor || rec.hit))return false;
-    const st=rec?.st??styleOf(e.moduleId), kind=st.def?.projectile;
+    const st=rec?.st??poweredStyle(e.moduleId,e.energy), kind=st.def?.projectile;
     if(kind!=='rocket' && kind!=='missile')return false;
     const rig=this.posedRig(e.unit), u=byId.get(e.unit);
     if(!rig || !u?.alive || u.cloaked || this.offscreen(u.x,u.y,6))return false;
@@ -2554,9 +2620,10 @@ export class FieldView3D implements BattleView {
       const clearance=d-L-D*1.5;
       if(clearance<=0)continue;
       const jet=_v3.copy(p).addScaledVector(a,-L);
-      const tail=_v3b.copy(jet).addScaledVector(a,-Math.min(clearance,D*3.4+L*.26));
-      proj.exhaust(tail.x,tail.y,tail.z,jet.x,jet.y,jet.z,D*.4,.85,.51,missile ? .33 : .13);
-      this.fx.trail(jet.x,jet.y,jet.z,missile?'missile':'rocket',.52);
+      const expansion=Math.sqrt(st.trace);
+      const tail=_v3b.copy(jet).addScaledVector(a,-Math.min(clearance,(D*3.4+L*.26)*expansion));
+      proj.exhaust(tail.x,tail.y,tail.z,jet.x,jet.y,jet.z,D*.4*expansion,.85,.51,missile ? .33 : .13);
+      this.fx.trail(jet.x,jet.y,jet.z,missile?'missile':'rocket',.52*expansion);
     }
   }
 
@@ -2579,7 +2646,7 @@ export class FieldView3D implements BattleView {
       let rec = seen.get(p.id);
       const pos = this.projPos(p);
       if (!rec) {
-        const st = styleOf(p.moduleId);
+        const st = poweredStyle(p.moduleId,p.dmg);
         const key = !p.bomblet && p.src !== undefined && p.mount !== undefined ? p.src * 16 + p.mount : -1;
         const rig = key < 0 ? undefined : this.posedRig(p.src);
         const booster = p.kind === 'rocket' || p.kind === 'missile';
@@ -2720,7 +2787,7 @@ export class FieldView3D implements BattleView {
           const staged = battery || p.moduleId==='tactnuke';
           // Keep the size of a fitted missile when the shooter is out of
           // frame. Never use an unposed rack for the launch transform.
-          const rack = !rig && staged && key>=0 ? this.bu.get(p.src!)?.rig : undefined;
+          const rack = !rig && key>=0 ? this.bu.get(p.src!)?.rig : undefined;
           const store = rack?.turrets?.[p.mount!]?.store;
           rec.motor = new Booster(rig, p.mount!, bi, _v3.set(sx,y0,sz0), bore ?? _v3b.set(ca,0,sa),
             store ? store.length*rack!.root.scale.x : (heavy ? .6 : .37) + .28 * st.s,
@@ -2889,10 +2956,16 @@ export class FieldView3D implements BattleView {
       const bx = (b: number) => X - dx * b, by = (b: number) => H - dy * b, bz = (b: number) => Z - dz * b;
       // streaks never reach back behind the barrel the round left
       const flown = Math.hypot(X - rec.sx, H - rec.y0, Z - rec.sz);
-      proj.side = p.kind === 'bullet' ? rec.team : undefined;
-      const tracer = (len: number, w: number, r: number, g: number, b: number) => { len = Math.min(len, flown); proj.streak(bx(len), by(len), bz(len), X, H, Z, w, r, g, b); };
-      /** a calibre-sized round: a short soft streak `len` long behind the head, half-width w, colour as given */
-      const roundT = (len: number, w: number, r: number, g: number, b: number) => { len = Math.min(len, flown); proj.round(bx(len), by(len), bz(len), X, H, Z, w, r, g, b, flown - len); };
+      proj.side=undefined;
+      // Leave enough clearance for the soft cap and the screen-space
+      // extension of a subpixel tracer. Neither can cross the muzzle.
+      const power=st.trace;
+      const spread=Math.sqrt(power);
+      const baseTrace=(base:number,length:number,w:number,r:number,g:number,b:number)=>{
+        const tail=Math.min(flown,base+length*power);
+        if(inTube || tail<=base)return;
+        proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),w*spread,r,g,b,flown-tail);
+      };
       /** trail puffs laid every `sp` cells along the path since the last frame, from `back` cells behind the head */
       const trailAlong = (back: number, kind: TrailKind, size: number, sp: number) => {
         if (back > flown) return;
@@ -2907,156 +2980,53 @@ export class FieldView3D implements BattleView {
         const n = Math.min(limit, Math.floor(d / pitch));
         const step = n === limit ? d / n : pitch;
         for (let i = 1; i <= n; i++) {
-          const f = (i * step) / d;
+          // Condensation is uneven along the path. Keep the sampling
+          // interval intact, with one wisp jittered inside each span.
+          const sample = kind==='contrail' ? i-.5+Math.random()*.5 : i;
+          const f = (sample * step) / d;
           this.fx.trail(rec.ex + ex * f, rec.ey + ey * f, rec.ez + ez * f, kind, size, step);
         }
         if (n > 0) { const f = (n * step) / d; rec.ex += ex * f; rec.ey += ey * f; rec.ez += ez * f; }
       };
       switch (p.kind) {
-        case 'bullet': {
-          // Rounds are sized by the calibre of the gun that fires them (width ~ the barrel's bore) and carry only a short
-          // tail. Fast guns load a tracer every Nth round (by fire rate): same size as the ball rounds between them,
-          // just brighter. The light from a tracer follows its projectile all the way to contact.
-          const T = rec.tracer, w = Math.min(rec.diameter,st.rw) * 0.6 * st.trace, tn = st.tint;
-          const red = rec.team === 1 ? 0.85 : 1;
-          const gk = st.fam === 'gatling' ? 0.6 + 0.4 * rec.k : 1;
-          const lum = (T ? 3.6 : 1.18) * gk;
-          const r = tn[0] * lum, g = tn[1] * lum * red, bl = tn[2] * lum * red;
-          if (AUTOMATIC.has(st.fam)) proj.side=undefined;
-          if (p.moduleId==='avenger') {
-            // The belt feeds a tracer first and every fourth shot after
-            // that. Follow the real round for the entire crossing so a
-            // sustained burst resolves into separate advancing groups.
-            if (flown < .001) break;
-            const len=(T?1.41:.51)*gk;
-            roundT(len,w*(T?2.25:1.4),r*.31,g*.28,bl*.27);
-            roundT(.78*len,w*.76,r,g,bl);
-            // Incandescent metal at the head of the propellant wake.
-            roundT(.15,w*.71,2.43*gk,1.5*gk,.51*gk);
-            break;
-          }
-          if (st.fam==='sniper') {
-            // The dart travels with the actual projectile. An impact may
-            // happen before the nominal range or be intercepted entirely.
-            const tail=Math.min(1.58,.25+flown*.37);
-            roundT(tail,w*2.35,1.1,.47,.12);
-            roundT(tail*.72,w*.76,4.1,2.65,.88);
-            roundT(.19,w*1.12,5.2,4.6,3.1);
-            trailAlong(Math.min(.13,flown*.5),'contrail',sz,.105);
-            break;
-          }
-          if (AUTOMATIC.has(st.fam)) {
-            // First sample is the exposed nose at the lip, pointing along the
-            // fired liner. Never extrapolate a distant hit from a flash timer.
-            const heavy=st.fam==='ac';
-            if (flown < .001) {
-              const tip = Math.min(.094, rec.diameter * 1.72);
-              const x=X+dx*tip, y=H+dy*tip, z=Z+dz*tip;
-              proj.round(X,H,Z,x,y,z,w*1.43,.41,.16,.034,0);
-              proj.round(X,H,Z,x,y,z,w*.67,2.22,1.34,.51,0);
-              break;
-            }
-            // A white magnesium tip casts a short gold or copper trail.
-            // Plain jackets only catch the light as they roll. Their
-            // exposure is shorter and they do not produce a second halo.
-            const speed=st.def?.projectileSpeed??24;
-            const roll=.5+.5*Math.sin(rec.seed+age*44);
-            const exposure=T ? (heavy?.016:.019) : .0035+.004*roll;
-            const len=Math.min(heavy?.85:1.12,speed*exposure);
-            const copper=rec.team===1;
-            if (T) {
-              const gain=(heavy?3.68:2.94)*gk;
-              roundT(len,w*1.81,gain*.24,gain*(copper?.042:.096),gain*.014);
-              roundT(.84*len,w*.68,gain,gain*(copper?.37:.66),gain*(copper?.083:.19));
-            } else {
-              const shine=(.26+.46*roll*roll)*gk*(heavy?1.21:1);
-              roundT(len,w*.58,shine,shine*.64,shine*.31);
-            }
-            break;
-          }
-          switch (st.fam) {
-            // One tracer in a shot cup. The other seven catch the light
-            // intermittently as the cone opens. All eight still follow
-            // the individual simulation paths and disappear on contact.
-            case 'shotgun': case 'flechette': {
-              if (flown<.001) break;
-              const darts=st.fam==='flechette';
-              const marker=((p.id + ((p.shot ?? 0) >>> 3)) & 7)===0;
-              // Exposure follows shutter time and velocity. A needle
-              // flashes along its polished flank, while loose buckshot
-              // carries a much shorter, warm streak of burning wadding.
-              const open=clamp(flown*1.19,.05,1);
-              const glint=.5+.5*Math.sin(rec.seed+age*(darts ? 22 : 37));
-              const gain=darts ? marker ? .92 : (.16+.37*glint*glint)*open
-                : marker ? 1.43 : (.22+.45*glint*glint)*open;
-              // One magnesium pellet carries the team trace through the
-              // whole fan. Keep its hot streak shorter than a steel dart.
-              const exposure=darts ? (.014+.011*glint)*(marker ? 1.12 : 1)
-                : marker ? .0134 : .005+.007*glint;
-              const length=(st.def?.projectileSpeed??20)*exposure;
-              if (!marker) proj.side=undefined;
-              const width=w*(darts ? (marker?.52:.29) : (marker?.88:.4));
-              roundT(length,width,r*gain,g*gain*(darts?1.05:.74),bl*gain*(darts?1:.46));
-              break;
-            }
-            default: roundT(st.rw * 8, w * 2.6, r * 0.3, g * 0.26, bl * 0.22); roundT(st.rw * 10, w, r, g, bl); break;
-          }
+        case 'bullet':
+          this.drawBullet(p,rec,st,rec.diameter,X,H,Z,dx,dy,dz,flown);
+          if(st.fam==='sniper')trailAlong(Math.min(.13,flown*.5),'contrail',Math.min(.77,rec.diameter*22)*spread,.084);
           break;
-        }
         case 'shell': {
-          // shells: a body the size of the bore (rw) and a short base-tracer streak behind it
-          const rw = rec.diameter;
-          if (st.fam === 'gauss') {
-            proj.shell('ogive',X,H,Z,dx,dy,dz,rec.length,rw,0,LOOK.gauss);
-            // The induction flare belongs to the barrel. Only start
-            // the wake once the driving band has cleared the liner.
-            const base=rec.length*.5, tail=Math.min(flown,base+rw*18);
-            if (inTube || tail<=base) break;
-            const hot=base+(tail-base)*.37;
-            proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),rw*.44,.18,.53,1.17);
-            proj.round(bx(hot),by(hot),bz(hot),bx(base),by(base),bz(base),rw*.26,.92,1.34,1.72);
-            trailAlong(base,'gauss',Math.min(1.26,rw*11),.23);
-          } else if (st.fam === 'flak') {
-            // The programmed nose clears the liner before the base tracer
-            // lights. At release the rear of the round is still in the tube.
-            const base=rec.length*.5;
-            proj.shell('ogive',X,H,Z,dx,dy,dz,rec.length,rw,0,LOOK.flak,1,inTube ? Math.min(1,.5+lipDistance/rec.length) : 1);
-            if (inTube || flown<=base) break;
-            if (p.moduleId==='skyfortress') {
+          // Keep the real driving band and casing fixed to the measured
+          // liner. Only the base flare and wake scale with shot energy.
+          const d=rec.diameter, base=rec.length*.5, pressure=p.moduleId==='concussion';
+          const siege=p.moduleId==='siege240';
+          const paint=st.fam==='gauss' ? LOOK.gauss : st.fam==='flak' ? LOOK.flak :
+            siege ? LOOK.siege : st.fam==='he' && !pressure ? LOOK.he : LOOK.pressure;
+          proj.shell('ogive',X,H,Z,dx,dy,dz,rec.length,d,0,paint,1,inTube ? Math.min(1,.5+lipDistance/rec.length) : 1);
+          if(inTube || flown<=base)break;
+          if(st.fam==='gauss'){
+            baseTrace(base,d*16,d*.42,.18,.53,1.17);
+            baseTrace(base,d*5.9,d*.24,.92,1.34,1.72);
+            trailAlong(base,'gauss',Math.min(1.32,d*11*spread),.23);
+          }else if(st.fam==='flak'){
+            if(p.moduleId==='skyfortress'){
               const arm=clamp((q-.62)*4,0,1);
-              roundT(.46+arm*.35,rw*.34,1.52+arm,1.05+arm,.43+arm);
-              roundT(.16,rw*.45,2.3,1.7,.9);
-              trailAlong(rec.length*.5,'contrail',1,.14);
-            } else {
-              const tail=Math.min(flown,base+rw*3.5);
-              proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),rw*.45,1.6,.95,.4);
-            }
-          } else if (st.fam === 'he') {
-            // Show the driving band against the darker casing. Keep
-            // tracer combustion behind the base and outside the crown.
-            const pressure=p.moduleId==='concussion';
-            proj.shell('ogive',X,H,Z,dx,dy,dz,rec.length,rw,0,pressure ? LOOK.pressure : LOOK.he);
-            const base=rec.length*.5, tail=Math.min(flown,base+rw*(pressure ? 5.6 : 6.5));
-            if (!inTube && tail>base) {
-              const tip=base+.4*(tail-base);
-              proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),rw*.23,1.17,.44,.086);
-              proj.round(bx(tip),by(tip),bz(tip),bx(base),by(base),bz(base),rw*.135,2.06,1.21,.42);
-              if (!pressure) trailAlong(base,'shell',.24+sz*.28,.21);
-            }
-          } else if (st.def?.id === 'siege240') { // 240 mm siege shell with a hot tracer
-            proj.shell('ogive', X, H, Z, dx, dy, dz, rec.length, rw, 0, LOOK.siege);
-            // The tracer burns at the base. Keep it and the hot wake
-            // outside the barrel even when seen obliquely through the brake.
-            const base = rec.length * .5, tail = Math.min(flown, base + rw * 5.4);
-            if (!inTube && tail > base) {
-              const hot=base+.42*(tail-base);
-              proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),rw*.43,1.25,.36,.053);
-              proj.round(bx(hot),by(hot),bz(hot),bx(base),by(base),bz(base),rw*.21,2.57,1.44,.31);
-              trailAlong(base, 'contrail', 1, .185);
-            }
-          } else { // AP shot: slim bright penetrator with a hot red tank tracer
-            proj.body(X, H, Z, dx, dy, dz, rec.length, rw * 0.8, 0.9, 0.8, 0.55);
-            roundT(rw * 5, rw * 0.45, 1.8, 0.6, 0.25);
+              baseTrace(base,.46+arm*.35,d*.34,1.52+arm,1.05+arm,.43+arm);
+              baseTrace(base,.16,d*.45,2.3,1.7,.9);
+              trailAlong(base,'contrail',spread,.14);
+            }else baseTrace(base,d*4.1,d*.45,1.6,.95,.4);
+          }else if(st.fam==='he'){
+            const reach=d*(pressure ? 5.6 : 6.5);
+            baseTrace(base,reach,d*.23,1.17,.44,.086);
+            baseTrace(base,reach*.4,d*.135,2.06,1.21,.42);
+            if(!pressure)trailAlong(base,'shell',(.24+sz*.28)*spread,.21);
+          }else if(siege){
+            baseTrace(base,d*5.15,d*.39,1.09,.32,.047);
+            baseTrace(base,d*2.2,d*.19,2.24,1.26,.27);
+            trailAlong(base,'contrail',spread,.185);
+          }else{
+            // AP shot has a short copper-red base tracer, with a
+            // tightly confined incandescent core behind the heel.
+            baseTrace(base,d*12,d*.57,1.46,.41,.093);
+            baseTrace(base,d*4.6,d*.25,2.14,1.06,.32);
           }
           break;
         }
@@ -3067,20 +3037,18 @@ export class FieldView3D implements BattleView {
               // base. A live fuse does not leak burning sparks in flight.
               const d=rec.fitted ? rec.diameter : .1, len=1.96*d;
               proj.shell('ogive',X,H,Z,dx,dy,dz,len,d,rec.seed+age*12,LOOK.grenade);
-              const base=len*.5, tail=Math.min(flown,base+3.8*d);
-              if (!inTube && tail>base) {
-                proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),.26*d,1.39,.67,.215);
-              }
+              baseTrace(len*.5,3.8*d,.26*d,1.39,.67,.215);
               break;
             }
             case 'firebomb': { // incendiary bomb already alight: a flickering orange-red casing, a flame tongue off the tail, embers
               const d = rec.fitted ? rec.diameter : Math.max(0.13, st.rw * 2), len = d * 2.6;
               proj.shell('bomb', X, H, Z, dx, dy, dz, len, d, age * 6 + rec.seed, LOOK.fire);
               if (inTube || flown < len*.5) break;
-              const fl = 0.7 + 0.6 * Math.random(), t0 = len * 0.5, t1 = Math.min(flown,t0 + d*2.5*fl);
-              proj.exhaust(bx(t1), by(t1), bz(t1), bx(t0), by(t0), bz(t0), d * 0.3 * fl, 1.2, 0.32, 0.05);
-              this.fx.glow(bx(len * 0.6), by(len * 0.6), bz(len * 0.6), 0.32, dt * 2.2, RAMPS.ember);
-              trailAlong(len * 0.8, 'firebomb', 0.85, 0.2);
+              const fl = 1 + .18*Math.sin(rec.seed+age*51), t0 = len * 0.5, t1 = Math.min(flown,t0 + d*2.5*fl*power);
+              proj.exhaust(bx(t1), by(t1), bz(t1), bx(t0), by(t0), bz(t0), d * 0.3 * fl*spread, 1.2, 0.32, 0.05);
+              const hot=t0+.25*(t1-t0);
+              this.fx.glow(bx(hot), by(hot), bz(hot), .32*spread, dt * 2.2, RAMPS.ember);
+              trailAlong(len * .8, 'firebomb', .85*spread, .2);
               if (emit && Math.random() < 0.6 * lod) this.fx.trail(bx(len * 0.5), by(len * 0.5), bz(len * 0.5), 'spark', 1.3);
               break;
             }
@@ -3096,29 +3064,28 @@ export class FieldView3D implements BattleView {
                 gravityRoll(q,age,rec.seed,drop.separated),paint,1,1,
                 drop.separated ? 0 : vaneDeployment(drop.origin.y-H,d));
               if (drop.opening && drop.leader) {
-                this.fx.trail(X, H, Z, 'spark', .58);
-                this.fx.trail(X, H, Z, 'contrail', .41);
+                this.fx.trail(X, H, Z, 'spark', .58*spread);
+                this.fx.trail(X, H, Z, 'contrail', .41*spread);
               }
               if (stun) {
-                this.fx.glow(X, H, Z, d * 3, dt * 2.2, EMP_HALO);
-                if (Math.random() < fdt * (st.def?.pellets ? 2 : 6)) this.fx.arcs(X, H, Z, d * 1.4, d * 1.4);
+                this.fx.glow(X, H, Z, d * 3*spread, dt * 2.2, EMP_HALO);
+                if (Math.random() < fdt * (st.def?.pellets ? 2 : 6)) this.fx.arcs(X, H, Z, d * 1.4*spread, d * 1.4*spread);
               }
               break;
             }
             case 'cluster': {
               if (rec.bomblet) {
                 // Follow each of the ten real submunitions until contact.
-                const base=Math.min(flown,.058), tail=Math.min(flown,.325);
                 proj.body(X,H,Z,dx,dy,dz,.118,.071,.26,.24,.19);
-                if (tail>base) proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),.038,1.9,.77,.18);
-                payloadWake(this.fx,rec,X,H,Z,'fuse');
+                baseTrace(.059,.266,.038,1.9,.77,.18);
+                payloadWake(this.fx,rec,X,H,Z,'fuse',spread);
               } else {
                 // Only the carrier travels downrange. Peel the case at
                 // separation instead of spawning a second set of pellets.
                 const d = rec.fitted ? rec.diameter : st.rw * 1.35, len = d * 4.2;
                 proj.shell('ogive',X,H,Z,dx,dy,dz,len,d,0,LOOK.cluster);
-                const base=len*.5, tail=Math.min(flown,base+d*3.1);
-                if (inTube || tail<=base) break;
+                const base=len*.5;
+                if (inTube || flown<=base) break;
                 const split=THREE.MathUtils.smoothstep(kp,.91,1);
                 if (split>0) {
                   const px=-Math.sin(pos.angle), pz=Math.cos(pos.angle);
@@ -3127,8 +3094,8 @@ export class FieldView3D implements BattleView {
                     proj.body(X+px*off,H,Z+pz*off,dx-px*k,dy,dz-pz*k,len*.73,d*.24,.43,.39,.29);
                   }
                 }
-                proj.round(bx(tail),by(tail),bz(tail),bx(base),by(base),bz(base),d*.31,1.48,.86,.29);
-                payloadWake(this.fx,rec,bx(base),by(base),bz(base),'cargo');
+                baseTrace(base,d*3.1,d*.31,1.48,.86,.29);
+                payloadWake(this.fx,rec,bx(base),by(base),bz(base),'cargo',spread);
               }
               break;
             }
@@ -3138,10 +3105,10 @@ export class FieldView3D implements BattleView {
               proj.shell('bomb', X, H, Z, dx, dy, dz, len, d, age * 8 + rec.seed, shock ? LOOK.shock : LOOK.mortar);
               if (inTube) break;
               if (shock) {
-                this.fx.glow(X, H, Z, 0.2 + 0.1 * sz, dt * 2.2, EMP_HALO);
-                if (Math.random() < fdt * 3) this.fx.arcs(X, H, Z, d * 1.2, d * 1.2);
-              } else this.fx.glow(bx(len * 0.5), by(len * 0.5), bz(len * 0.5), 0.18 + 0.1 * sz, dt * 2.2, RAMPS.exhaust);
-              trailAlong(len * 0.5, 'heavyShell', 0.55 + sz, 0.2);
+                this.fx.glow(X, H, Z, (.2 + .1 * sz)*spread, dt * 2.2, EMP_HALO);
+                if (Math.random() < fdt * 3) this.fx.arcs(X, H, Z, d * 1.2*spread, d * 1.2*spread);
+              } else this.fx.glow(bx(len * 0.5), by(len * 0.5), bz(len * 0.5), (.18 + .1 * sz)*spread, dt * 2.2, RAMPS.exhaust);
+              trailAlong(len * 0.5, 'heavyShell', (.55 + sz)*spread, .2);
               break;
             }
             default: { // howitzer / barrage / doomsday: a big painted shell, a glowing base-bleed tracer and a lazy grey streamer
@@ -3150,13 +3117,20 @@ export class FieldView3D implements BattleView {
               const len = rec.fitted ? rec.length : d * (doom ? 4.4 : bar ? 3.6 : 5);
               proj.shell('ogive', X, H, Z, dx, dy, dz, len, d, 0, doom ? LOOK.doom : bar ? LOOK.barrage : LOOK.longTom);
               if (inTube) break;
-              const t0 = len * .5, t1 = Math.min(flown,t0 + d * (bar ? 2.3 : 3));
-              if (t1 <= t0) break;
-              proj.round(bx(t1), by(t1), bz(t1), bx(t0), by(t0), bz(t0), d * (bar ? 0.4 : 0.45), 1.7, bar ? 0.75 : 0.6, 0.14);
+              const t0 = len * .5;
+              if (flown <= t0) break;
+              // Preserve the original Thunderhead magazine and flight.
+              if (p.moduleId==='howitzer' && p.src!==undefined && this.bu.get(p.src)?.rig.tpl?.design?.chassis==='longarm') {
+                const tail=Math.min(flown,t0+d*3);
+                proj.round(bx(tail),by(tail),bz(tail),bx(t0),by(t0),bz(t0),d*.45,1.7,.6,.14);
+                trailAlong(t0,'heavyShell',.8+sz,.2);
+                break;
+              }
+              baseTrace(t0,d*(bar ? 2.3 : 3),d*(bar ? .4 : .45),1.7,bar ? .75 : .6,.14);
               if (doom) {
-                this.fx.glow(bx(t0),by(t0),bz(t0),d*2.8,dt*2.2,RAMPS.ember);
-                payloadWake(this.fx,rec,bx(t0),by(t0),bz(t0),'incendiary');
-              } else trailAlong(t0, 'heavyShell', (bar ? 0.6 : 0.8) + sz, 0.2);
+                this.fx.glow(bx(t0),by(t0),bz(t0),d*2.8*spread,dt*2.2,RAMPS.ember);
+                payloadWake(this.fx,rec,bx(t0),by(t0),bz(t0),'incendiary',spread);
+              } else trailAlong(t0,'heavyShell',((bar ? .6 : .8)+sz)*spread,.2);
               break;
             }
           }
@@ -3173,20 +3147,20 @@ export class FieldView3D implements BattleView {
             missile ? rec.seed : rec.seed + age * 7, look, 1, motor.visible, motor.deployment);
           if (motor.plumeLimit <= 0) break;
           if (nuke || rec.lane) {
-            rocketMotor(this.fx,rec,motor,nuke,X,H,Z,q,age,dt);
+            rocketMotor(this.fx,rec,motor,nuke,X,H,Z,q,age,dt,spread);
             break;
           }
           const ignition = Math.min(1, motor.plumeLimit / (D * 1.35));
           const boost = 1 - THREE.MathUtils.smoothstep(q,.08,big ? .82 : .63);
           const flutter = 1 + .092 * Math.sin(age*83+rec.seed) + .065 * Math.sin(age*137);
-          const length = Math.min(motor.plumeLimit, (D * 3.4 + L * .26) * (1 + .69 * boost) * flutter);
-          const width = D * (.39 + .17 * boost) * flutter;
+          const length = Math.min(motor.plumeLimit, (D * 3.4 + L * .26) * (1 + .69 * boost) * flutter * spread);
+          const width = D * (.39 + .17 * boost) * flutter * spread;
           const t = L + length;
           const brightness = ignition * (.78 + boost * .53);
           proj.exhaust(bx(t), by(t), bz(t), bx(L), by(L), bz(L), width, brightness,
             brightness * (inc ? .31 : .67), brightness * (missile ? .39 : .13));
           const hot = L + Math.min(D * .63, length * .48);
-          this.fx.glow(bx(hot), by(hot), bz(hot), D * (1.65 + boost) * ignition, dt * 1.55, inc ? RAMPS.ember : RAMPS.exhaust);
+          this.fx.glow(bx(hot), by(hot), bz(hot), D * (1.65 + boost) * ignition*spread, dt * 1.55, inc ? RAMPS.ember : RAMPS.exhaust);
           // Smoke starts at the moving nozzle, never at the weapon mount.
           const back = L + Math.min(D * 1.18, length * .65);
           if (!motor.lit) {
@@ -3194,7 +3168,7 @@ export class FieldView3D implements BattleView {
             motor.lit = true;
           }
           trailAlong(back, missile ? big ? 'bigMissile' : 'missile' : inc ? 'incend' : 'rocket',
-            Math.min(.44 + warheadOf(st.def) * .68, D * (big ? 13 : 15)) * (1 + .18 * boost), big ? .13 : .079);
+            Math.min(.44 + warheadOf(st.def) * .68, D * (big ? 13 : 15)) * (1 + .18 * boost)*spread, big ? .13 : .079);
           break;
         }
         case 'flame': {
@@ -3215,20 +3189,20 @@ export class FieldView3D implements BattleView {
               (close.x-tip.x)*nozzle.x+(close.y-tip.y)*nozzle.y+(close.z-tip.z)*nozzle.z>.97*tip.distanceTo(close)) {
             fuelFlight(this.fx,key,age,flown,rec.diameter,
               tip.x+nozzle.x*flown,tip.y+nozzle.y*flown,tip.z+nozzle.z*flown,
-              nozzle.x,nozzle.y,nozzle.z,emit,tip,p.moduleId);
-          } else fuelFlight(this.fx,key,age,flown,rec.diameter,X,H,Z,dx,dy,dz,emit,tip,p.moduleId,stop);
+              nozzle.x,nozzle.y,nozzle.z,emit,tip,p.moduleId,stop,spread);
+          } else fuelFlight(this.fx,key,age,flown,rec.diameter,X,H,Z,dx,dy,dz,emit,tip,p.moduleId,stop,spread);
           break;
         }
         case 'orb': {
           if (p.moduleId==='siegeplasma') {
-            plasmaFlight(this.fx,X,H,Z,dx,dy,dz,flown,rec.diameter,rec.seed,age,emit);
+            plasmaFlight(this.fx,X,H,Z,dx,dy,dz,flown,rec.diameter,rec.seed,age,emit,spread);
             break;
           }
           if (p.moduleId==='plasmaorb') {
-            boltFlight(this.fx,X,H,Z,dx,dy,dz,flown,rec.diameter,rec.seed,age);
+            boltFlight(this.fx,X,H,Z,dx,dy,dz,flown,rec.diameter,rec.seed,age,spread);
             break;
           }
-          pulseFlight(this.fx,X,H,Z,dx,dy,dz,flown,rec.diameter,rec.seed,age);
+          pulseFlight(this.fx,X,H,Z,dx,dy,dz,flown,rec.diameter,rec.seed,age,spread);
           break;
         }
         default: break;

@@ -59,7 +59,7 @@ interface Wake {
  * into the next frame. Size covers the interval between samples even at
  * reduced LOD. Never bridge a cut between camera positions. */
 export function payloadWake(fx: Fx3D, rec: Wake, x: number, y: number, z: number,
-                            kind: 'booster'|'salvo'|'incendiary'|'cargo'|'fuse') {
+                            kind: 'booster'|'salvo'|'incendiary'|'cargo'|'fuse', expansion=1) {
   const dx=x-rec.ex, dy=y-rec.ey, dz=z-rec.ez;
   const d = Math.hypot(dx,dy,dz);
   if (d > 3) { rec.ex=x; rec.ey=y; rec.ez=z; return; }
@@ -69,13 +69,16 @@ export function payloadWake(fx: Fx3D, rec: Wake, x: number, y: number, z: number
   const n = Math.min(10, Math.floor(d/pitch));
   if (!n) return;
   const step = n===10 ? d/n : pitch;
+  // Sample spacing widens at low frame rates. Limit the cross section
+  // to the type of exhaust, with only a mild increase for heavier loads.
+  const limit=strategic ? .61 : battery ? .39 : fuse ? .18 : .41;
+  const width=Math.min(limit,Math.max(strategic ? .49 : .16, step*(jet ? 2.66 : 2.27))) * (.5+.5*expansion);
   const { alpha, windX, windZ } = fx.emitters;
   for (let i=0; i<n; i++) {
     const f = (i+1)*step/d;
     const a=rec.ex+dx*f, b=rec.ey+dy*f, c=rec.ez+dz*f;
     const phase = rec.seed + 2.3*a + 1.87*b + 2.11*c;
     const swirl=Math.sin(phase), bend=Math.cos(phase);
-    const width = Math.max(strategic ? .49 : .16, step*(jet ? 2.66 : 2.27));
     const life = (strategic ? 2.04 : battery ? .54 : fuse ? .192 : .68) * (1+.18*bend);
     const drag = (strategic ? .16 : .066) * swirl;
     alpha.emit(a,b,c,windX*.7+drag, .07+.082*bend, windZ*.7-drag,life,width*.93,
@@ -89,7 +92,7 @@ export function payloadWake(fx: Fx3D, rec: Wake, x: number, y: number, z: number
 /** The nozzle, shock cells and cooling wake move with the missile. Clamp
  * every visible part to the distance behind the rocket cleared by Booster. */
 export function rocketMotor(fx: Fx3D, rec: Wake, motor: Booster, strategic: boolean, x: number, y: number, z: number,
-                            progress: number, age: number, dt: number) {
+                            progress: number, age: number, dt: number, expansion=1) {
   const { length: l, diameter: d, plumeLimit: gap } = motor;
   if (gap<=0) return;
   const { dx,dy,dz }=rec;
@@ -97,13 +100,13 @@ export function rocketMotor(fx: Fx3D, rec: Wake, motor: Booster, strategic: bool
   const ignite = Math.min(1,gap/(d*1.36));
   const boost = 1 - MathUtils.smoothstep(progress,.17,strategic?.84:.54);
   const pulse = 1 + .076*Math.sin(age*117+rec.seed) + .03*Math.cos(age*67);
-  const len = Math.min(gap,(strategic ? 5.71 : 4.6)*d*(1+.77*boost)*pulse);
+  const len = Math.min(gap,(strategic ? 5.71 : 4.6)*d*(1+.77*boost)*pulse*expansion);
   const gain = ignite*(.75+boost*.37)*fx.hdr;
-  const width = d*(.34+.15*boost)*pulse;
+  const width = d*(.34+.15*boost)*pulse*(.5+.5*expansion);
   const proj = fx.proj;
   proj.exhaust(a-dx*len,b-dy*len,c-dz*len,a,b,c,width,gain,gain*(strategic?.51:.69),gain*(strategic?.11:.38));
-  const core = Math.min(len*.77,d*(strategic?2.56:1.87));
-  proj.round(a-dx*core,b-dy*core,c-dz*core,a,b,c,width*.64,ignite*1.47,ignite*1.2,ignite*.98);
+  const core = Math.min(len*.77,d*(strategic?2.56:1.87)*expansion);
+  proj.round(a-dx*core,b-dy*core,c-dz*core,a,b,c,width*.64,ignite*1.47,ignite*1.2,ignite*.98,gap-core);
   const peak = Math.min(len*.38,d*.72);
   fx.glow(a-dx*peak,b-dy*peak,c-dz*peak,Math.min(gap,d*(strategic ? 2.53 : 1.8))*ignite,dt*1.86,RAMPS.exhaust);
   const back = Math.min(len*.71,1.75*d);
@@ -113,7 +116,7 @@ export function rocketMotor(fx: Fx3D, rec: Wake, motor: Booster, strategic: bool
     rec.ex=tx; rec.ey=ty; rec.ez=tz;
     if (strategic) fx.emitters.lights.pulse(fx.eye,a,b,c,4.9,.38,0xffb067,.8*gain);
   }
-  payloadWake(fx,rec,tx,ty,tz,strategic?'booster':'salvo');
+  payloadWake(fx,rec,tx,ty,tz,strategic?'booster':'salvo',expansion);
 }
 
 /** The first incandescent jet is rooted at the muzzle. Powder leaves

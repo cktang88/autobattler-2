@@ -1,0 +1,110 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Texture, Vector3 } from 'three';
+import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
+import { Fx3D } from '../src/client/render3d/fx3d.ts';
+import { ThermalJets } from '../src/client/render3d/thermalJets.ts';
+import type { SimProjectile } from '../src/shared/sim/types.ts';
+
+// Record the real submission from one horizontal tube. Each exposure
+// uses a fresh rig so belt phase and the pellet marker are identical.
+function fly(kind:SimProjectile['kind'],moduleId:string,dmg:number,posed=true) {
+  const samples:number[][]=[], shells:number[][]=[];
+  const noop=()=>{};
+  const record=(...args:number[])=>samples.push(args);
+  const thermal=new ThermalJets(new Texture(),{value:.001});
+  const fx={thermal,lod:0,hdr:1,trail:noop,launch:noop,glow:noop,shadow:noop,
+    emitters:{tongue:noop,alpha:{emit:noop},lights:{pulse:noop},lodN:()=>0},
+    proj:{begin:noop,end:noop,round:record,exhaust:record,body:noop,
+      shell:(_:string,...args:number[])=>shells.push(args)}};
+  const rig={
+    root:{position:new Vector3(),scale:new Vector3(1,1,1)},
+    turrets:[{boreDiameter:.07,store:{diameter:.059,length:.47}}],
+    muzzleWorld:(_:number,out:Vector3)=>out.set(1,4,0),
+    muzzleDir:(_:number,out:Vector3)=>out.set(1,0,0),
+  };
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    fx,time:1,_lastFrameDt:1/60,bu:new Map([[1,{rig,posed}]]),
+    curP:new Map(),prevP:new Map(),projRec:new Map(),lastBarrel:new Map(),
+    shotBarrels:new Map([[8,0]]),shotN:new Map(),clusterPts:[],
+    unitHeight:()=>4,teamOf:()=>0,offscreen:()=>false,
+  });
+  const p:SimProjectile={id:8,shot:8,moduleId,kind,dmg,side:0,src:1,mount:0,
+    x:1,y:0,z:0,tx:11,ty:0,progress:0,angle:0,aimUnit:2};
+  const draw=()=>{
+    view.syncProjectiles([p],new Map());
+    thermal.flush(view.time,1);
+  };
+  draw();
+  if(kind==='shell'||kind==='arc'||kind==='rocket')assert.equal(samples.length,0,'lit inside the liner');
+  const head=thermal.mesh.geometry.getAttribute('iFrom'),tail=thermal.mesh.geometry.getAttribute('iTo');
+  let aperture=head.getW(0);
+  samples.length=shells.length=0;
+  // The first nonzero flame interval is still attached to its live valve.
+  p.progress=kind==='flame' ? .09 : .6;
+  p.x=1+10*p.progress;
+  view.time+=.06;
+  draw();
+  if(kind==='flame')aperture=head.getW(0);
+  const packet=tail.getW(0);
+  thermal.dispose();
+  return {view,rec:view.projRec.get(8),samples,shell:shells[0],aperture,packet};
+}
+
+test('shot energy changes the luminous wake without moving the shell, driving band or rack',()=>{
+  for(const [kind,id] of [['bullet','mg'],['bullet','shotgun'],['bullet','sniper'],
+      ['shell','cannon'],['shell','twin120'],['shell','siege240'],['arc','grenade'],
+      ['arc','doomsday'],['rocket','rockets'],['missile','missilebattery']] as const){
+    const low=fly(kind,id,24), high=fly(kind,id,380);
+    assert.equal(high.rec.st.energy,380);
+    assert.equal(low.rec.st.energy,24);
+    assert.equal(low.rec.diameter,high.rec.diameter);
+    assert.deepEqual(low.shell?.slice(0,8),high.shell?.slice(0,8));
+    assert.ok(high.samples[0][6]>low.samples[0][6],id);
+    if(kind!=='shell' && kind!=='arc')continue;
+    for(const sample of high.samples){
+      const [x,y,z,hx,hy,hz]=sample;
+      const base=new Vector3().fromArray(high.shell).addScaledVector(
+        new Vector3().fromArray(high.shell,3),-.5*high.shell[6]);
+      assert.ok(base.distanceTo(new Vector3(hx,hy,hz))<1e-6,id);
+      // The ribbon shader may lengthen subpixel tails by at most this much.
+      assert.ok(sample[10]>=0 && sample[10]<Math.hypot(x-1,y-4,z)+.01,id);
+    }
+  }
+  const motor=fly('rocket','rockets',84,false).rec.motor;
+  assert.equal(motor.length,.47);
+  assert.equal(motor.diameter,.059);
+});
+
+test('flame and orb expansion starts outside the aperture',()=>{
+  for(const id of ['flamer','napalm','inferno','plasmaorb','empcannon','siegeplasma']){
+    const kind=id.includes('plasma')||id==='empcannon' ? 'orb' : 'flame';
+    const low=fly(kind,id,8), high=fly(kind,id,280);
+    assert.ok(low.aperture>0,id);
+    assert.equal(low.aperture,high.aperture,id);
+    assert.ok(low.packet>0 && high.packet>low.packet,id);
+  }
+});
+
+test('a terminal shotgun exposure keeps one marked pellet even on a short flight',()=>{
+  const {view,rec,samples}=fly('bullet','shotgun',9);
+  samples.length=0;
+  for(let id=8;id<16;id++){
+    const round={id,src:1,shot:8};
+    view.finishFlight({round,record:rec,st:rec.st,x:8,y:4,z:0});
+  }
+  assert.equal(samples.length,8);
+  const widths=samples.map(s=>s[6]).sort((a,b)=>b-a);
+  assert.ok(widths[0]>1.5*widths[1]);
+  assert.equal(widths[1],widths[7]);
+});
+
+test('skipped frames cannot enlarge a sniper wake and unlit rocket exhaust cools immediately',()=>{
+  const scales:number[]=[], fx=Object.assign(Object.create(Fx3D.prototype),{
+    windX:0,windZ:0,alpha:{emit:(...a:number[])=>scales.push(a[7])},
+    fire:{emit:()=>assert.fail('fireball detached from a conventional rocket')},
+  });
+  for(const spacing of [.1,.4,1.3])fx.trail(4,2,1,'contrail',.55,spacing);
+  assert.ok(scales.every(d=>d<.14));
+  for(let i=0;i<20;i++)fx.trail(i*.1,2,1,'rocket',.65,.1);
+});

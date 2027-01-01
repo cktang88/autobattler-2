@@ -1946,11 +1946,12 @@ export class Fx3D {
     const pf = 1 + (Math.random() < 0.5 ? 1 : 0);
     switch (kind) {
       case 'contrail': {
-        // Narrow bands of condensation left behind a fast kinetic dart.
+        // Condensation is a thin, translucent filament. A skipped
+        // sample can break it up but must never inflate it into smoke.
         const roll=Math.sin(8.3*x+6.7*z);
-        const width=Math.max(.105,spacing*1.87)*(1+.16*roll);
+        const width=Math.min(.21*size,Math.max(.098*size,spacing*1.66))*(1+.17*roll);
         this.alpha.emit(x,y,z, this.windX*.63+.04*roll,.035+.05*roll,this.windZ*.63,
-          R(.42,.82),width,width*1.46+.05*roll,roll,.86,.02,pf,RAMPS.vapor);
+          R(.24,.46),width,width*(1.52+.31*roll),roll,.86,.02,0,RAMPS.powderMist);
         break;
       }
       case 'rocket': case 'incend': case 'missile': case 'bigMissile': {
@@ -1968,9 +1969,9 @@ export class Fx3D {
           cross * 0.66, 0.58, 0.086, pf, hot ? RAMPS.smoke : RAMPS.motorVapor);
         // Unburnt gas cools in the slipstream. The nozzle carries the only
         // luminous core, so old samples don't bloom through a passing wing.
-        if (!guided && !heavy && (hot || Math.random() < 0.57)) {
-          this.fire.emit(x, y, z, cross * 0.25, 0.12, swirl * 0.25, hot ? 0.28 : 0.15,
-            size * 0.29, size * 0.088, swirl * 2, 1, 0, pf, hot ? RAMPS.ember : RAMPS.exhaust, this.hdr);
+        if (hot && Math.random()<.41) {
+          this.fire.emit(x, y, z, cross * 0.25, 0.12, swirl * 0.25, .17,
+            size * .163, size * .055, swirl * 2, 1, 0, pf, RAMPS.ember, this.hdr*.63);
         }
         if (hot && Math.random() < 0.31) this.add.emit(x, y, z, cross * 0.91, 0.57, swirl * 0.91,
           R(0.29, 0.44), size * 0.052, 0.014, 0, 1, -5, 3, RAMPS.ember, this.hdr);

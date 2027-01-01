@@ -260,7 +260,10 @@ function guidePacket(p:Packet, hit:Contact) {
 }
 
 const attr=()=>new T.InstancedBufferAttribute(new Float32Array(4*capacity),4).setUsage(T.DynamicDrawUsage)
-const width=(d:number,bore:number)=>Math.min(1.09,bore*.93+.107*d+.014*d*Math.sqrt(d))
+// Hold the real injector diameter. Heat changes the downstream cone,
+// never the opening at the valve or the position of a parcel.
+const width=(d:number,bore:number,expansion:number)=>
+  Math.min(1.09*expansion,bore*.93+d*(.107+.014*Math.sqrt(d))*expansion)
 const spill=(y:number,w:number)=>.28*Math.min(.8,w)*Math.max(0,1-y*.46)
 const fuelSpread=(moduleId:string)=>moduleId==='flamer'?.36:moduleId==='napalm'?.66:1
 
@@ -301,7 +304,7 @@ export class ThermalJets {
   // Capture by value. The view's muzzle scratch vector is reused for
   // every round, and swap-removal can reorder a stream from frame to frame.
   packet(key:number,age:number,d:number,bore:number,x:number,y:number,z:number,
-      dx:number,dy:number,dz:number,muzzle?:T.Vector3|null,spread=1,gel=false,stop=Infinity){
+      dx:number,dy:number,dz:number,muzzle?:T.Vector3|null,spread=1,gel=false,stop=Infinity,expansion=1){
     if(this.count>=capacity)return
     // Clip just the part of this moving ribbon that crossed the shield.
     // Its tail still advances, including after the valve shuts.
@@ -312,7 +315,7 @@ export class ThermalJets {
     p.caught=d>=stop
     const excess=p.caught?d-stop:0
     p.x=x-excess*dx; p.y=y-excess*dy; p.z=z-excess*dz
-    p.distance=d-excess; p.age=age; p.spread=spread; p.width=width(p.distance/spread,bore)*spread
+    p.distance=d-excess; p.age=age; p.spread=spread; p.width=width(p.distance/spread,bore,expansion)*spread
     p.gel=gel; p.dx=dx; p.dy=dy; p.dz=dz
     // The gel valve pulses every three ticks. A 100 ms tail would
     // detach before the next packet arrives, opening a gap each cycle.
@@ -321,7 +324,7 @@ export class ThermalJets {
     }else{
       p.sx=x-length*dx;p.sy=y-length*dy;p.sz=z-length*dz;p.start=d-length
     }
-    p.inlet=width(p.start/spread,bore)*spread
+    p.inlet=width(p.start/spread,bore,expansion)*spread
     let prev:Packet|undefined,cur=this.streams.get(key)
     while(cur && (cur.age<age || (cur.age===age && cur.distance<d))){
       prev=cur
@@ -546,10 +549,10 @@ export function boltRelease(fx:Fx3D,tip:T.Vector3,axis:T.Vector3,bore:number,ele
 /** A compact, high-velocity bolt. The shock opens after the ferrule
  * clears. Its wake ends ahead of the lip, even on a steep shot. */
 export function boltFlight(fx:Fx3D,x:number,y:number,z:number,dx:number,dy:number,dz:number,
-    distance:number,bore:number,seed:number,age:number){
+    distance:number,bore:number,seed:number,age:number,expansion=1){
   const open=Math.min(1,distance/(.17+1.96*bore))
-  const r=(.48*bore+open*(.045+.26*bore))*(1+open*.029*Math.sin(seed+age*73))
-  const tail=Math.min(.91*distance,.66+8.7*bore)
+  const r=(.48*bore+open*(.045+.26*bore)*expansion)*(1+open*.029*Math.sin(seed+age*73))
+  const tail=Math.min(.91*distance,(.66+8.7*bore)*expansion)
   fx.thermal.plasma(x,y,z,dx,dy,dz,r,tail,seed,bolt)
   fx.thermal.head(x,y,z,dx,dy,dz,r,seed,bolt)
 }
@@ -557,20 +560,20 @@ export function boltFlight(fx:Fx3D,x:number,y:number,z:number,dx:number,dy:numbe
 // Slow electromagnetic pulses keep a short, wandering discharge
 // attached to the moving packet. No world-space arcs survive it.
 export function pulseFlight(fx:Fx3D,x:number,y:number,z:number,dx:number,dy:number,dz:number,
-    distance:number,bore:number,seed:number,age:number){
+    distance:number,bore:number,seed:number,age:number,expansion=1){
   const open=Math.min(1,distance/(.22+1.62*bore))
-  const r=(.43*bore+open*(.066+.23*bore))*(1+open*.047*Math.sin(seed+age*46))
-  fx.thermal.plasma(x,y,z,dx,dy,dz,r,Math.min(.94*distance,.49+3.88*bore),seed,pulse)
+  const r=(.43*bore+open*(.066+.23*bore)*expansion)*(1+open*.047*Math.sin(seed+age*46))
+  fx.thermal.plasma(x,y,z,dx,dy,dz,r,Math.min(.94*distance,(.49+3.88*bore)*expansion),seed,pulse)
   fx.thermal.head(x,y,z,dx,dy,dz,r,seed,pulse)
 }
 
 export function plasmaFlight(fx:Fx3D,x:number,y:number,z:number,dx:number,dy:number,dz:number,
-    distance:number,bore:number,seed:number,age:number,emit:boolean){
+    distance:number,bore:number,seed:number,age:number,emit:boolean,expansion=1){
   const {hdr,thermal,emitters:{add,alpha,windX,windZ}}=fx
   // A compact packet leaves the actual aperture. Let magnetic pressure
   // fall only once the rear of the packet is clear of the front ring.
   const opening=Math.min(1,distance/(.31+2.8*bore))
-  const r=(bore*.47+opening*(.132+.36*bore))*(1+.04*Math.sin(seed+age*32))
+  const r=(bore*.47+opening*(.132+.36*bore)*expansion)*(1+.04*Math.sin(seed+age*32))
   const tail=Math.min(distance,8.1*r)
   thermal.plasma(x,y,z,dx,dy,dz,r,tail,seed)
   thermal.head(x,y,z,dx,dy,dz,r*(.71+.29*opening),seed)
@@ -586,7 +589,7 @@ export function plasmaFlight(fx:Fx3D,x:number,y:number,z:number,dx:number,dy:num
 }
 
 export function fuelFlight(fx:Fx3D,key:number,age:number,d:number,bore:number,x:number,y:number,z:number,
-    dx:number,dy:number,dz:number,emit:boolean,muzzle?:T.Vector3|null,moduleId='inferno',stop=Infinity){
+    dx:number,dy:number,dz:number,emit:boolean,muzzle?:T.Vector3|null,moduleId='inferno',stop=Infinity,expansion=1){
   const {thermal,emitters:{add,alpha,fire,windX,windZ}}=fx
   // The reconnaissance burner feeds a narrower, denser stream. Pulse
   // the pilot along the injector axis before the first parcel moves.
@@ -594,18 +597,22 @@ export function fuelFlight(fx:Fx3D,key:number,age:number,d:number,bore:number,x:
   const spread=fuelSpread(moduleId)
   if((light || gel) && muzzle && age<.001)
     fx.emitters.tongue(muzzle.x,muzzle.y,muzzle.z,dx,dy,dz,.062+1.7*bore,5,.061,pilot,.42*fx.hdr)
-  thermal.packet(key,age,d,bore,x,y,z,dx,dy,dz,muzzle,spread,gel,stop)
+  thermal.packet(key,age,d,bore,x,y,z,dx,dy,dz,muzzle,spread,gel,stop,expansion)
   if(!emit || d<.22 || d+1.55>=stop || Math.random()>fx.lod*(light?.26:.57))return
   // Break hot droplets off the stream, outrun them, then allow their
   // heavier combustion products to rise around the ongoing jet.
-  const w=width(d/spread,bore)*spread
   const vx=range(-1,1),vz=range(-1,1),vy=range(-.6,1.5)
   const speed=gel?range(2.7,5.1):range(4.1,7.5),h=fx.hdr
-  fire.emit(x,y,z,dx*speed+vx,dy*speed+vy,dz*speed+vz,.265,w*.63,w*1.36,vy*2,4,
-    gel?-1.7:2.3,1,gel?gelFire:fuel,h*.71)
-  if(Math.random()<.34)add.emit(x,y,z,vx+dx*speed,vy+dy*speed,vz+dz*speed,.37,
+  // The visible front tapers before the parcel ends. Shed droplets
+  // inside the stream so a fast one cannot look like a second shot.
+  const back=Math.min(.47*d,.23+.045*speed)
+  const a=x-back*dx,b=y-back*dy,c=z-back*dz
+  const w=width((d-back)/spread,bore,expansion)*spread
+  fire.emit(a,b,c,dx*speed+vx,dy*speed+vy,dz*speed+vz,.265,w*.58,w*1.24,vy*2,4,
+    gel?-1.7:2.3,1,gel?gelFire:fuel,h*.61)
+  if(Math.random()<.34)add.emit(a,b,c,vx+dx*speed,vy+dy*speed,vz+dz*speed,.37,
     Math.min(.12,w*.26),.013,0,1.6,-9,3,melt,h*.94)
-  if(d>1 && Math.random()<.67)alpha.emit(x,y,z,windX+dx*3,.86+vy,windZ+dz*3,.74,
+  if(d>1 && Math.random()<.67)alpha.emit(a,b,c,windX+dx*3,.86+vy,windZ+dz*3,.74,
     w*.65,w*2.74,vz*1.7,3.4,.6,2,smoke)
 }
 
