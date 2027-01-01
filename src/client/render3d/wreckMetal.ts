@@ -70,6 +70,9 @@ export const CHAR_VERTEX = /* glsl */ `
     if (kind == 6.) {
       depth = p.y + 2. - seed/16.;
       seed = fract(code.y*.618034+code.z*.31831)*256.;
+      // Express the plate normal in the same impact frame as the
+      // channel. Keep y vertical for the soot and sky response.
+      vChN.xz = vec2(dot(vChN.xz,axis),dot(vChN.xz,vec2(-axis.y,axis.x)));
     }
     vChP = vec3(dot(off,axis),dot(off,vec2(-axis.y,axis.x)),kind==6.?depth:p.y)/radius;
     vChData = vec4(kind,level+fresh*.125,heat,seed/256.);
@@ -149,6 +152,16 @@ export const CHAR_COLOR = /* glsl */ `
   // Distinguish internal scorched ribs and spalled edges from the hole's
   // deepest shadow. A solid black decal hides the shape of a broken deck.
   vec3 chInner = mix(vec3(.008,.006,.004), chC*.33, .17+.36*chPit+.19*chTop);
+  float chFold = 0.;
+  if (chKind == 6. && chVoid > 0.) {
+    // A rib turned into the shaft catches light from its opposite wall.
+    // Leave the centre in shadow and reveal the sheared stock at the lip.
+    float facing = clamp(-2.4*dot(vChN.zy,vec2(chD.y,1.45*vChP.z)),0.,1.);
+    float shelf = smoothstep(.13,.58,chScar+.16*(chPit-.5));
+    chFold = (.22+.78*shelf)*clamp(.13+.39*(1.-abs(vChN.x))+.64*facing+.23*chPit,0.,1.);
+    chInner = mix(chInner,vec3(.102,.086,.069)*(.57+.86*chPit),chFold);
+    chSteel = max(chSteel,chVoid*chFold*.51*smoothstep(.3,.7,chPit));
+  }
   if (vChData.y > chLv) {
     // The lip folds first. Scorch spreads out from the rupture, catching
     // rough pockets early and muting the paint and its reflection together.
@@ -167,7 +180,17 @@ export const CHAR_COLOR = /* glsl */ `
 export const CHAR_EMBER = /* glsl */ `
   float chK = chHeat*chHeat;
   float chVent = chRim * (chKind == 1. ? 2.8 : 1.6) + chVoid*.12;
-  if (chKind == 6.) chVent *= .18+1.18*smoothstep(.41,.69,chPit*.57+chGrain*.43);
+  vec3 chBounce = vec3(0.);
+  if (chKind == 6.) {
+    // Use the contrast between the two wear scales here. Their sum
+    // already cuts the contour and would trace a continuous glowing ring.
+    float torn = smoothstep(.32,.72,.46+.87*(chPit-chGrain)+.14*vChN.y-.23*vChP.z);
+    chVent = chRim*(.06+1.58*torn);
+    chBounce = vec3(1.04,.227,.039)*chK*chVoid*chFold*(.44+.93*chGrain);
+    // Preserve a portion of the actual light on exposed facets even
+    // when the last internal reflection dies out.
+    chVoid *= 1.-.68*chFold;
+  }
   if (chKind == 3.) chVent = chTop*chBurn*smoothstep(.53,.73,chGrain)*(.3+chPit);
   if (chKind == 5.) {
     // Heat lingers in the rough exit edge. Leave islands of hot metal
@@ -178,6 +201,6 @@ export const CHAR_EMBER = /* glsl */ `
   // Concentrate the remaining heat at the rupture, just a few red
   // islands on the darkening lip by the end of the cooling period.
   float chGlow = chK*chVent*(.21+chPit)*smoothstep(-.03,.42,chPit+chHeat*.35);
-  totalEmissiveRadiance = vec3(3.5,.12+chK*.72,.09*chK)*chGlow + diffuseColor.rgb*.097;
+  totalEmissiveRadiance = vec3(3.5,.12+chK*.72,.09*chK)*chGlow + chBounce + diffuseColor.rgb*.097;
   #include <lights_fragment_begin>
 `;

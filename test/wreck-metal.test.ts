@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Vector3, type InstancedMesh } from 'three';
+import { MeshStandardMaterial, ShaderLib, Vector3, type InstancedMesh } from 'three';
 import { setFoundryEnabled } from '../src/client/foundry-mode.ts';
 import { CutScar } from '../src/client/proto3d/foundry/cutScar.ts';
 import { ArmorSocket } from '../src/client/render3d/statusPatch.ts';
@@ -14,6 +14,41 @@ const { UnitLayer } = await import('../src/client/render3d/units-adapter.ts');
 setFoundryEnabled(true);
 const layer = new UnitLayer();
 const scout = STARTER_DESIGNS.find(d => d.id === 'starter-buzzsaw')!;
+
+test('a folded Titan shades both sides of a puncture in its existing wreck pass',()=>{
+  const rig=layer.acquire(STARTER_DESIGNS.find(d=>d.chassis==='titan')!,1);
+  rig.root.position.set(48,0,41);
+  rig.update(0);
+  const entry=new ArmorSocket();
+  entry.near(rig,new Vector3(48,rig.height*.45,45),-1);
+  assert.ok(entry.mesh>=0);
+  const wound=cripple(rig,5,48,41,0,2,'kinetic',-1.78,0,false,true);
+  wound.puncture=entry;
+  updateWreck(rig,wound,.86);
+  assert.equal((rig.tr>>>18)&7,6);
+  assert.ok((Math.abs(rig.tb)&255)>0);
+  layer.submit(rig,'wreck');
+  layer.flush();
+  const plate=(layer.group.children as InstancedMesh[]).find(m=>m.count && m.geometry.hasAttribute('alloy'));
+  assert.ok(plate && plate.material instanceof MeshStandardMaterial);
+  const material=plate.material;
+  const sh={...ShaderLib.standard, uniforms:{}} as Parameters<typeof material.onBeforeCompile>[0];
+  material.onBeforeCompile(sh,{} as Parameters<typeof material.onBeforeCompile>[1]);
+  // The Foundry wrapper first transforms the moving normal into world
+  // space. Only then can the puncture project it onto the firing axis.
+  const v=sh.vertexShader, normal=v.indexOf('vChN = inverseTransformDirection');
+  assert.ok(normal>=0 && v.indexOf('dot(vChN.xz,axis)')>normal);
+  const f=sh.fragmentShader;
+  assert.ok(sh.uniforms.chNoise.value.generateMipmaps);
+  assert.equal(f.match(/texture2D\(chNoise,/g)?.length,2);
+  // Both the fire return and the cold exposure must survive composition
+  // with the outer material before the final shadow mix.
+  assert.match(f,/chBounce\s*=\s*[^;]*chK\s*\*\s*chVoid\s*\*\s*chFold/);
+  assert.match(f,/chVoid\s*\*=[^;]*chFold/);
+  const emission=f.indexOf('+ chBounce');
+  assert.ok(emission>=0 && f.indexOf('outgoingLight = mix(outgoingLight, totalEmissiveRadiance')>emission);
+  layer.release(rig);
+});
 
 test('a Titan folds and chars over seven frames in the same batch as a cold wreck', () => {
   const titan=STARTER_DESIGNS.find(d=>d.chassis==='titan')!;
