@@ -26,17 +26,24 @@ const grid = /* glsl */ `
     vec2 px = max(fwidth(cell), vec2(.001));
     vec2 d = abs(fract(cell+.5)-.5) / px;
     float focusWeight = 1.-smoothstep(2.,10.,distance(world,focus));
+    // At field scale a fixed nine-pixel cross is wider than a scout.
+    // Resolve the fine grid only as the cells separate in projection.
+    float cellPx = 1./max(px.x,px.y);
+    float detail = smoothstep(5.,30.,cellPx);
+    float local = mix(detail,1.,focusWeight);
     float seams = 1.-smoothstep(.0,1.05,min(d.x,d.y));
     vec2 crossD = abs(fract(cell*.25+.5)-.5)*4./px;
-    float major = (1.-smoothstep(.35,1.1,min(crossD.x,crossD.y))) *
-      (1.-smoothstep(2.,4.5,max(crossD.x,crossD.y)));
+    float radius = mix(1.45,3.7,local);
+    float major = (1.-smoothstep(.18,1.,min(crossD.x,crossD.y))) *
+      (1.-smoothstep(.49*radius,radius,max(crossD.x,crossD.y)));
     float edge = cell.y / px.y;
     float lip = 1.-smoothstep(1.,2.5,edge);
     float ticks = (1.-smoothstep(3.,7.,edge))*(1.-smoothstep(.5,1.3,crossD.x));
     float pulse = .5+.5*cos(world.x*.32-seconds*1.8);
     float intensity = max(ticks,lip*(.56+.35*pulse));
-    vec3 tint = mix(vec3(.055,.28,.43),vec3(.17,1.22,1.9),max(major,intensity));
-    float a = .035+seams*(.18+.23*focusWeight)+major*.44+intensity*.89+.1*exp(-edge*.12);
+    vec3 tint = mix(vec3(.055,.28,.43),vec3(.17,1.22,1.9),max(major*(.34+.66*local),intensity));
+    float a = .026 + seams*(.065+.083*detail+.26*focusWeight)
+      + major*(.1+.15*detail+.19*focusWeight) + intensity*.89 + .1*exp(-edge*.12);
     gl_FragColor = vec4(tint,min(a,1.));
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
