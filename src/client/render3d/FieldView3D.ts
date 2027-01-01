@@ -3020,15 +3020,17 @@ export class FieldView3D implements BattleView {
         const pitch = sp / Math.max(motor ? 0.8 : 0.35, lod);
         const limit = kind==='contrail' ? 24 : 10;
         const n = Math.min(limit, Math.floor(d / pitch));
+        if (!n) return;
         const step = n === limit ? d / n : pitch;
+        const txStep=ex*step/d, tyStep=ey*step/d, tzStep=ez*step/d;
         for (let i = 1; i <= n; i++) {
           // Condensation is uneven along the path. Keep the sampling
           // interval intact, with one wisp jittered inside each span.
           const sample = kind==='contrail' ? i-.5+Math.random()*.5 : i;
-          const f = (sample * step) / d;
-          this.fx.trail(rec.ex + ex * f, rec.ey + ey * f, rec.ez + ez * f, kind, size, step);
+          this.fx.trail(rec.ex + sample*txStep, rec.ey + sample*tyStep, rec.ez + sample*tzStep,
+            kind,size,step,txStep,tyStep,tzStep);
         }
-        if (n > 0) { const f = (n * step) / d; rec.ex += ex * f; rec.ey += ey * f; rec.ez += ez * f; }
+        rec.ex += txStep*n; rec.ey += tyStep*n; rec.ez += tzStep*n;
       };
       switch (p.kind) {
         case 'bullet':

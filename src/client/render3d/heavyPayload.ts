@@ -84,8 +84,9 @@ export function payloadWake(fx: Fx3D, rec: Wake, x: number, y: number, z: number
     const life = (strategic ? 2.04 : battery ? .54 : fuse ? .192 : .68) * (1+.18*bend);
     const drag = (strategic ? .16 : .066) * swirl;
     alpha.emit(a,b,c,windX*.7+drag, .07+.082*bend, windZ*.7-drag,life,width*.93,
-      width*(strategic ? 2.65 : battery ? 1.47 : 1.36),swirl,.55,.12,1+(i&1),
-      strategic ? motorSmoke : jet ? RAMPS.motorVapor : kind==='incendiary' ? RAMPS.powder : RAMPS.vapor);
+      width*(strategic ? 2.65 : battery ? 1.47 : 1.36),swirl,.55,.12,jet ? 11 : 1+(i&1),
+      strategic ? motorSmoke : jet ? RAMPS.motorVapor : kind==='incendiary' ? RAMPS.powder : RAMPS.vapor,
+      1,dx*step/d,dy*step/d,dz*step/d);
   }
   const k=n*step/d;
   rec.ex+=dx*k; rec.ey+=dy*k; rec.ez+=dz*k;

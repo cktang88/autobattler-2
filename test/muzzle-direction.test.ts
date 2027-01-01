@@ -447,3 +447,26 @@ test('paired optics light both retaining rings and share a single reflection whe
     assert.ok(warm.position.distanceTo(end)<.6);
   }
 }));
+
+test('motor wake keeps the flight tangent through crosswind and particle compaction',()=>withEffects(fx=>{
+  // The short-lived particle owns the first slot. Its removal swaps
+  // the wake into that slot, including its stored nozzle tangent.
+  fx.emitters.alpha.emit(0,1,2,0,0,0,.05,.08,.1,0,0,0,1,[1,1,1,1,1,1,1,1,1,1,1,0]);
+  const tangent=new Vector3(.04,.02,-.06);
+  fx.trail(3,2,1,'rocket',.5,tangent.length(),tangent.x,tangent.y,tangent.z);
+  const slots:number[]=[];
+  for(const dt of [.016,.085]){
+    fx.update(dt);
+    fx.group.traverse(o=>{
+      if(!(o instanceof Mesh) || !(o.geometry instanceof InstancedBufferGeometry))return;
+      const {iTex,iVel}=o.geometry.attributes;
+      if(!iTex || !iVel)return;
+      for(let i=0;i<o.geometry.instanceCount;i++){
+        if(Math.floor(iTex.getX(i))!==11)continue;
+        slots.push(i);
+        assert.ok(new Vector3().fromBufferAttribute(iVel,i).distanceTo(tangent)<1e-6);
+      }
+    });
+  }
+  assert.deepEqual(slots,[1,0]);
+}));

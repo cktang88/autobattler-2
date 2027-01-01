@@ -277,6 +277,22 @@ class Particles {
               tile = 5.0; // streak sprite
             }
           }
+          #if KIND == 2
+          if (tile > 10.5) {
+            // A section of exhaust is carried by its own wind field but
+            // stretches along the segment the nozzle actually traversed.
+            // Compress it correctly when the camera looks up the plume.
+            vec2 tangent=(viewMatrix*vec4(iVel,0.)).xy;
+            float stepPx=length(tangent);
+            if(stepPx>.0001){
+              ax=tangent/stepPx;
+              ay=vec2(-ax.y,ax.x);
+            }
+            float reach=min(stepPx,2.8*iSR.x);
+            q.x+=position.x*reach*(3.8-1.5*vT);
+            vGain=mix(.64,1.,smoothstep(0.,.75*iSR.x,reach));
+          } else
+          #endif
           if (tile > 9.5) {
             // Keep the core on the world-space contact. Optical scatter stays
             // parallel to the sensor regardless of the hull or weapon yaw.
@@ -369,6 +385,25 @@ class Particles {
         }
         void main() {
           vec3 rgb = vCol.rgb; float a;
+          #if KIND == 2
+          if (vTile > 10.5) {
+            // A hot, transparent stream grows into striated condensate.
+            // Distort the edges before the centre so there is no row
+            // of detached smoke puffs in a fresh trail.
+            vec2 p=2.*vUv-1.;
+            vec2 uv=vUv*vec2(.84,.42)+vRot-vec2(.32,.11)*vT;
+            float curl=texture2D(uNoise,uv).r-.5;
+            float fibre=texture2D(uNoise,uv*vec2(2.3,3.6)+curl*.45).r-.5;
+            float age=smoothstep(.035,.45,vT);
+            float y=p.y+(.32+age*.79)*curl+(.22+.35*age)*fibre;
+            float envelope=(1.-smoothstep(.08,1.,abs(p.x)))*(1.-smoothstep(.57,1.,abs(p.y)));
+            float density=exp2(-y*y*(9.6-3.5*age));
+            float edge=clamp(.75+(1.27+age)*curl+(1.04+age)*fibre,.018,1.36);
+            a=vCol.a*vGain*density*envelope*edge*clamp(vSoft,0.,1.);
+            rgb*=.65+.18*vSunV.y+.53*curl+.35*fibre;
+            rgb+=min(vSpill,vec3(2.2))*(.53-.18*vT);
+          } else
+          #endif
           if (vTile > 9.5) {
             // Compact burning gas with a much fainter horizontal lens skirt.
             // The glint closes before the last incandescent fragments die.
@@ -542,12 +577,16 @@ class Particles {
 
   get full(): boolean { return this.n >= this.cap; }
 
-  emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number, spin: number, drag: number, grav: number, tex: number, ramp: Ramp, hdr = 1): void {
+  emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, s0: number, s1: number, spin: number, drag: number, grav: number, tex: number, ramp: Ramp, hdr = 1,
+       tx=0,ty=0,tz=0): void {
     if (this.n >= this.cap) return;
     const i = this.n++;
     this.px[i] = x; this.py[i] = y; this.pz[i] = z; this.vx[i] = vx; this.vy[i] = vy; this.vz[i] = vz;
     this.age[i] = -1; this.life[i] = life; this.s0[i] = s0; this.s1[i] = s1;
     this.rot[i] = Math.random() * 6.283; this.spin[i] = spin; this.drag[i] = drag; this.grav[i] = grav; this.tex[i] = tex;
+    // Store the fixed wake tangent in the existing instance stream. The
+    // simulation velocity still drifts freely with the wind.
+    if(tex===11)this.aVel.setXYZ(i,tx,ty,tz);
     const o = i * 12;
     for (let k = 0; k < 12; k++) this.ramp[o + k] = (k & 3) === 3 ? ramp[k] : ramp[k] * hdr;
   }
@@ -575,7 +614,9 @@ class Particles {
     for (let j = 0; j < this.n; j++) {
       const t = this.age[j] / this.life[j];
       aP[j * 3] = this.px[j]; aP[j * 3 + 1] = this.py[j]; aP[j * 3 + 2] = this.pz[j];
-      aV[j * 3] = this.vx[j]; aV[j * 3 + 1] = this.vy[j]; aV[j * 3 + 2] = this.vz[j];
+      if (this.tex[j]!==11) {
+        aV[j * 3] = this.vx[j]; aV[j * 3 + 1] = this.vy[j]; aV[j * 3 + 2] = this.vz[j];
+      }
       this.rot[j] += this.spin[j] * dt;
       aS[j * 2] = this.s0[j] + (this.s1[j] - this.s0[j]) * Math.sqrt(t);
       aS[j * 2 + 1] = this.rot[j];
@@ -601,6 +642,7 @@ class Particles {
     this.age[to] = this.age[from]; this.life[to] = this.life[from]; this.s0[to] = this.s0[from]; this.s1[to] = this.s1[from];
     this.rot[to] = this.rot[from]; this.spin[to] = this.spin[from]; this.drag[to] = this.drag[from]; this.grav[to] = this.grav[from];
     this.tex[to] = this.tex[from];
+    if(this.tex[from]===11)this.aVel.copyAt(to,this.aVel,from);
     for (let k = 0; k < 12; k++) this.ramp[to * 12 + k] = this.ramp[from * 12 + k];
   }
 
@@ -1965,7 +2007,7 @@ export class Fx3D {
   }
 
   /** a particle of rocket / shell trail (call every frame per projectile; throttles itself) */
-  trail(x: number, y: number, z: number, kind: TrailKind, size = 1, spacing = 0): void {
+  trail(x: number, y: number, z: number, kind: TrailKind, size = 1, spacing = 0, tx=0,ty=0,tz=0): void {
     const pf = 1 + (Math.random() < 0.5 ? 1 : 0);
     switch (kind) {
       case 'contrail': {
@@ -1985,13 +2027,12 @@ export class Fx3D {
         const swirl = Math.sin(phase), cross = Math.cos(phase);
         // A dropped frame widens sampling intervals. Do not let one
         // missed sample inflate a rocket plume to the width of its wing.
-        // Neighbouring samples must overlap through the soft edge of the
-        // sprite. Too little overlap produces a string of round puffs.
-        const radius = Math.min(size*.42,Math.max(2.52*spacing, size * (heavy ? .26 : guided ? .132 : .172)));
+        const radius = Math.min(size*.37,1.07*spacing + size*(heavy ? .085 : guided ? .039 : .072));
         const life = (heavy ? 1.75 : guided ? 0.81 : 1.04) * (1 + swirl * 0.19);
-        this.alpha.emit(x, y, z, this.windX * 0.62 + cross * radius * 0.52, 0.07 + swirl * radius * 0.3,
-          this.windZ * 0.62 - swirl * radius * 0.49, life, radius * .89, radius * (1.97 + 0.41 * cross),
-          cross * 0.66, 0.58, 0.086, pf, hot ? RAMPS.smoke : RAMPS.motorVapor);
+        const roll=Math.sin(phase*3.1);
+        this.alpha.emit(x,y,z,this.windX*.62+(cross+roll*.58)*radius*.94, .08 + (swirl-roll*.62)*radius*.84,
+          this.windZ*.62 - (swirl+roll*.6)*radius*.81, life, radius*.8, radius*(2.08+.64*cross),
+          cross*.66, .58, .086, 11, hot ? RAMPS.smoke : RAMPS.motorVapor,1,tx,ty,tz);
         // Unburnt gas cools in the slipstream. The nozzle carries the only
         // luminous core, so old samples don't bloom through a passing wing.
         if (hot && Math.random()<.41) {
