@@ -50,7 +50,7 @@ test('grass roots and rock contact patches stay on the slope for both viewers', 
     camera.lookAt(x,.45,h/2);
     camera.updateMatrixWorld();
     s.surface = field;
-    s.update('plains',w,h,camera,120,0,side);
+    s.update('plains',w,h,camera,120,0,side,768);
     assert.ok(chips.count>100 && grass.count>5);
     for (let i=0; i<chips.count; i++) {
       chips.getMatrixAt(i,m);
@@ -73,7 +73,7 @@ test('grass roots and rock contact patches stay on the slope for both viewers', 
     // A stationary camera should invalidate its tile cache on a surface
     // change, even when the biome and world dimensions stay the same.
     s.surface = null;
-    s.update('plains',w,h,camera,120,0,side);
+    s.update('plains',w,h,camera,120,0,side,768);
     chips.getMatrixAt(0,m);
     assert.equal(m.elements[13],0);
   }

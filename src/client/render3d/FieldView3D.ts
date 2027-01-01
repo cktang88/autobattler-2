@@ -1380,7 +1380,7 @@ export class FieldView3D implements BattleView {
       : 0;
     this.post.setBattleLens?.(lens,this.cam.k/this.cssH,this.flashScale);
     this.weather.update(this.rt*DT,this.battle ? this.cam.k/this.cam.minK : 0,this.level,this.camera,this.canvas.height);
-    this.scatter.update(this.map.id, FIELD_W, FIELD_H, this.camera, this.cam.k, this.level, this.viewerSide);
+    this.scatter.update(this.map.id, FIELD_W, FIELD_H, this.camera, this.cam.k, this.level, this.viewerSide, this.cssH);
     // Off-camera casters can still shade visible ground.
     this.layer.flush(this.camera, q.shadow ? this.sunShadow : undefined);
     // compile the wreck / cloak twins of each design as it first shows up, off the frame (the parallel-compile

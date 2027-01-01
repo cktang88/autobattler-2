@@ -220,7 +220,7 @@ export class GroundScatter {
     this.group.add(this.chips,this.contact,this.grass);
   }
 
-  update(biome:Biome,width:number,height:number,camera:T.PerspectiveCamera,pixelsPerCell:number,quality:number,viewerSide:number) {
+  update(biome:Biome,width:number,height:number,camera:T.PerspectiveCamera,pixelsPerCell:number,quality:number,viewerSide:number,cssHeight:number) {
     const low=quality===3, threshold=low?42:26;
     if (pixelsPerCell<=threshold) { this.group.visible=false; return; }
     const key=[biome,width,height,viewerSide].join('/');
@@ -232,7 +232,10 @@ export class GroundScatter {
       this.focal=0;
     }
     const direction=camera.getWorldDirection(this.vec);
-    const focal=pixelsPerCell*camera.position.y/Math.max(.01,-direction.y);
+    // Ground depth is unrelated to focus distance on a hill, under
+    // aircraft or when looking straight across a column. Project each
+    // chip in CSS pixels with the same lens as the displayed armor.
+    const focal=.5*cssHeight*camera.projectionMatrix.elements[5];
     const params=this.scatter.value;
     const reusable=this.low===low && Math.abs(focal-this.focal)<.045*focal
       && this.eye.distanceToSquared(camera.position)<.12 && this.forward.dot(direction)>.9998
