@@ -54,7 +54,7 @@ import { Camera, CameraControls } from '../render/camera.ts';
 import type { BoardOverlay, BoardUnit } from '../render/field.ts';
 import { MAPS, defaultMap, type BakedSun, type MapTheme } from '../render/ground.ts';
 import { clipTerrain } from './terrainRange.ts';
-import { loadBakedMap } from './bakedmap.ts';
+import { loadBakedMap, outcropMaterial } from './bakedmap.ts';
 import { TerrainCache } from './terrainCache.ts';
 import { drawnBore } from '../proto3d/weapons3d.ts';
 import { TEAM_PAL } from '../render/palette.ts';
@@ -956,7 +956,7 @@ export class FieldView3D implements BattleView {
     const geo = rockGeometry(map.seed, .66);
     let s = map.seed * 7919 + 3;
     const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
-    const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, metalness: 0, envMapIntensity: 0.7, vertexColors: true });
+    const mat = outcropMaterial(map.id === 'steppe');
     const vertices = geo.attributes.position;
     const tint = new Float32Array(vertices.count * 3);
     for (let i = 0; i < vertices.count; i++) {

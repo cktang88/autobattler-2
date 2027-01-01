@@ -76,38 +76,78 @@ function waterMaterial(shore: THREE.Texture, surface: THREE.Texture, locks: bool
   return m;
 }
 
-/** Land and sea stacks: a rock texture projected along all three axes (no UVs, no seams), snow settling on what faces up. */
-function terrainMaterial(rock: THREE.Texture): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, metalness: 0, envMapIntensity: 0.6 });
+// The berm and sea stacks share one scan across map changes and views.
+// Leave the procedural outcrops on their vertex colours while it loads.
+let stone: Promise<THREE.Texture> | undefined;
+const outcropScan = new THREE.Uniform<THREE.Texture | null>(null);
+function stoneTexture(dir: string) {
+  if (dir === 'bastion' && stone) return stone;
+  const request = new THREE.TextureLoader().loadAsync(`assets/maps/${dir}/rock.webp`).then(t => {
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.anisotropy = 4;
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  });
+  if (dir === 'bastion') {
+    stone = request;
+    // A failed background fetch must not prevent loading the actual map later.
+    void request.then(t => { outcropScan.value = t; }, () => { stone = undefined; });
+  }
+  return request;
+}
+
+export function outcropMaterial(snow: boolean) {
+  void stoneTexture('bastion');
+  return terrainMaterial(null, snow);
+}
+
+/** Project along all three axes, with snow settling on upward-facing ledges. */
+function terrainMaterial(rock: THREE.Texture | null, snow = false): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95, metalness: 0, envMapIntensity: 0.6, vertexColors: !rock });
   m.onBeforeCompile = (sh) => {
-    sh.uniforms.rockMap = { value: rock };
+    sh.uniforms.rockMap = rock ? { value: rock } : outcropScan;
+    sh.uniforms.snowpack = { value: snow };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vLP; varying vec3 vLN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLP = position; vLN = normal;');
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vLP = (instanceMatrix * vec4(position,1.)).xyz * vec3(2., 3.1, 2.);
+          vLN = transformNormalByInverseViewMatrix(transformedNormal, viewMatrix);
+        #else
+          vLP = position; vLN = normal;
+        #endif`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vLP; varying vec3 vLN; uniform sampler2D rockMap; float tHeight;
+        varying vec3 vLP; varying vec3 vLN; uniform sampler2D rockMap; uniform bool snowpack; float tHeight;
         vec3 tri(vec3 p, vec3 w) { return texture2D(rockMap, p.zy).rgb * w.x + texture2D(rockMap, p.xz).rgb * w.y + texture2D(rockMap, p.xy).rgb * w.z; }`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
+      .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 tN = normalize(vLN);
         vec3 tW = pow(abs(tN), vec3(4.0)); tW /= tW.x + tW.y + tW.z;
         vec3 tA = tri(vLP * 0.075, tW), tB = tri(vLP * 0.021 + 0.37, tW);
         tHeight = dot(tA, vec3(0.333));
         vec3 tRock = tA * (0.55 + 0.95 * tB);
-        // snow on what faces up and above the spray, thinning out across the rock's own pattern
+        ${rock ? `
+        // Sea stacks collect snow above the spray and darken at the tide.
         float tSnow = smoothstep(0.56, 0.74, tN.y + (dot(tB, vec3(0.333)) - 0.34) * 1.2 + (tHeight - 0.3) * 0.7) * smoothstep(0.1, 1.6, vLP.y);
         float tWet = 1.0 - smoothstep(-0.8, 0.3, vLP.y);
-        diffuseColor.rgb = mix(tRock * (1.0 - tWet * 0.6), vec3(0.74, 0.78, 0.84), tSnow * 0.92);`)
+        diffuseColor.rgb = mix(tRock * (1.0 - tWet * 0.6), vec3(0.74, 0.78, 0.84), tSnow * 0.92);` : `
+        // Keep the tint of the local rock and the darker, buried heel.
+        float vein = dot(tB,vec3(.333));
+        float lodgement = smoothstep(.56,.83,tN.y+.68*tHeight+.47*vein);
+        if (tHeight > .0) {
+          diffuseColor.rgb *= clamp(.26 + 9. * tRock, vec3(.38),vec3(3.3));
+          if (snowpack) diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.51,.59,.72),.81*lodgement);
+        }`}`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
           vec3 sx = normalize(dFdx(-vViewPosition)), sy = normalize(dFdy(-vViewPosition));
           vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
           float det = dot(sx, r1) * faceDirection;
           vec2 dh = vec2(dFdx(tHeight), dFdy(tHeight)) * 4.0;
-          normal = normalize(abs(det) * normal - sign(det) * (dh.x * r1 + dh.y * r2));
+          normal = normalize(max(.001,abs(det)) * normal - sign(det) * (dh.x * r1 + dh.y * r2));
         }`);
   };
-  m.customProgramCacheKey = () => 'bakedterrain5';
+  m.customProgramCacheKey = () => rock ? 'bakedterrain6' : 'berm';
   return m;
 }
 
@@ -115,9 +155,12 @@ function terrainMaterial(rock: THREE.Texture): THREE.MeshStandardMaterial {
 export async function loadBakedMap(dir: string): Promise<BakedTerrain> {
   const base = `assets/maps/${dir}/`;
   const textures = new THREE.TextureLoader();
-  const [gltf, shore, surface, rock] = await Promise.all([new GLTFLoader().loadAsync(`${base}map.glb`), textures.loadAsync(`${base}shore.png`), textures.loadAsync(`${base}water.webp`), textures.loadAsync(`${base}rock.webp`)]);
-  for (const t of [surface, rock]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; }
-  rock.colorSpace = THREE.SRGBColorSpace;
+  const [gltf, shore, surface, rock] = await Promise.all([
+    new GLTFLoader().loadAsync(`${base}map.glb`), textures.loadAsync(`${base}shore.png`),
+    textures.loadAsync(`${base}water.webp`), stoneTexture(dir),
+  ]);
+  surface.wrapS = surface.wrapT = THREE.RepeatWrapping;
+  surface.anisotropy = 4;
   const terrain = terrainMaterial(rock);
   const group = new THREE.Group();
   group.name = 'terrain';
