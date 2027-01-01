@@ -1134,6 +1134,36 @@ test('seeking into direct and arcing shots restores the in-flight body, tangent 
   }
 });
 
+test('seeking into a shield approach keeps the shell facing downrange and its wake behind it', () => {
+  for (const moduleId of ['mortar','howitzer','barrage']) {
+    const {view}=scene();
+    const units=new Map([[2,{id:2,alive:true,side:1,shield:230,x:14,y:4}]]);
+    view.bu.set(2,{posed:true,rig:{S:4,L:3.72,W:3.3,height:2.372,root:{position:new Vector3(14,0,4)}}});
+    view.bu.get(1).rig.turrets=[];
+    view.bu.get(1).rig.muzzleWorld=()=>new Vector3(4,1.6,8);
+    const wake:number[]=[];
+    view.fx.trail=(x:number)=>wake.push(x);
+    const sample=(q:number)=>({
+      ...projectile('arc',moduleId,92),shot:91,arcH:2.4,sx:2,sy:4,tx:14,ty:4,
+      progress:q,x:2+12*q,y:4,z:4*2.4*q*(1-q),
+    });
+    // The unadjusted sim position is already inside the dome. The first
+    // visible sample must not draw a backwards sweep from there.
+    const p=sample(.9);
+    view.prevP.set(p.id,p); view.curP.set(p.id,p); view.alpha=1;
+    view.syncProjectiles([p],units);
+    const {px,lastH,dx,dy}=view.projRec.get(p.id);
+    assert.ok(px<p.x && dx>0 && dy<0,moduleId);
+    assert.ok(wake.every(x=>x<=px),moduleId);
+    const next=sample(.91);
+    view.time+=1/60;
+    view.curP.set(p.id,next);
+    view.syncProjectiles([next],units);
+    const r=view.projRec.get(p.id);
+    assert.ok(r.px>px && r.lastH<lastH && dx*r.dx+dy*r.dy>.995,moduleId);
+  }
+});
+
 test('a detached motor resumes on its own course without walking the rack or firing an ejector again', () => {
   for (const moduleId of ['guidedrocket','rockets','mlrs','missilebattery','tactnuke']) {
     const { view, fire, launches } = scene();

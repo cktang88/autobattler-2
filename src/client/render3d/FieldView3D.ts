@@ -3047,6 +3047,7 @@ export class FieldView3D implements BattleView {
       let rec = seen.get(p.id);
       const pos = this.projPos(p);
       let resumedStore = false;
+      let resumedArc = false;
       if (!rec) {
         const st = poweredStyle(p.moduleId,p.dmg);
         const key = !p.bomblet && p.src !== undefined && p.mount !== undefined ? p.src * 16 + p.mount : -1;
@@ -3229,6 +3230,7 @@ export class FieldView3D implements BattleView {
           rec.py = rec.ez = pos.y;
           rec.lastH = rec.ey = lerp(y0, arc ? floor+.12 : hEnd, q) + (arc ? pos.z : 0);
           if (arc) {
+            resumedArc=true;
             rec.fx0 = sx; rec.fz0 = sz0; rec.altitude = 0;
             const x = p.tx! - sx, z = p.ty! - sz0;
             const y = floor+.12 - y0 + 4 * (p.arcH ?? 0) * (1 - 2 * q);
@@ -3393,6 +3395,16 @@ export class FieldView3D implements BattleView {
         X=curveAt(arc.mx,arc.cx,arc.tx,q);
         H=curveAt(arc.my,arc.cy,arc.ty,q);
         Z=curveAt(arc.mz,arc.cz,arc.tz,q);
+        if(resumedArc && rec.guard){
+          // After a seek the raw sample may be well inside the dome.
+          // Start the wake here and face along the retimed tangent.
+          rec.px=rec.ex=X; rec.lastH=rec.ey=H; rec.py=rec.ez=Z;
+          const dx=lerp(arc.cx-arc.mx,arc.tx-arc.cx,q);
+          const dy=lerp(arc.cy-arc.my,arc.ty-arc.cy,q);
+          const dz=lerp(arc.cz-arc.mz,arc.tz-arc.cz,q);
+          const speed=Math.hypot(dx,dy,dz)||1;
+          rec.dx=dx/speed; rec.dy=dy/speed; rec.dz=dz/speed;
+        }
       }
       if (st.def?.pierce) {
         // The hit flash is current while the interpolated body trails by
