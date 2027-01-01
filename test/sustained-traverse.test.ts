@@ -48,6 +48,27 @@ test('a second squad screens a beam transfer only at the height of the bore',()=
   }
 });
 
+test('a kill hands the Slow Beam to the exposed rank without bouncing back to an ally’s screened target',()=>{
+  for(const mode of ['screen','low','airborne','crossing']){
+    const b=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+    const gun=mode==='airborne'?'gunship':'crab';
+    const front=mode==='low'?fit('scout','mg'):fit('mantis','buzzsaw');
+    b.spawnBlock(0,1,fit(gun,'slowbeam'),3,[{x:48,y:48}],10);
+    b.spawnBlock(1,2,fit('mantis','buzzsaw'),1,[{x:47.5,y:43.5},{x:48,y:40.5}],10);
+    b.spawnBlock(1,3,front,1,[{x:mode==='crossing'?46:48,y:42}],10);
+    b.spawnBlock(0,4,fit('scout','mg'),1,[{x:43,y:48}],10);
+    b.units[1].hp=1;
+    const shots=[];
+    for(let i=0;i<18;i++){
+      if(i===2)b.units[4].mounts[0].target=2; // ally calls the rear rank after the kill
+      if(i===6 && mode==='crossing')b.units[3].x=48; // already locked onto the rear
+      b.step();
+      for(const e of b.events)if(e.t==='fire' && e.unit===0)shots.push(e.target);
+    }
+    assert.deepEqual(shots,mode==='screen'?[1,3,3,3,3]:[1,2,2,2,2],mode);
+  }
+});
+
 test('one mounted Slow Beam walks a tight formation between pulses, without hitting in transit',()=>{
   const b=lineup('slowbeam');
   const gun=b.units[0].mounts[0];

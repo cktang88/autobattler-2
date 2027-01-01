@@ -1752,31 +1752,37 @@ export class Battle {
       const turn=Math.abs(angDiff(m.angle,want));
       if (turn>.52 || this.masked(u,w,o,p.x,p.y)) continue;
       const score=turn+.025*span;
-      if ((score<cost || (score===cost && id<best)) && !this.fanCovered(I,w,mx,my,p.x,p.y,this.ints[id],count)) {
+      if ((score<cost || (score===cost && id<best)) && this.screeningHull(I,w,mx,my,p.x,p.y,this.ints[id],count)<0) {
         cost=score; best=id;
       }
     }
     return best;
   }
 
-  /** A nearly collinear second rank is cheap to traverse to, but the
-   * beam or spray would strike the first rank again. Check only the
-   * center of the visible enemies already gathered for this sweep. */
-  private fanCovered(I:Internal,w:Wpn,mx:number,my:number,x:number,y:number,O:Internal,count:number) {
+  /** A fan only needs a veto from its gathered neighbours. On a fresh
+   * handoff, return the nearest screen among the already legal targets. */
+  private screeningHull(I:Internal,w:Wpn,mx:number,my:number,x:number,y:number,O:Internal,count:number,candidates?:Int32Array) {
     // Aerial passes and unmeasured high mounts can see over low roofs.
-    if (I.u.flying || I.u.leap || O.u.flying || (!w.up && I.u.stats.size>=3)) return false;
+    if (I.u.flying || I.u.leap || O.u.flying || (!w.up && I.u.stats.size>=3)) return -1;
     const dx=x-mx, dy=y-my, len2=dx*dx+dy*dy;
+    const ids=candidates??this.scratch;
+    let first=-1, nearest=len2;
     for (let k=0;k<count;k++) {
-      const F=this.ints[this.scratch[k]], front=F.u;
+      const F=this.ints[ids[k]], front=F.u;
       if (F===O || !front.alive || front.flying || front.leap) continue;
       const vx=front.x-mx, vy=front.y-my;
       const along=vx*dx+vy*dy, across=vx*dy-vy*dx;
       if (along<=0 || along>=len2 || across*across>F.capR*F.capR*len2) continue;
       const bore=w.up?.[0]??I.stops?.height??.7, aim=O.stops?.height??.7;
       if (bore+(aim-bore)*along/len2>(F.stops?.section?.[1]??1.2)) continue;
-      if (this.visible(I.u,front)) return true;
+      if (!candidates) {
+        if (this.visible(I.u,front)) return front.id;
+      } else if (along<nearest || (along===nearest && front.id<first)) {
+        first=front.id;
+        nearest=along;
+      }
     }
-    return false;
+    return first;
   }
 
   /** Choose among valid targets (right layer, visible, within w.range * mult) by the unit's priority. */
@@ -1869,7 +1875,7 @@ export class Battle {
       if (keep) { candJ[nc] = j; candS[nc] = sc; candD[nc] = d; nc++; }
     }
     if (nc === 0) return best >= 0 ? best : highBest >= 0 ? highBest : doomedBest;
-    if (!focus) return this.turnTie(I, w, mx, my, nc, bestS, -1);
+    if (!focus) return this.turnTie(I, w, mx, my, nc, bestS, -1, mult);
     // focus: enemies that allies nearby (and we ourselves) are already shooting are preferred
     const stamp = ++this.focusStamp;
     const fcnt = this.gatherSideNear(u.side, u.x, u.y, FOCUS_RADIUS + MAX_RADIUS, FOCUS_RADIUS);
@@ -1889,7 +1895,7 @@ export class Battle {
       if (this.focusMark[j] === stamp && (sc < fS - 1e-9 || (Math.abs(sc - fS) <= 1e-9 && (d < fD || (d === fD && j < fBest))))) { fS = sc; fD = d; fBest = j; }
     }
     if (!turnAware) return fBest >= 0 ? fBest : best;
-    return fBest >= 0 ? this.turnTie(I, w, mx, my, nc, fS, stamp) : this.turnTie(I, w, mx, my, nc, bestS, -1);
+    return this.turnTie(I, w, mx, my, nc, fBest >= 0 ? fS : bestS, fBest >= 0 ? stamp : -1, mult);
   }
 
   /** Does this weapon's closest / farthest pick weigh turning time (see FAST_TRAVERSE)? */
@@ -1904,7 +1910,7 @@ export class Battle {
    *  how soon a round can land: without the flight term slow-shell guns (the barrage) took the tie straight down the
    *  barrel even when it sat a full band farther, losing hits on fast units to the longer flight and wider spread.
    *  Equal costs fall back to score, distance, then lowest index. */
-  private turnTie(I: Internal, w: Wpn, mx: number, my: number, nc: number, bestS: number, stamp: number): number {
+  private turnTie(I: Internal, w: Wpn, mx: number, my: number, nc: number, bestS: number, stamp: number, mult: number): number {
     const hot=this.inStream(w);
     const band = Math.max(TURN_TIE_M / METERS_PER_CELL, (hot ? .19 : TURN_TIE_FRAC) * w.range);
     const u = I.u, units = this.units, candJ = this.candJ, candS = this.candS, candD = this.candD;
@@ -1934,6 +1940,15 @@ export class Battle {
       if (tt < bT - 1e-9 || (Math.abs(tt - bT) <= 1e-9 && (sc < bS - 1e-9 || (Math.abs(sc - bS) <= 1e-9 && (d < bD || (d === bD && j < best)))))) {
         bT = tt; bS = sc; bD = d; best = j;
       }
+    }
+    // Ally focus or a short traverse can also favour a screened second
+    // rank after a kill. Only redirect a new Slow Beam lock on Closest.
+    // A crossing hull must never steal a channel already on its target.
+    if (hot && mult===1 && w.def.id==='slowbeam' && I.prio==='closest' &&
+        best>=0 && best!==w.lastContact && units[best].stats.size<=2 && !units[best].leap) {
+      const o=units[best];
+      const front=this.screeningHull(I,w,mx,my,o.x,o.y,this.ints[best],nc,candJ);
+      if (front>=0) return front;
     }
     return best;
   }
