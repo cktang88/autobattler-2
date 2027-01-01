@@ -48,6 +48,9 @@ export interface BeamOptions {
    * paused playback. Unfocused emitters hold at zero. Undefined means
    * the target has been released. */
   heldFocus?: () => number | undefined;
+  /** Low power during a cleared traverse. Shares the posed bore, not
+   * the attachment or contact flare of either damage sample. */
+  guide?: (from:T.Vector3) => T.Vector3 | undefined;
   twin?: (out:T.Vector3) => T.Vector3 | null;
   /** Only repeating emitters have a key. Split rays remain independent. */
   key?: number;
@@ -70,6 +73,7 @@ interface Channel {
   focus: number;
   emitter?: () => T.Vector3 | null;
   options: BeamOptions;
+  guiding?: boolean;
 }
 
 export type ProjectorLight = (path:Readonly<Channel>,other:T.Vector3,power:number,vent:boolean)=>void;
@@ -452,6 +456,7 @@ export class BeamChannels {
         previous.width = width;
         previous.emitter = emitter;
         previous.options = options;
+        previous.guiding = false;
         return;
       }
       // On retarget, only the old contact can keep glowing.
@@ -501,20 +506,25 @@ export class BeamChannels {
       if (tip) f.a.copy(tip);
       const strikeVoid=profile===BeamProfile.Void && lastAge<voidArrival && f.age>=voidArrival &&
         !f.options.openEnd && !f.options.intercepted;
-      const end = contact?.(f.a,strikeVoid);
+      const guide=left>0 ? f.options.guide?.(f.a) : undefined;
+      // Never snap an old weld back from mid-sweep or light both hulls
+      // when its successor takes the aperture.
+      if (f.guiding && !guide) { this.unlink(f); continue; }
+      if (guide) f.guiding=true;
+      const end = guide ?? contact?.(f.a,strikeVoid);
       if (end) f.b.copy(end);
       if (left>0 && f.options.occluded?.(f.a,f.b)) { this.unlink(f); continue; }
       const sustain = interval ? .085 : f.life*.62;
       const envelope = fade(left/sustain);
       const rise = .54 + .46*fade(f.age/.016);
       const peak = Math.exp(-Math.max(0,f.age-.017)*29);
-      const shaft = rise * envelope * (1+.34*peak);
-      const mist = fade(left/(sustain*.78)) * rise;
+      const shaft = rise * envelope * (1+.34*peak) * (guide ? .59 : 1);
+      const mist = fade(left/(sustain*.78)) * rise * (guide ? .44 : 1);
       const cool = tail ? fade(-left/tail) : 0;
       const arrival=profile===BeamProfile.Void ? voidArrival : profile===BeamProfile.Pulse || profile===BeamProfile.Prism ? .078 : 0;
       const strike=profile===BeamProfile.Void ? .086+.86*fade((f.age-arrival+.042)/.047) :
         arrival ? .22+.13*peak+.78*fade((f.age-arrival+.035)/.042) : 1;
-      const hit = f.options.openEnd ? 0 :
+      const hit = f.options.openEnd || guide ? 0 :
         strike*(.91+.68*Math.exp(-Math.abs(f.age-(arrival||.042))*27))*(tail ? 1-cool : envelope);
       f.focus += (level-f.focus)*(1-Math.exp(-step*22));
       const size=f.options.focusScale??1;
@@ -528,7 +538,7 @@ export class BeamChannels {
         }
         this.spray.add(f.a,f.b,twin,f.focus,f.age,Math.max(0,-left),f.seed,shaft,hdr,size,!!f.options.intercepted);
       }
-      const width=chargedWidth(f.width,f.options.gain??0,f.focus);
+      const width=chargedWidth(f.width,f.options.gain??0,f.focus)*(guide ? .84 : 1);
       a.setXYZW(n,f.a.x,f.a.y,f.a.z,width);
       b.setXYZW(n,f.b.x,f.b.y,f.b.z,0);
       const target=f.options.target;

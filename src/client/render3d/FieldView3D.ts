@@ -2295,6 +2295,22 @@ export class FieldView3D implements BattleView {
           const lane = line.piercing ? line.height : this.laneY(line.height,target);
           line.point.set(at.x+line.dx!,lane??this.unitHeight(target.id,byId),at.y+line.dz!);
         }
+        const guide=m.guide;
+        if (lit && guide && line.target===guide.from) {
+          const next=byId.get(guide.target);
+          if (next?.alive) {
+            // The pilot follows the body at either end and grazes the
+            // ground between the vehicles. Read the simulation clock
+            // so slow motion and a pause keep the aperture on the ray.
+            const p=this.drawnAt(next);
+            const k=THREE.MathUtils.smoothstep(this.rt,guide.start,guide.end);
+            const a=line.point;
+            a.x=lerp(a.x,p.x,k); a.z=lerp(a.z,p.y,k);
+            const floor=(this.surface?.height(a.x,a.z)??0)+.025;
+            const seam=1-THREE.MathUtils.smoothstep(Math.abs(k-.5),.11,.42);
+            a.y=lerp(lerp(a.y,this.unitHeight(next.id,byId),k),floor,seam);
+          }
+        }
         if (drive && line.arc && def?.projectile==='rocket') {
           drive.pitch.rotation.z=rocketPitch(Math.hypot(line.point.x-x,line.point.z-y));
         } else if (drive && line.arc && def?.projectile==='arc') {
@@ -5168,9 +5184,16 @@ export class FieldView3D implements BattleView {
         const state = station?.transmission;
         const active = state && state.target===target && state.beam===e ? state : undefined;
         const receiverUnit = sustained ? byId.get(target) : undefined;
+        const training=active && !crossings && !e.shieldHit && !st.def?.ramp && station ? ()=>{
+          const g=station.guide;
+          return g && g.from===target && g.ignition===active.start && g.target===station.target &&
+            source?.alive && !source.stun && !source.disarm && receiverUnit?.alive &&
+            byId.get(g.target)?.alive ? g : undefined;
+        } : undefined;
         // The rig and the optical envelope share one lock. Wall time
         // continues to pass at quarter speed or while the game is paused.
         const live = station && (active || profile===BeamProfile.Focus) ? () => {
+          if (training?.()) return 0;
           if(!source?.alive || !receiverUnit?.alive || station.target!==target ||
               (active && station.transmission?.start!==active.start))return;
           return profile===BeamProfile.Focus ? station.focus : 0;
@@ -5235,6 +5258,20 @@ export class FieldView3D implements BattleView {
         const feed=st.def?.slow && unit!==undefined && mount!==undefined ? unit*16+mount : undefined;
         const intercepted=e.shieldHit;
         const contact = runout??this.armorContact(end,byId,e.moduleId,feed,terminal,intercepted,rk,e.aimHeight,energy);
+        const guide=training ? (from:THREE.Vector3)=>{
+          const g=training();
+          if (!g) return;
+          // The drive and the beam share 'sight'. Clip the optical
+          // distance to an intervening edge without bending the shaft.
+          const d=from.distanceTo(sight);
+          if (d<.01) return sight;
+          let trim=0;
+          for (let j=0;j<2;j++) {
+            const r=this.posedRig(j===0 ? g.from : g.target);
+            if (r?.tpl?.solids) trim=Math.min(trim,beamSurface(r.tpl.solids,r,from,sight,0));
+          }
+          return trim<0 ? _pin.copy(sight).lerp(from,-trim/d) : sight;
+        } : undefined;
         const twin=live && st.fam==='focus' && mount!==undefined && unit!==undefined
           ? (out:THREE.Vector3)=>this.posedRig(unit)?.muzzleWorld(mount,out,1)??null : undefined;
         const blocked = () => mount!==undefined && (!!this.posedRig(unit)?.blocked(mount) ||
@@ -5277,7 +5314,7 @@ export class FieldView3D implements BattleView {
           const diameter=iris && sourceRig ? iris*sourceRig.root.scale.x : 0;
           const {width,gain}=beamGauge(st.def,s,diameter,energy,rk);
           fx.beam(x,y,z,hx,hy,hz,col,branch ? width*.73 : width,life,bs.wob,1.8,emitter,{
-            target,contact,profile,blocked,occluded,heldFocus:live,twin,focus:rk,intercepted,elapsed,
+            target,contact,profile,blocked,occluded,heldFocus:live,guide,twin,focus:rk,intercepted,elapsed,
             openEnd:st.fam==='plasma' && end.target===undefined,
             output:st.flash*(.48+.59*Math.sqrt(st.s))*(st.fam==='void'?1.28:1),
             focusScale,gain,split:!!branch,aperture:branch ? undefined : diameter,

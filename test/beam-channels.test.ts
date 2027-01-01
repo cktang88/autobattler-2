@@ -115,6 +115,41 @@ test('a slow first frame preserves the strike, then the contact cools independen
   fx.dispose();
 });
 
+test('an illuminated traverse follows one moving muzzle, with no weld or stale spot in the gap',()=>{
+  const fx=new BeamChannels({value:.002});
+  const g=fx.mesh.geometry,power=g.getAttribute('iPower'),tip=g.getAttribute('iA'),end=g.getAttribute('iB');
+  const lens=new Vector3(0,2,0),pilot=new Vector3(6,0,0);
+  let moving=false,welds=0;
+  const fire=(target:number)=>fx.ignite(0,2,0,6,1,target,new Color(),.1,.17,1.8,()=>lens,{
+    key:0,target,interval:.2,tail:.21,profile:BeamProfile.Frost,
+    guide:()=>moving ? pilot : undefined,heldFocus:()=>0,
+    contact:()=>{ welds++; return new Vector3(6,1,target); },
+  });
+  fire(1);
+  fx.update(.016,1);
+  assert.ok(power.getW(0)>0);
+  moving=true;
+  for(let i=0;i<=8;i++){
+    lens.x=i*.125;
+    pilot.z=1+i*.125;
+    fx.update(i===4 ? 0 : .016,1);
+    assert.equal(g.instanceCount,1);
+    assert.equal(tip.getX(0),lens.x);
+    assert.equal(end.getZ(0),pilot.z);
+    assert.ok(power.getX(0)>0 && power.getX(0)<1);
+    assert.equal(power.getW(0),0);
+  }
+  assert.equal(welds,1);
+  moving=false;
+  fire(2);
+  fx.update(.016,1);
+  assert.equal(g.instanceCount,1);
+  assert.equal(end.getZ(0),2);
+  assert.ok(power.getW(0)>0);
+  assert.equal(welds,2);
+  fx.dispose();
+});
+
 test('a repeating lens maintains one path and leaves only a cooling spot on retarget', () => {
   const fx = new BeamChannels({value:.002});
   const g = fx.mesh.geometry, power = g.getAttribute('iPower');
