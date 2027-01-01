@@ -1,7 +1,46 @@
+// A tractor tugs twice in a single short discharge. A siphon keeps
+// drawing more energy back while its lock holds. The hot return at
+// the physical iris uses the very same clock as the moving packets.
+const tugTime=.082, drainTime=.158, drainCycle=.2;
+export function irisCatch(age:number,tractor:boolean) {
+  const dt=age-(tractor?tugTime:drainTime);
+  if(dt<-.032)return 0;
+  const elapsed=tractor ? dt : (dt+.032)%drainCycle-.032;
+  const crest=(t:number)=>Math.exp(-Math.abs(t)*(t<0?152:68));
+  return crest(elapsed)+.76*crest(elapsed-(tractor?.035:.061));
+}
+
 // Field emitters cause no combustion at the receiver. Keep the central
 // line on the mechanical sight and resolve the air around it only where
 // the footprint is wide enough. x runs from the lens to the receiver.
 export const fieldShader = /* glsl */ `
+// Two asymmetric pulses draw *toward* the gun. Their transported
+// energy stays visible in the core when the two caustics are subpixel.
+vec3 extraction(vec3 dye,float x,float y,float age,float power,
+                float macro,float px,float haze,bool tractor) {
+  float travel=tractor?${tugTime}:${drainTime};
+  float dt=age-travel*(1.-x);
+  if(dt<-.032)return vec3(0.);
+  if(!tractor)dt=mod(dt+.032,${drainCycle})-.032;
+  float t=dt/travel;
+  float delay=(tractor?.035:.061)/travel;
+  float width=.069+.66*min(px,.2);
+  float lead=gauss(t/(width*(t>0.?1.64:.85)));
+  float echo=gauss((t-delay)/width);
+  float resolve=1.-smoothstep(.039,.2,px);
+  float gate=smoothstep(-.032,-.014,dt);
+  float envelope=resolve*gate*(lead+.79*echo);
+  float throat=smoothstep(.0,.116,min(x,1.-x));
+  float cone=mix(.58,1.,throat);
+  float r=abs(y)/cone;
+  float waist=gauss(r*(.76+macro*.82));
+  float curl=gauss((r-1.49-.78*lead)*(.93+.74*macro));
+  float halo=gauss(r*.31);
+  vec3 white=mix(vec3(1.),dye,.13);
+  return envelope*power*(white*waist*2.18+dye*halo*haze*.58+
+                         mix(white,dye,.64)*curl*(.88-.32*macro));
+}
+
 vec3 fieldPath(float id, vec3 dye, float x, float y, float age, float seed,
                float power, float cover, float macro, float aa, float haze) {
   float r=abs(y);

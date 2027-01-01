@@ -2,6 +2,33 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Color, Vector3, type Mesh, type InstancedBufferGeometry} from 'three';
 import {BeamChannels, BeamProfile, fieldOnly} from '../src/client/render3d/beamChannels.ts';
+import {irisCatch} from '../src/client/render3d/fieldOptics.ts';
+
+test('tractor gets one quick double return and the siphon receives a slower stream',()=>{
+  for(const tractor of [false,true]){
+    const fx=new BeamChannels({value:.002});
+    const profile=tractor?BeamProfile.Tractor:BeamProfile.Drain;
+    const lens=fx.mesh.geometry.getAttribute('iPower');
+    const ignite=()=>fx.ignite(0,2,0,10,2,0,new Color(),.09,.18,1.8,undefined,
+      {profile,aperture:.06,key:1,target:12,interval:tractor?undefined:.2,tail:.2});
+    ignite();
+    const samples:number[]=[];
+    for(let frame=1;frame<=410;frame++){
+      if(!tractor && frame===201)ignite();
+      fx.update(.001,1);
+      samples[frame]=fx.mesh.geometry.instanceCount?lens.getZ(0):0;
+    }
+    const first=tractor?82:158, second=tractor?117:219;
+    assert.equal(irisCatch(0,tractor),0);
+    for(const time of [first,second]){
+      assert.ok(samples[time]>1.29*samples[time-15]);
+      assert.ok(samples[time]>1.29*samples[time+15]);
+    }
+    if(tractor)assert.equal(samples[182],0);
+    else assert.ok(samples[358]>1.5*samples[335]);
+    fx.dispose();
+  }
+});
 
 test('support emitters keep distinct channels through repeated activation and shield transfer',()=>{
   const fx=new BeamChannels({value:.002});

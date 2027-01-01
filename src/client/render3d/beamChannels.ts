@@ -4,7 +4,7 @@ import * as T from 'three';
 import { CutterSpray } from './cutterSpray.ts';
 import { focusShader } from './focusPlasma.ts';
 import { projectorShader } from './beamOptics.ts';
-import { fieldShader } from './fieldOptics.ts';
+import { fieldShader, irisCatch } from './fieldOptics.ts';
 import { uploadPrefix } from './upload.ts';
 
 export const BeamProfile = {
@@ -269,6 +269,10 @@ const fragment = /* glsl */ `
       } else {
         if (family!=1.) light *= mix(1.,.70,coverage);
       }
+      if(family==3. || family==8.){
+        light*=family==3. ? .56+.32*macro : 1.;
+        light+=extraction(dye,x,y,age,power,macro,px,vHalo,family==8.);
+      }
       light *= attenuation*neck;
     } else if (vPart< -2.) {
       light=throat(vUV,dye,family,age,phase,lock,pump,vLens)*vPower.z;
@@ -483,7 +487,12 @@ export class BeamChannels {
       // cools as the luminous packet leaves the barrel.
       const load=f.options.output??1;
       const hold=arrival ? .38*fade(1-f.age/arrival) : .68+.36*f.focus;
-      const source=(hold+(arrival?1.58:1.16)*peak)*fade(left/(sustain*1.18));
+      const tractor=profile===BeamProfile.Tractor;
+      const feed=tractor || profile===BeamProfile.Drain ? irisCatch(f.age,tractor) : 0;
+      // Returned energy reaches the glass while the outgoing pilot
+      // is already losing power. Cut both off when the lock ends.
+      const source=(hold+(arrival?1.58:1.16)*peak)*fade(left/(sustain*1.18))
+        +1.19*feed*fade(left/.056);
       const lens=f.options.split ? 0 : source*hdr*(aperture?Math.sqrt(load):size);
       if(illuminate && aperture && lens>.01 && step>0){
         // One pressure release after ignition, then a much slower purge

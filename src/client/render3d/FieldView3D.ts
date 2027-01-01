@@ -4180,9 +4180,9 @@ export class FieldView3D implements BattleView {
             case 'heatray': fx.burnHit(hx, hy, hz, strike*.63, 1.1); break;
             case 'slow': fx.beamMotes(x, y, z, hx, hy, hz, RAMPS.frost, 3); fx.frostHit(hx, hy, hz, strike); break;
             case 'disarm': fx.beamMotes(x, y, z, hx, hy, hz, RAMPS.jam, 4); fx.jamHit(hx, hy, hz, strike); break;
-            case 'gravity': fx.beamMotes(hx, hy, hz, x, y, z, RAMPS.gravity, 5); break;
-            // leech: life motes flow back along the beam into the shooter
-            case 'leech': fx.burnHit(hx, hy, hz, strike, 0.6); fx.beamMotes(hx, hy, hz, x, y, z, RAMPS.heal, 4); break;
+            // The returning charge is part of the moving optical path.
+            case 'gravity': break;
+            case 'leech': fx.burnHit(hx, hy, hz, strike, 0.6); break;
             case 'prism': fx.burnHit(hx, hy, hz, strike * 0.6, 0.5); break;
             case 'void': fx.beamMotes(x, y, z, hx, hy, hz, RAMPS.gravity, 5); break;
             case 'entropy': fx.beamMotes(x, y, z, hx, hy, hz, RAMPS.jam, 3); fx.burnHit(hx, hy, hz, strike, 0.5); break;
