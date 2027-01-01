@@ -19,7 +19,7 @@ export function eccentricBore(t:Bearing) {
  * bank and any host turntable. The bore may miss both axes of rotation.
  * Project its lateral offset out of the yaw triangle, then the tube height
  * out of the elevation triangle. Recoil only changes distance along +X. */
-export function layGun(t:Bearing & Pick<Turret,'sweep'|'depression'|'apron'|'table'|'rocker'|'elevation'|'exitPitch'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D, mode:'shot'|'survey'='shot') {
+export function layGun(t:Bearing & Pick<Turret,'sweep'|'depression'|'apron'|'table'|'rocker'|'elevation'|'exitPitch'|'ventralLauncher'|'atStop'>, parent:T.Matrix4, point:T.Vector3, tube:number, arc=false, spindle?: T.Object3D, mode:'shot'|'survey'='shot') {
   const tip=t.muzzles[tube % t.muzzles.length];
   if (t.fixed || t.coupled || !tip) return;
   const pivot=t.pitch.position, bearing=t.yaw.position;
@@ -80,9 +80,18 @@ export function layGun(t:Bearing & Pick<Turret,'sweep'|'depression'|'apron'|'tab
   const requested=Math.atan2(up,forward)-asin(offset.y/length);
   if(t.rocker && requested>0 && mode==='shot' &&
       length*length-offset.y*offset.y <= (offset.x+t.rocker.arm+.007)**2) t.atStop=true;
-  // A dorsal seeker must first rise through the open side of the rack.
-  // The booster takes the outgoing rail axis before steering to the lead.
-  limitPitch(t,t.exitPitch===undefined?requested:Math.max(t.exitPitch,requested),true,offset.y);
+  // The first part of motor travel is constrained to the rail. Above a
+  // belly rack's ceiling the seeker pitches up only after clearing the
+  // aircraft. Traverse limits and physical obstructions still veto it.
+  let launch=t.exitPitch===undefined ? requested : Math.max(t.exitPitch,requested);
+  if(t.ventralLauncher && t.elevation){
+    // The inboard rail crosses the keel before the opposite pylon.
+    // Begin dipping at 6 degrees inboard, reaching -19 by 21 degrees.
+    const cross=Math.sin(yaw)*Math.sign(bearing.z);
+    const ceiling=t.elevation(Math.cos(yaw));
+    launch=Math.min(launch,T.MathUtils.lerp(ceiling,-.33,T.MathUtils.smoothstep(cross,.10,.36)));
+  }
+  limitPitch(t,launch,true,offset.y);
 }
 
 /** Slope at release of the rocket loft in battle.ts. Use the mean height

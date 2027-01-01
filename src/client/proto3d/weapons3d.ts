@@ -45,6 +45,9 @@ export interface Turret {
   rocker?: { rest:number; arm:number };
   /** Dorsal missile rails eject above the nose before guidance takes over. */
   exitPitch?: number;
+  /** A suspended launcher ejects below the wing before turning toward
+   * an elevated target. A gun on the same fork needs a direct sightline. */
+  ventralLauncher?: boolean;
   /** A secondary trunnion turns relative to this common race. The
    * clearance cam beneath it follows the race's hull-relative angle. */
   table?: THREE.Group;

@@ -349,6 +349,9 @@ export function flightPitchLimit(id:string,station:FlightStation):((cosYaw:numbe
           c=>.244+.143*ramp(c,-.925,-.36)+.164*(1-ramp(Math.abs(c),.162,.83))
       case 'heavyheli':return ()=>.239
       case 'strikejet':case 'interceptor':return ()=>.142
+      // The long cruise canister must clear the swept wing when the
+      // aircraft banks toward a tall ground target.
+      case 'stratobomber':return ()=>.085
       // The centreline chin passes under the swept wing root when
       // looking back. The two outer chin stations sit clear of the root.
       // A single live bomb magazine is on the centerline behind the

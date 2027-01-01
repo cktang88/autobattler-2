@@ -418,7 +418,7 @@ function magazine(a:Carving,s:number,lane:number,deck:Group){
   }
 }
 
-function traverse(far:boolean,offset:number,stacked:boolean){
+function traverse(far:boolean,offset:number,stacked:boolean,rack:boolean){
   const a=billet(far)
   const deck=new Group()
   const {rod,stock}=a,p=offset*1000,n=far?14:36,axle=axleHeight(stacked)
@@ -499,9 +499,11 @@ function traverse(far:boolean,offset:number,stacked:boolean){
         }
       }
     }
-    rod('steel',[0,axle,p+178],[0,axle,w+174],159,149,far?10:24)
+    // Seat both MLRS stub shafts on the cassette cheeks, outside the
+    // first and fourth tubes. The cannon's longer pins obstruct them.
+    rod('steel',[0,axle,p+(rack?215:178)],[0,axle,w+174],159,149,far?10:24)
     rod('recess',[0,axle,w+173],[0,axle,w+209],142,139,far?10:24)
-    if(p)rod('steel',[0,axle,0],[0,axle,p-144],136,122,far?9:18)
+    if(p)rod('steel',[0,axle,0],[0,axle,p-(rack?215:144)],136,122,far?9:18)
     else{
       stock('steel',[[-887,116,307,188,552],[-591,179,471,231,581],[-224,142,536,213,553],[93,163,396,274,622],[389,77,304,129,654]],.15)
       stock('armor',[[-673,284,424,131,609],[-459,299,542,176,612],[-216,191,576,179,647],[58,218,431,132,656]],.14)
@@ -544,7 +546,8 @@ function traverse(far:boolean,offset:number,stacked:boolean){
   return deck.add(a.finish())
 }
 
-export function ironclad(far:boolean,stacked=false):Battery {
+export function ironclad(far:boolean,weapon=''):Battery {
+  const stacked=weapon==='twin120',rack=weapon==='mlrs'
   const limit=95*Math.PI/180
   return {hull:bridge(far),gear:'treads',equipment:(body,bake)=>intakes(body,bake,far),
     // A fixed cam limits the jacket over the drive housings. Include the
@@ -553,7 +556,7 @@ export function ironclad(far:boolean,stacked=false):Battery {
     sweep:[-limit,limit],
     depression:c=>(stacked?.287:.266)+(stacked?.045:.038)*MathUtils.smoothstep(c,.91,.98),
     elevation:()=>.225,convergence:.417,
-    deck:slot=>traverse(far,slot,stacked),ring:ring*.001,axis:axleHeight(stacked)*.001,
+    deck:slot=>traverse(far,slot,stacked,rack),ring:ring*.001,axis:axleHeight(stacked)*.001,
     finish:[0x646f74,0x766958],
     fit(id,side){
       const weapon=bridgeGun(id,side,far)
