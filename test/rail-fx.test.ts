@@ -79,3 +79,45 @@ test('the Skyfortress proximity fuse clears a capital ship nose and preserves a 
   assert.equal(flakStandoff(hull,0,1,0,0,2.2),1);
   assert.equal(flakStandoff(hull,1,0,1,0,2.2),3.2);
 });
+
+test('flak opens with exposed radial fragments and a compact flash inside its smoke',()=>{
+  const volley=(heavy:boolean)=>{
+    const flashes:number[][]=[], flames:number[][]=[], smoke:number[][]=[];
+    const record=(to:number[][])=>({emit:(...p:number[])=>to.push(p)});
+    const fx={hdr:1,heat:{at:()=>0,add:()=>{}},windX:0,windZ:0,lodN:Math.round,trauma:0,
+      add:record(flashes),fire:record(flames),alpha:record(smoke)};
+    Fx3D.prototype.flakBurst.call(fx as unknown as Fx3D,0,5,0,2,heavy);
+    const [core,halo,...shards]=flashes;
+    assert.equal(core[12],10);
+    assert.equal(halo[12],9);
+    assert.ok(core[7]<smoke[0][8] && core[6]<halo[6]);
+    assert.ok(halo[14]<core[14]*.25);
+    const shell=shards.filter(s=>s[6]<.3);
+    assert.ok(shell.length>=12);
+    for(const s of shell){
+      assert.ok(Math.hypot(s[0],s[1]-5,s[2])>.05);
+      assert.ok(s[0]*s[3]+(s[1]-5)*s[4]+s[2]*s[5]>0);
+    }
+    return {core,flames,shell};
+  };
+  const light=volley(false), heavy=volley(true);
+  assert.ok(heavy.core[7]>light.core[7] && heavy.shell.length>light.shell.length);
+  assert.ok(heavy.flames.length>light.flames.length);
+});
+
+test('mass driver condensate follows the inclined shot while each side drifts independently',ctx=>{
+  let seed=43;
+  ctx.mock.method(Math,'random',()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296));
+  const mist:number[][]=[];
+  const emitters={windX:0,windZ:0,lodN:Math.round,alpha:{emit:(...args:number[])=>mist.push(args)},add:{emit:()=>{}}};
+  pressureWake({emitters,hdr:1} as unknown as Fx3D,0,3,0,18,6,0);
+  assert.ok(mist.length>8 && mist.length<=44);
+  assert.equal(new Set(mist.map(p=>p[0])).size,mist.length);
+  assert.ok(mist.some(p=>p[5]>0) && mist.some(p=>p[5]<0));
+  for(const p of mist){
+    assert.equal(p[12],11);
+    assert.ok(p[15]>0 && Math.abs(p[16]/p[15]-1/6)<1e-6 && p[17]===0);
+    assert.ok(p[0]>p[15] && p[0]+p[15]<18);
+    assert.ok(p[2]*p[5]>0);
+  }
+});

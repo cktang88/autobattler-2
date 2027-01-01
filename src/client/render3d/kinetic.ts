@@ -54,23 +54,28 @@ export function pressureWake(fx:Fx3D, ax:number,ay:number,az:number,bx:number,by
   const dx=bx-ax, dy=by-ay, dz=bz-az, length=Math.hypot(dx,dz);
   if (length<.45) return;
   const {alpha,add,windX,windZ,lodN}=fx.emitters;
-  const px=-dz/length, pz=dx/length;
-  const n=lodN(Math.min(26,3+length));
+  const px=-dz/length, pz=dx/length, path=Math.hypot(length,dy);
+  const n=lodN(Math.min(22,2+length*.82));
   for (let i=0;i<n;i++) {
-    const t=(i+Math.random())/n, x=ax+t*dx, y=ay+t*dy, z=az+t*dz;
-    const v=random(.53,1.4);
     for (let s=-1;s<=1;s+=2) {
+      // The two shear layers entrain air independently. Stretch each
+      // wisp along the shot while it moves across it with the pressure
+      // front. Keep the ends inside the channel even on a short shot.
+      const t=(i+Math.random())/n, x=ax+t*dx, y=ay+t*dy, z=az+t*dz;
+      const v=random(.53,1.4);
       const speed=s*random(2.6,6.3)*v;
+      const reach=Math.min(random(.19,.55)/path,t*.48,(1-t)*.48);
       if (Math.random()<.8) alpha.emit(x+px*s*.09,y+random(-.15,.15),z+pz*s*.09,
         px*speed+windX,random(-.8,1.5),pz*speed+windZ,
-        random(.37,.65),v*.27,v*1.24,s*random(1,4),4.1,.39,1+(i&1),RAMPS.motorVapor);
+        random(.32,.61),v*.22,v*1.14,s*random(.7,2),4.1,.39,11,RAMPS.motorVapor,1,
+        dx*reach,dy*reach,dz*reach);
       if (y<1.6 && (i%3===0)) {
         fx.dustPuff(x+px*s*.28,z+pz*s*.28,.35*(1.65-y));
       }
     }
   }
   // Stripped armature metal leaves in two sprays at the rail ends.
-  const shards=lodN(16), path=Math.hypot(length,dy);
+  const shards=lodN(16);
   for (let i=0;i<shards;i++) {
     const out=(i&1?1:-1)*random(1.7,5.6), fwd=random(5,12)/path;
     add.emit(ax,ay,az,fwd*dx+px*out,fwd*dy+random(-2.6,2.6),fwd*dz+pz*out,

@@ -1191,7 +1191,7 @@ void main() {
     // the axis, so noise across the radius cannot fold into bright ribs.
     float chamber = x / (driver ? .99 : .78);
     float taper = smoothstep(0., .36, chamber) * exp(-chamber*chamber*.9);
-    float curl=eddy(x*6.1+sign(v)*7.3-age*11.+seed);
+    float curl=eddy((driver ? x*3.1+.7*small : x*6.1)+sign(v)*7.3-age*11.+seed);
     float cone = .035 + (.26 + .14 * small) * clamp(chamber,.0,1.) + .11*(1.-kick);
     if(driver) cone *= .48;
     float copper=gaussian(abs(v)-cone-(curl-.5)*.038,.025+.03*large+pixel)*taper*kick;
@@ -1205,12 +1205,23 @@ void main() {
     float expansion = 1. - exp(-10. * local);
     float radius2 = .052 + (.39 + .31 * large) * expansion;
     float ripple = (fringe - .5) * (.1 + .24*t) + turbulence * (.13 + .22*t);
+    float density = 1.;
+    if(driver){
+      // Gas on opposite sides of the pressure front separates at
+      // different points. Carry those folds along the shot as they fade.
+      float side=step(.0,v);
+      float gust=eddy(x*(.58+.21*side)+side*13.7+seed*.63-age*1.1);
+      float drift=eddy(x*(.87+.3*side)+side*9.4+seed*1.8+1.87*gust-age*1.9);
+      radius2=.052+(.32+.29*gust+.09*large)*expansion;
+      ripple=(drift-.5)*(.085+.14*t)+.053*(fringe-.5)+turbulence*(.09+.16*t);
+      density=mix(1.,.14+1.31*smoothstep(.2,.79,drift*.51+gust*.23+fringe*.26),detail);
+    }
     float outer = abs(offset) - radius2 - ripple;
     float edge = gaussian(outer, .029 + .12*t + .61*pixel);
     float shell = gaussian(outer, .11 + .17*t + pixel);
     float billow = eddy(x*.55 + v*1.45 + seed*.33 + 1.7*t);
     float breakUp = roll * smoothstep(.42,1.48,.62*fringe+small*.5+billow);
-    float pressure = (edge*.52 + shell*.26) * breakUp * exp(-local*8.);
+    float pressure = (edge*.52 + shell*.26) * breakUp * density * exp(-local*8.);
     vec3 chill = mix(vec3(.056,.35,.73)*vIon.b, white, .08+.39*fringe);
     color = white * (line*2.6*exp(-local*8.) + axis*slug*3.)
           + vIon * (.34*aureole+.22*gas)
@@ -2989,11 +3000,17 @@ export class Fx3D {
   flakBurst(x: number, y: number, z: number, r: number, heavy = false): void {
     const k = clamp(r, 0.8, 3) * (heavy ? 1.3 : 1) * 0.5, h = this.hdr, kq = 1 / (1 + this.heat.at(x, z) * 0.35);
     this.heat.add(x, z, heavy ? 0.6 : 0.4);
-    // the detonation: a hard white flash, a softer warm bloom and a short-lived orange core
-    this.add.emit(x, y, z, 0, 0, 0, 0.07, k * 2.4, k * 1.2, 0, 0, 0, 0, RAMPS.flash, h * 1.3 * kq);
-    this.add.emit(x, y, z, 0, 0, 0, 0.16, k * 2.6, k * 3.2, 0, 0, 0, 0, RAMPS.fire, h * 0.35 * kq);
+    // A very short casing flash inside the first tongues of flame.
+    // Keep the outer scatter faint so the aircraft and first fragments
+    // remain visible even when a battery fires several shells together.
+    this.add.emit(x,y,z,0,0,0,.064,1.05*k,.45*k,0,0,0,10,RAMPS.flash,h*1.14*kq);
+    this.add.emit(x,y,z,0,0,0,.134,1.68*k,2.16*k,0,0,0,9,RAMPS.fire,h*.21*kq);
     const nf = this.lodN(heavy ? 3 : 2);
-    for (let i = 0; i < nf; i++) this.fire.emit(x + R(-0.15, 0.15) * k, y + R(-0.1, 0.15) * k, z + R(-0.15, 0.15) * k, R(-1, 1) * k, R(-0.4, 0.8) * k, R(-1, 1) * k, R(0.16, 0.26), k * 0.55, k * 1.05, R(-1, 1), 5, 0, 1 + (i & 1), RAMPS.fireball, h * 0.8 * kq);
+    for (let i=0;i<nf;i++) {
+      const a=i*2.4+R(-.8,.8), d=R(.07,.16)*k, dx=Math.cos(a)*d, dz=Math.sin(a)*d;
+      this.fire.emit(x+dx,y+R(-.1,.12)*k,z+dz,dx*6.5,R(-.64,1.1)*k,dz*6.5,
+        R(.16,.26),k*.57,k*1.04,R(-2,2),5,0,1+(i&1),RAMPS.fireball,h*.65*kq);
+    }
     // the classic flak puff: a tight ball of oily black smoke (not thinned like other puffs: it is the signature)
     const ns = this.lodN(heavy ? 6 : 4);
     for (let i = 0; i < ns; i++) {
@@ -3005,8 +3022,11 @@ export class Fx3D {
     // Stratified directions make each piece readable even under low LOD.
     const nk = this.lodN(heavy ? 20 : 12), phase = R(0, 6.283);
     for (let i = 0; i < nk; i++) {
-      const a = phase + i * 2.39996, e = Math.asin(2 * (i + 0.5) / nk - 1), sp = R(9, 16) * (heavy ? 1.15 : 1);
-      this.add.emit(x, y, z, Math.cos(a) * Math.cos(e) * sp, Math.sin(e) * sp, Math.sin(a) * Math.cos(e) * sp, R(0.14, 0.25), 0.07 + k * 0.03, 0.02, 0, 2.2, -5, 3, i & 1 ? RAMPS.needle : RAMPS.spark, h * kq);
+      const a = phase + i * 2.39996, e = Math.asin(2 * (i + 0.5) / nk - 1), sp = R(7, 17) * (heavy ? 1.15 : 1);
+      const dx=Math.cos(a)*Math.cos(e),dy=Math.sin(e),dz=Math.sin(a)*Math.cos(e);
+      const shell=(.04+.007*sp)*k;
+      this.add.emit(x+dx*shell,y+dy*shell,z+dz*shell,dx*sp,dy*sp,dz*sp,
+        R(.14,.25),.046+k*.026,.02,0,2.2,-5,3,i&1?RAMPS.needle:RAMPS.spark,h*kq);
     }
     const nb = this.lodN(heavy ? 5 : 3);
     for (let i = 0; i < nb; i++) { const a = Math.random() * 6.283; this.add.emit(x, y, z, Math.cos(a) * R(1.5, 3.5), R(0, 2), Math.sin(a) * R(1.5, 3.5), R(0.35, 0.6), 0.06, 0.02, 0, 1.2, -9, 3, RAMPS.molten, h); }
