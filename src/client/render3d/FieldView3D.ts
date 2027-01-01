@@ -1858,8 +1858,7 @@ export class FieldView3D implements BattleView {
         this.afterPose.push(()=>this.localizedStatus(u,v,detail,sk,dt));
       else if (u.paraSpot || sk || u.disarm || v.repairAt!==undefined || (detail && v.impact && u.hitFlash>0))
         this.localizedStatus(u,v,detail,sk,dt);
-    }
-    else {
+    } else {
       if (u.stun > 0 && Math.random() < dt * 5) this.fx.arcs(x, h + rig.height * 0.55, y, rig.L * 0.42, rig.W * 0.42);
       else if (u.para > 0 && Math.random() < dt * 8 * clamp(u.para / u.maxHp, 0.1, 1)) this.fx.paraSpark(x, h + rig.height * 0.6, y, rig.L * 0.4, rig.W * 0.4);
       if (sk && Math.random() < dt * (4 + 8 * sk) * (0.6 + 0.2 * S) * this.fx.lod) this.fx.frost(x, h + rig.height * 0.75, y, rig.L * 0.45, rig.W * 0.45, sk);
@@ -1922,7 +1921,7 @@ export class FieldView3D implements BattleView {
         if(!site.socket && detail)(site.socket=new ArmorSocket()).seam(rig,site);
         p=site.socket?.pose(rig) ?? _v3.set(site.x,site.y,site.z).applyQuaternion(rig.root.quaternion).add(rig.root.position);
       }
-      light?.set(p,'repair',.55,(1-(this.time-v.repairAt)/.22)*fx.hdr);
+      light?.set(p,'repair',.4,.72*(1-(this.time-v.repairAt)/.22)*fx.hdr);
       if(v.repairPending){fx.heal(p.x,p.y,p.z); v.repairPending=false;}
     }
   }
@@ -1970,7 +1969,7 @@ export class FieldView3D implements BattleView {
     const t0 = S>=4 ? -1 : rig.turrets.findIndex((t) => t);
     const deck = t0 >= 0 && rig.turretWorld(t0, _v3) ? Math.max(h + 0.15, _v3.y) : h + rig.height * 0.6;
     // critical: the fire burns out of the engine deck
-    const fireAt = pts.find(q=>q.engine) ?? pts[0];
+    const fireAt = S>=4 ? pts[0] : pts.find(q=>q.mount<0 && (q.kind==='oil' || q.kind==='elec')) ?? pts[0];
     for (let i = 0; i < n; i++) {
       const p = pts[i];
       let px: number, py: number, pz: number;
@@ -3267,7 +3266,7 @@ export class FieldView3D implements BattleView {
     if(target===undefined) for (const u of byId.values()) { const d = (u.x - x2) ** 2 + (u.y - y2) ** 2; if (d < best) { best = d; t = u; } }
     const v = t && this.bu.get(t.id);
     if (!t || !v) return { x: x2, y: y2 };
-    this.shotFrom.set(t.id, { x: x1, y: y1 });
+    if (!repair) this.shotFrom.set(t.id, { x: x1, y: y1 });
     // the model is drawn interpolated (a tick behind the sim): end on it, not where the sim already has it
     const c = this.drawnAt(t);
     const d = Math.hypot(x1 - c.x, y1 - c.y);
@@ -3277,7 +3276,7 @@ export class FieldView3D implements BattleView {
   }
 
   /** Track one armor contact for a beam or an electrical discharge. */
-  private armorContact(end:{x:number;y:number;target?:number},byId:Map<number,SimUnit>,moduleId:string):ArcContact|undefined {
+  private armorContact(end:{x:number;y:number;target?:number},byId:Map<number,SimUnit>,moduleId:string,feed?:number):ArcContact|undefined {
     const target=end.target;
     const victim = target !== undefined ? byId.get(target) : undefined;
     if (victim && target !== undefined) {
@@ -3320,7 +3319,7 @@ export class FieldView3D implements BattleView {
             if(healing && view.repairPending && !view.repair)view.repair=terminal;
             if(spot){
               const patch=shock ? (view.shock??=new StatusPatch()) : (view.frost??=new StatusPatch());
-              patch.link(rig,spot,terminal);
+              patch.link(rig,spot,terminal,feed);
             }
           }
           return point.copy(terminal.pose(rig));
@@ -3507,7 +3506,8 @@ export class FieldView3D implements BattleView {
             return tip.lerp(branch,prismFraction(tip.distanceTo(branch)));
           } : undefined;
         const target = end.target;
-        const contact = this.armorContact(end,byId,e.moduleId);
+        const feed=st.def?.slow && unit!==undefined && mount!==undefined ? unit*16+mount : undefined;
+        const contact = this.armorContact(end,byId,e.moduleId,feed);
         const heldFocus = st.fam==='focus' && unit!==undefined && mount!==undefined && target!==undefined
           ? () => {
             const src=this.battle?.units[unit], m=src?.mounts[mount];
@@ -3527,6 +3527,8 @@ export class FieldView3D implements BattleView {
         // Fit the filament and its diffraction spot to the actual iris.
         // A pair of small tractor guns otherwise merges into one flash.
         let focusScale = st.fam === 'focus' ? Math.min(1, Math.sqrt(st.s / 2.6)) : pulseLaser ? .42 : undefined;
+        if (st.fam==='heal' && target!==undefined && (this.bu.get(target)?.rig.S??0)>=4)
+          focusScale=st.def?.id==='repairM' ? .62 : .46;
         if (st.fam === 'gravity' || st.fam === 'void') {
           const bore = mount === undefined ? 0 : roundDiameter(rig ?? shooter?.rig, mount);
           const iris = bore || (st.fam === 'gravity' ? .045 : .078);
@@ -3710,7 +3712,7 @@ export class FieldView3D implements BattleView {
         // Seat a kinetic flash on solid armor. Sample at most one
         // contact per victim per frame even for a shotgun or rotary gun.
         if (v?.posed && v.rig.S>=4 && su?.alive && !su.cloaked && !su.localHit &&
-            !v.rig.cut && !v.rig.inFormation && !SELF_IMPACT.has(st.fam) &&
+            !v.rig.inFormation && !SELF_IMPACT.has(st.fam) &&
             v.impact?.time!==this.time && Math.max(v.rig.L,v.rig.W)*this.cam.k>70) {
           const hit=v.impact??={socket:new ArmorSocket(),time:0,radius:0};
           hit.time=this.time;

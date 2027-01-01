@@ -85,13 +85,19 @@ export class StatusPatch extends ArmorSocket {
   private origin?:StatusSpot;
   private last=-1;
   private source?:StatusSpot;
+  private feed?:number;
   emission=1;
 
   /** Give a real optical path precedence over the simulation bearing.
    * One emitter feeds the residual charge per volley. Other simultaneous
    * rays retain their individual endpoints and their own impact effects. */
-  link(rig:Rig,spot:StatusSpot,socket:ArmorSocket) {
+  link(rig:Rig,spot:StatusSpot,socket:ArmorSocket,feed?:number) {
     if(this.source===spot || this.last>spot.tick)return false;
+    // One slow ray refreshes every .2 s. A second projector firing
+    // between refreshes must not make the frost hop between limbs.
+    if(feed!==undefined && this.feed!==undefined && feed!==this.feed &&
+       this.source && (spot.tick-this.source.tick)*DT<.35)return false;
+    this.feed=feed;
     this.origin=this.source=spot;
     this.last=spot.tick;
     this.bind(rig,socket.mesh,socket.point);
@@ -106,6 +112,7 @@ export class StatusPatch extends ArmorSocket {
     }
     this.origin=detail ? spot : undefined;
     this.source=undefined;
+    this.feed=undefined;
     this.last=spot.tick;
     const span=Math.max(rig.L,rig.W);
     start.set(spot.x,0,spot.y).applyQuaternion(rig.root.quaternion);

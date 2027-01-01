@@ -73,6 +73,21 @@ test('disarm selects the live receiver in a sparse loadout, engine leaks stay on
   assert.ok(p.distanceTo(jam.point)>1);
 });
 
+test('staggered frost beams keep the active source and hand off when it stops',ctx=>{
+  const {rig}=scene(ctx);
+  const patch=new StatusPatch(), left=new ArmorSocket(), right=new ArmorSocket();
+  left.near(rig,new Vector3(25,2,32));
+  right.near(rig,new Vector3(25,2,40));
+  const pulse=(tick:number)=>({...spot,moduleId:'slowbeam',tick});
+  for(let t=8;t<24;t+=4){
+    assert.ok(patch.link(rig,pulse(t),left,16));
+    assert.ok(!patch.link(rig,pulse(t+1),right,32));
+    assert.ok(patch.contact(rig,pulse(t+1),4,true).distanceTo(left.point)<1e-5);
+  }
+  assert.ok(patch.link(rig,pulse(29),right,32));
+  assert.ok(patch.point.distanceTo(right.point)<1e-5);
+});
+
 test('repair beams and sparks meet on armor under the shield and passive repairs use the engine',ctx=>{
   const {rig,u}=scene(ctx);
   const sparks:Vector3[]=[];
