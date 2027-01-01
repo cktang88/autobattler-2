@@ -116,10 +116,12 @@ export function warden(h:Tooling,far:boolean){
       const end=i===3?y+.059:y+.012
       const panel:Point[]=[[x,low+.026,z],[x,h-.043,z],[x+.036,h,z],[x+len-.02,h,z],
         [x+len,h-.02,z],[x+len,end+.022,z],[x+len-.024,end,z],[x+.025,low,z]]
-      if(far){plate('armor',panel,out,.031,s);continue}
+      // Turn the deck band down the foremost skirt just ahead of its vent.
+      const enamel=i===3?'team':'armor'
+      if(far){plate(enamel,panel,out,.031,s);continue}
       plate('steel',panel,out,.017,s,.004)
       const face=z+.016
-      plate('armor',[[x+.009,low+.024,face],[x+.026,h-.023,face],[x+.044,h-.011,face],
+      plate(enamel,[[x+.009,low+.024,face],[x+.026,h-.023,face],[x+.044,h-.011,face],
         [x+len-.019,h-.017,face],[x+len-.01,end+.036,face],
         [x+len-.034,end+.017,face],[x+.036,low+.013,face]],out,.014,s,.006)
       if(i===2){
@@ -133,7 +135,7 @@ export function warden(h:Tooling,far:boolean){
       }else{
         // The return lip is thick enough to protect the retaining pin,
         // and canted to slide debris past the next overlapping panel.
-        plate('armor',[[x+.022,low+.036,z+.029],[x+.034,h-.043,z+.029],
+        plate(enamel,[[x+.022,low+.036,z+.029],[x+.034,h-.043,z+.029],
           [x+.118,h-.054,z+.029],[x+.106,end+.031,z+.029]],
           out,.016,s,.005)
         rod('steel',[x+.038,low+.033,z+.044],[x+.102,end+.029,z+.044],.005,s)

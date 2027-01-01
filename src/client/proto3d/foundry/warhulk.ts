@@ -75,7 +75,10 @@ export function warhulk(h:Tooling,far:boolean) {
         const a=p+Math.min(k===0?43:23,(q-p)/4)
         const b=q-Math.min(k===0?23:46,(q-p)/4)
         const face=outer+40
-        cast('armor',[p,sill(p)+52,top(p)-24,6,face-16],[a,sill(a),top(a),14,face],
+        // A single identification panel above the forward jackshaft
+        // remains visible below the gun at any turret bearing.
+        const enamel=front&&k===0?'team':'armor'
+        cast(enamel,[p,sill(p)+52,top(p)-24,6,face-16],[a,sill(a),top(a),14,face],
           [b,sill(b)+5,top(b),16,face+5*rise],[q,sill(q)+31,top(q)-22,8,face-19])
         if(far)continue
         turn('steel',[a-5,top(a)+4,face],[b+4,top(b)+4,face],10,10,9)
@@ -84,7 +87,7 @@ export function warhulk(h:Tooling,far:boolean) {
         if(q-p>126){
           cast('steel',[a-7,sill(a)+19,top(a)-43,4,face+13],[a+16,sill(a)+12,top(a)-30,7,face+20],
             [b-13,sill(b)+21,top(b)-30,7,face+19],[b+7,sill(b)+36,top(b)-55,3,face+13])
-          cast('armor',[a+12,sill(a)+33,top(a)-46,4,face+25],[b-16,sill(b)+39,top(b)-42,4,face+23])
+          cast(enamel,[a+12,sill(a)+33,top(a)-46,4,face+25],[b-16,sill(b)+39,top(b)-42,4,face+23])
         }
       }
       if(!far){
