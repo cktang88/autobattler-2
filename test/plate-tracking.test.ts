@@ -249,6 +249,31 @@ test('a low Weaver sights the Citadel through the arch at point blank',ctx=>{
   layer.release(target);
 });
 
+test('a nose over the tracks leaves a higher, reachable line for the Warhulk outrigger',ctx=>{
+  const layer=withLayer(ctx);
+  const design=rangeRig('goliath',['avenger','cannon']);
+  const source=layer.acquire(design,0);
+  source.update(0);
+  const gun=source.turrets[1];
+  assert.ok(gun);
+  const pin=new Vector3().setFromMatrixPosition(gun.pitch.matrixWorld), height=pin.y;
+  for(const opponent of [design,rangeRig('leviathan',['siege240','siege240'])]){
+    const target=layer.acquire(opponent,1);
+    target.update(0);
+    const d=.6*(Math.max(source.L,source.W)+Math.max(target.L,target.W))+.2;
+    for(let i=0;i<32;i++){
+      const a=i*Math.PI/16;
+      pin.set(d*Math.cos(a),height-d*.07,d*Math.sin(a));
+      const lock=new PlateTarget().track(1,target,pin,1,undefined,0,0,gun,Math.PI-a,source);
+      assert.ok(lock && lock.point.y>target.height*.26,opponent.chassis+' '+i);
+      const rise=lock.point.y-pin.y;
+      assert.ok(Math.asin(rise/lock.point.distanceTo(pin))<gun.elevation!(1));
+    }
+    layer.release(target);
+  }
+  layer.release(source);
+});
+
 test('a Striker above a short cab can hold the remote station from either side',ctx=>{
   const layer=withLayer(ctx);
   const battle=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});

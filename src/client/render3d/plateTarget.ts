@@ -5,6 +5,7 @@ import { nearestPlate, surfaceStop } from './bore-clearance.ts';
 
 const closest=new Vector3(), ray=new Vector3(), stop=new Vector3(), inverse=new Matrix4();
 const up=new Vector3();
+const hipOffsets=[.125,-.125,.1875,-.1875,.25,-.25,1/3,-1/3];
 
 // The mount stops are relative to the deck, not the world horizon.
 // Measure the pitch of the deck in this particular firing direction.
@@ -34,18 +35,24 @@ function centerPlate(rig:Rig, shooter:Rig, from:Vector3, ceiling:number|undefine
   const high=(from.y-base)/h;
   const walker=rig.tpl.walks;
   const fraction=(walker ? .70 : .52) + .22*Math.min(.42,Math.max(-.38,high-.66));
-  let flank=0, highStop=false;
-  for(let pass=0;pass<(flank ? 5 : 3);pass++){
+  let flank=0, overCab=false;
+  let low:ArmorSocket|undefined;
+  for(let pass=0;pass<(flank ? hipOffsets.length+1 : 3);pass++){
     // On the Siege Platform the nominal centre can be the air gap
     // between the trunnion and the underside of the gun casing.
-    const y=!pass || flank ? fraction
-      : highStop ? (pass===1 ? .90 : .98)
-      : pass===1 ? Math.min(.87,fraction+.125) : fraction-.107;
+    let y=fraction;
+    if(pass && !flank){
+      if(overCab)y=pass===1 ? .90 : .98;
+      else if(pass===1 || low)y=Math.min(.87,fraction+.125*pass);
+      else y=fraction-.107;
+    }
     closest.set(0,y*h,0).applyQuaternion(rig.root.quaternion).add(rig.root.position);
     if(flank){
-      // Looking through a tall axle at full elevation. Sample the hip
-      // housings to either side, keeping the same vertical objective.
-      const side=flank*(pass%2 ? 1 : -1)*(pass>2 ? .48 : 1);
+      // At full elevation the line may cross a shin or pass through
+      // the arch. Work outwards across the hip housings, stopping at
+      // the first clear sight. Limit the change in bearing to 15°.
+      if(pass>2 && flank*Math.abs(hipOffsets[pass-3])>=.268)break;
+      const side=Math.max(-.268,Math.min(.268,flank*hipOffsets[pass-1]));
       const x=closest.x-from.x, z=closest.z-from.z;
       closest.x-=z*side;
       closest.z+=x*side;
@@ -54,7 +61,7 @@ function centerPlate(rig:Rig, shooter:Rig, from:Vector3, ceiling:number|undefine
       if(pass===1 && !flank && closest.y>ceiling)continue;
       closest.y=Math.min(closest.y,ceiling);
     }
-    if (closest.y<base+(walker ? .49 : .33)*h) return;
+    if (closest.y<base+(walker ? .49 : .33)*h) return low;
     ray.subVectors(closest,from);
     if (gun?.elevation || gun?.depression) {
       const c=Math.cos(Math.atan2(ray.z,ray.x)+heading), d=Math.hypot(ray.x,ray.z);
@@ -66,27 +73,32 @@ function centerPlate(rig:Rig, shooter:Rig, from:Vector3, ceiling:number|undefine
         // The low belly mount on a Weaver may reach the lower chest
         // but not its centre. Follow the same bearing up to the stop
         // before settling for a foot. Keep a little servo headroom.
-        if(!d || bottom>top)return;
+        if(!d || bottom>top)continue;
         const room=Math.min(.003,(top-bottom)*.5);
         ray.y=d*Math.tan(pitch>top ? top-room : bottom+room);
         closest.y=from.y+ray.y;
-        if(closest.y<base+.29*h || closest.y>(ceiling??Infinity))return;
-        if(!pass && walker && pitch>top)flank=Math.min(.27,.26*Math.min(rig.L,rig.W)/d);
+        if(closest.y<base+.29*h || closest.y>(ceiling??Infinity))continue;
+        if(!pass && pitch>top)flank=Math.min(rig.L,rig.W)/d;
         // At the depression stop the first ray can pass through the
         // open space between a short cab and its remote weapon station.
-        if(!pass && pitch<bottom)highStop=true;
+        if(!pass && pitch<bottom)overCab=true;
       }
     }
     // A sight through a ring can still reach its back plate.
     stop.copy(closest).addScaledVector(ray.normalize(),.48*Math.min(rig.L,rig.W));
     const hit=surfaceStop(rig.tpl.solids,rig,from,stop,false);
     if(hit<0)continue;
-    if ((ceiling!==undefined && stop.y>ceiling) || (reach && stop.distanceToSquared(from)>reach*reach)) return;
-    if(rig.surface && rig.surface.sightFloor(from,stop)>stop.y)return;
-    const site=new ArmorSocket();
+    if ((ceiling!==undefined && stop.y>ceiling) || (reach && stop.distanceToSquared(from)>reach*reach)) continue;
+    if(rig.surface && rig.surface.sightFloor(from,stop)>stop.y)continue;
+    if(low && stop.y<=low.point.y)continue;
+    const site=low??new ArmorSocket();
     site.attach(rig,{mesh:hit,point:stop});
-    return site;
+    // A sloped nose can cut across a low cannon even before the
+    // elevation motor runs out of travel. Look above the track first.
+    if(stop.y>=base+(walker ? .49 : .33)*h)return site;
+    low=site;
   }
+  return low;
 }
 
 /** A bullet keeps its heading when a knee lifts or a turret swings.
