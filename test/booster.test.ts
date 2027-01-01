@@ -22,6 +22,7 @@ function launcher(exposed = false, jet = false, slewing = false) {
 test('folded vanes stay seated in their own banked shoe, then follow the motor across the vertical',()=>{
   const {rig,axis,shot}=launcher(true,true);
   const mount=rig.turrets[0], rail=new Matrix4();
+  assert.ok(mount);
   Object.assign(mount,{muzzles:[{matrixWorld:new Matrix4()}, {matrixWorld:rail}]});
   for(const r of [.36,.45,.42]){
     rail.makeRotationX(r);
