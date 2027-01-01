@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { strokeOf } from './actuator.ts';
 import { cutVertex, cutFragment } from './cutScar.ts';
+import { scarVertex, scarFragment, scarVaryings } from './scarShader.ts';
 import { plateAtlas, stampFaces } from './plates.ts';
 import { finishDetail, surfaceUniforms } from '../surface3d.ts';
 
@@ -17,6 +18,7 @@ const surfaces: Record<string,number> = {
 // so the surface follows the recoil group without swimming across seams.
 export function finish(m:T.MeshStandardMaterial) {
   m.onBeforeCompile=(shader)=>{
+    const scars=shader.defines?.ARMOR_SCARS;
     shader.uniforms.finishDetail=finishDetail;
     shader.uniforms.coatWear=surfaceUniforms.sdB;
     shader.uniforms.plateAtlas={value:plateAtlas()};
@@ -115,8 +117,10 @@ export function finish(m:T.MeshStandardMaterial) {
       `).replace('#include <begin_vertex>','vec3 transformed=movingPoint;');
     }
     const cutDecl='#ifndef FIELD_COAT\nvarying vec4 vKerf;\n#endif\n';
-    shader.vertexShader=cutDecl+shader.vertexShader.replace('#include <project_vertex>',cutVertex+'\n#include <project_vertex>');
-    shader.fragmentShader=cutDecl+`
+    const scarDecl=scars ? scarVaryings : '';
+    shader.vertexShader=cutDecl+scarDecl+(scars?'attribute highp uvec4 scarA, scarB;\n':'')
+      +shader.vertexShader.replace('#include <project_vertex>',(scars?scarVertex:'')+cutVertex+'\n#include <project_vertex>');
+    shader.fragmentShader=cutDecl+scarDecl+`
       #ifdef MECHANISM
       varying vec3 incandescence;
       #endif
@@ -209,6 +213,7 @@ export function finish(m:T.MeshStandardMaterial) {
         totalEmissiveRadiance+=vec3(1.,.94,.84)*white+incandescence*skirt*1.78;
       }else totalEmissiveRadiance+=incandescence;
       #endif
+      ${scars?scarFragment:''}
       ${cutFragment}
     `).replace('#include <lights_fragment_end>',`
       #include <lights_fragment_end>
@@ -253,6 +258,20 @@ export function finish(m:T.MeshStandardMaterial) {
       #endif
     `);
   };
+}
+
+// Only a damaged part pays for the extra inputs. Preserve the source
+// shader hook, including the running gear wrapper on rolling stock.
+const damaged = new WeakMap<T.MeshStandardMaterial,T.MeshStandardMaterial>();
+export function scarredPaint(source:T.MeshStandardMaterial) {
+  const hit=damaged.get(source);
+  if(hit)return hit;
+  const m=source.clone();
+  m.defines={...source.defines,ARMOR_SCARS:1};
+  m.onBeforeCompile=source.onBeforeCompile;
+  m.customProgramCacheKey=()=>source.customProgramCacheKey()+'|scars';
+  damaged.set(source,m);
+  return m;
 }
 
 const paint = new T.MeshStandardMaterial({});

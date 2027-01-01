@@ -8,8 +8,9 @@ import { plumeNoise } from './plumeNoise.ts';
 import { CHAR_VERTEX, CHAR_EMBER, CHAR_FRAG_DECL, CHAR_COLOR, CHAR_VERT_DECL } from './wreckMetal.ts';
 import { fieldAlloy } from './fieldAlloy.ts';
 import { MechanismBatch, mechanismTravel } from './mechanism-batch.ts';
+import { ScarBatch, type ArmorScar } from './scar-batch.ts';
 import { appendShoeContacts, shoeContacts, type ShoeContact } from './shoe-contact.ts';
-import { distantPaint, paintFormation } from '../proto3d/foundry/metal.ts';
+import { actuatorPaint, distantPaint, mechanismPaint, paintFormation, scarredPaint } from '../proto3d/foundry/metal.ts';
 import {trainSteer} from '../proto3d/foundry/train.ts';
 import { rollingVertex } from '../proto3d/foundry/rolling.ts';
 import { buildFoundryUnit, foundryScale } from '../proto3d/foundry/index.ts';
@@ -378,6 +379,7 @@ export class Rig {
   tr = 1; tg = 1; tb = 1;
   cut?: CutScar;
   plateLight?: PlateLight;
+  scars?: ArmorScar[];
   /** true for rigs that never move again (wrecks): transforms are not recomputed */
   frozen = false;
   inFormation = false;
@@ -976,6 +978,7 @@ function rollingMaterial(src:THREE.Material){
 
 class Pool {
   private mechanisms?: MechanismBatch;
+  private scars?: ScarBatch;
   private contact?: THREE.InstancedMesh;
   meshes: THREE.InstancedMesh[] = [];
   cap = 0;
@@ -1071,6 +1074,7 @@ class Pool {
     for (const m of this.meshes) if (m) { this.group.remove(m); m.dispose(); }
     this.meshes = [];
     this.mechanisms?.clear();
+    this.scars?.clear();
     this.rolling?.gear.forEach(g=>g.dispose());
     this.rolling=undefined;
     this.cap = cap;
@@ -1205,6 +1209,7 @@ class Pool {
     let tintChanged = false;
     const rolling=!this.far&&this.rolling;
     const detailed=!this.far && this.look==='normal' && this.tpl.unit.root.name==='foundry';
+    const markable=detailed && this.tpl.unit.S>=4 && this.detailOverride!==true;
     for (let i = 0; i < n; i++) {
       const r = this.rigs[i], k = i * 3;
       if(rolling){
@@ -1241,7 +1246,10 @@ class Pool {
         }
         _m2.toArray(im.instanceMatrix.array as unknown as number[], i * 16);
       }
+      if (markable && i < visible && r.scars?.length)
+        (this.scars ??= new ScarBatch()).write(meshes, this.cap, visible, i, r.scars);
     }
+    if (markable) this.scars?.flush(meshes, visible);
     if (rolling) {
       uploadPrefix(rolling.travel,n);
       uploadPrefix(rolling.spring,n);
@@ -1260,7 +1268,7 @@ class Pool {
     this.rigs.length = 0;
   }
 
-  dispose(): void { this.mechanisms?.clear(); this.rolling?.gear.forEach(g=>g.dispose()); for (const m of this.meshes) if (m) { this.group.remove(m); m.dispose(); } this.meshes = []; }
+  dispose(): void { this.mechanisms?.clear(); this.scars?.clear(); this.rolling?.gear.forEach(g=>g.dispose()); for (const m of this.meshes) if (m) { this.group.remove(m); m.dispose(); } this.meshes = []; }
 }
 
 const sig = (d: Design, team: number) => `${+foundryEnabled()}|${team}|${d.id}|${d.chassis}|${d.mobility}|${d.mounts.join(',')}`;
@@ -1410,6 +1418,7 @@ export class UnitLayer {
   private templates = new Map<string, Template>();
   private free = new Map<string, Rig[]>();
   private pools = new Map<string, Pool>();
+  private scarPrograms?: THREE.InstancedMesh;
   /** distinct templates built / total instanced draw meshes currently shown (diagnostics) */
   stats = { templates: 0, tris: 0 };
   private shadowMin = Infinity;
@@ -1440,6 +1449,7 @@ export class UnitLayer {
     r.inDetail = false;
     r.cut=undefined;
     r.plateLight=undefined;
+    r.scars=undefined;
     r.look = 'normal'; r.frozen = false; r.mv = 0; r.odo = 0; r.sodo = 0; r.driveDistance = r.driveTurn = r.steer = 0; r.way = 0; r.wodo = 0; r.wsign = 1; r.walkHold = 0; r.tr = r.tg = r.tb = 1;
     r.root.position.set(0, 0, 0); r.root.rotation.set(0, 0, 0); r.root.scale.setScalar(visualScale(t.unit)); // wrecks squash it
     return r;
@@ -1480,6 +1490,21 @@ export class UnitLayer {
     let added = false;
     for (const p of [...this.pools.values()]) {
       if (p.look !== 'normal') continue;
+      // compileAsync traverses invisible objects, including material arrays.
+      // Warm all four variants once when the first heavy arrives, without
+      // allocating part streams or blocking the first impact on compilation.
+      if (!this.scarPrograms && p.tpl.unit.S >= 4 && p.tpl.unit.root.name === 'foundry') {
+        const src = p.tpl.meshes.find(m => m.geometry.attributes.alloy);
+        if (src) {
+          const base = src.material as THREE.MeshStandardMaterial;
+          const paints = [base, mechanismPaint, actuatorPaint, rollingMaterial(base) as THREE.MeshStandardMaterial];
+          const warm = this.scarPrograms = new THREE.InstancedMesh(src.geometry, paints.map(scarredPaint), 0);
+          warm.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(0), 3);
+          warm.visible = false;
+          this.group.add(warm);
+          added = true;
+        }
+      }
       for (const look of ['wreck', 'cloak', 'shimmer'] as const) {
         const li = LOOKS.indexOf(look);
         if (p.tpl.pool[li]) continue;
@@ -1519,6 +1544,11 @@ export class UnitLayer {
   get liveMeshes(): number { let n = 0; for (const p of this.pools.values()) if (p.shown) n += p.meshes.filter(Boolean).length; return n; }
 
   dispose(): void {
+    if (this.scarPrograms) {
+      this.group.remove(this.scarPrograms);
+      this.scarPrograms.dispose();
+      this.scarPrograms = undefined;
+    }
     for (const p of this.pools.values()) p.dispose();
     this.pools.clear();
     for (const t of this.templates.values()) {
