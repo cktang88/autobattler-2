@@ -26,6 +26,25 @@ export function shieldEntry(r:ShieldFit, x:number, y:number, z:number, dx:number
   return disc<0 ? Infinity : c/(Math.sqrt(disc)-b);
 }
 
+/** Stop a visible ray at the entry surface. When the emitter is already
+ * under the dome the energy is absorbed at the forward contact instead.
+ * This is just the flash position. The simulation still owns absorption. */
+export function clipShield(r:ShieldFit, center:T.Vector3, from:T.Vector3, to:T.Vector3) {
+  const span=to.distanceTo(from);
+  if(span<=1e-6)return to;
+  const d=shieldEntry(r,from.x-center.x,from.y-center.y,from.z-center.z,
+    (to.x-from.x)/span,(to.y-from.y)/span,(to.z-from.z)/span);
+  if(d<span)to.lerp(from,1-d/span);
+  return to;
+}
+
+/** A muzzle under the field still flashes, without manufacturing a
+ * second ripple on a distant patch of the dome. */
+export function onShield(r:ShieldFit, dx:number, dy:number, dz:number) {
+  const cross=(dx*dx+dz*dz)/shieldRadius(r)**2;
+  return cross+((dy-shieldCenter(r))/shieldHeight(r))**2>=.97**2;
+}
+
 // Position in unit-sphere space, relative to the vehicle at impact. A
 // moving vehicle carries the wave with it, even if it crosses the origin
 // of the incoming shot before the ripple finishes travelling.

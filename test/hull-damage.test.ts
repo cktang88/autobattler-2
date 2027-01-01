@@ -47,7 +47,8 @@ test('crossfire keeps independent hot metal, nozzles and fuel on moving legs',()
   const r=fires.feed(0,2)!,l=fires.feed(64,2)!;
   assert.equal(r.mesh,0);
   assert.equal(l.mesh,1);
-  assert.equal(fires.feed(0,5),undefined);
+  assert.equal(fires.feed(0,5),r);
+  assert.equal(fires.feed(0,6),undefined);
   const rLocal=right.worldToLocal(r.point.clone());
   right.position.y+=1.5;
   right.rotation.z=.63;
@@ -83,6 +84,58 @@ test('a switch of limb does not drag the old flame to the new contact or refresh
   pose(22,[a]);
   assert.equal(fires.sites.size,1);
   assert.equal(fires.sites.get(a.id)?.patch.mesh,1);
+});
+
+test('a direct hit seen after a camera cut replaces the estimated plume without a ghost scar',()=>{
+  const {rig,a,fires,damage,pose,plumes}=setup();
+  fires.arrive(a.parcel!,undefined,exposedPlate(rig,new Vector3(8,1,-2)));
+  fires.skip();
+  pose(2,[a]);
+  assert.equal(plumes.length,1);
+  assert.equal(fires.sites.get(a.id)?.patch.mesh,0);
+  assert.equal(damage.marks.length,0);
+  a.tick=3;a.until=24;a.parcel=108;
+  fires.arrive(a.parcel,undefined,exposedPlate(rig,new Vector3(8,1,-2)));
+  pose(4,[a]);
+  assert.equal(fires.sites.size,1);
+  assert.equal(fires.feed(0,4)?.mesh,1);
+  assert.deepEqual(damage.marks.map(m=>m.mesh),[1]);
+});
+
+test('a late arrival corrects a nearby estimate even for the same parcel',()=>{
+  const {rig,a,fires,damage,pose}=setup();
+  pose(2,[a]);
+  const observed=exposedPlate(rig,new Vector3(8,1,2.2))!;
+  fires.arrive(a.parcel!,undefined,observed);
+  pose(2,[a]);
+  assert.equal(fires.sites.size,1);
+  assert.ok(fires.feed(0,2)!.point.distanceTo(observed.point)<1e-6);
+  assert.equal(damage.marks.length,1);
+  assert.ok(damage.marks[0].point.distanceTo(observed.point)<1e-6);
+});
+
+test('unseen fuel cannot renew an old limb or revive its expired flame for a frame',()=>{
+  const {rig,a,fires,damage,pose,plumes}=setup();
+  fires.arrive(a.parcel!,undefined,exposedPlate(rig,new Vector3(8,1,2)));
+  pose(2,[a]);
+  a.tick=7;a.until=28;a.parcel=111;
+  pose(8,[a]);
+  assert.equal(damage.marks[0].touched,2*DT);
+  a.tick=21;a.until=42;a.parcel=120;
+  fires.arrive(a.parcel,undefined,exposedPlate(rig,new Vector3(8,1,-2)));
+  pose(22,[a]);
+  assert.equal(fires.sites.size,1);
+  assert.equal(plumes.length,1);
+  assert.deepEqual(damage.marks.map(m=>m.mesh),[1,0]);
+});
+
+test('ground fire and indirect splash leave real marks without a direct parcel',()=>{
+  const {a,b,fires,damage,pose}=setup();
+  const ground={...a,ground:true,src:undefined,mount:undefined,parcel:undefined};
+  const splash={...b,src:undefined,mount:undefined,parcel:undefined};
+  pose(2,[ground,splash]);
+  assert.equal(fires.sites.size,2);
+  assert.deepEqual(damage.marks.map(m=>m.mesh),[1,0]);
 });
 
 test('two jets sharing a panel retain both feeds and draw one plume',()=>{

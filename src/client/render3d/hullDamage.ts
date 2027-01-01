@@ -62,13 +62,14 @@ export class HullDamage {
 interface Fire {
   site:BurnSite;
   patch:BurnPatch;
+  provisional:boolean;
   fed:number;
   size:number;
   until:number;
 }
 
-/** The simulation owns contact IDs and expiry. The view attaches each ID
- * exactly once to a posed mesh. Separate streams can converge on the same
+/** The simulation owns contact IDs and expiry. The view attaches each
+ * observed contact to a posed mesh. Separate streams can converge on the same
  * panel without losing either emitter or doubling the particle density. */
 export class HullFires {
   readonly sites=new Map<number,Fire>();
@@ -85,7 +86,9 @@ export class HullFires {
     let selected:Fire|undefined;
     for(const [id,fire] of this.sites){
       if(id<0)continue;
-      if(fire.patch.fuelKey===key && !fire.site.ground && tick-fire.fed<=3 &&
+      // fed is stamped before Battle.step increments the tick. Match
+      // the jet's three complete display intervals after that step.
+      if(fire.patch.fuelKey===key && !fire.site.ground && tick-1-fire.fed<=3 &&
         (!selected || fire.fed>selected.fed))selected=fire;
     }
     return selected?.patch;
@@ -94,13 +97,22 @@ export class HullFires {
   update(rig:Rig,sites:BurnSite[],height:number,tick:number,dt:number,fx:Pick<Fx3D,'burning'|'lod'>,
     damage:HullDamage,time:number) {
     for(const [id,fire] of this.sites){
-      if(id<0 ? tick>=fire.until : !sites.some(s=>s.id===id))this.sites.delete(id);
+      if(tick>=fire.until || (id>=0 && !sites.some(s=>s.id===id)))this.sites.delete(id);
       else fire.patch.follow(rig);
     }
     for(const site of sites){
+      if(tick>=site.until)continue;
       let fire=this.sites.get(site.id);
       const incoming=site.parcel===undefined ? undefined : this.arrivals.get(site.parcel);
       const contact=incoming?.plate;
+      // A camera cut can hide the flight that established this site.
+      // Show a temporary flame until we see the impact. Ground fire and
+      // splash already have a complete contact in the simulation.
+      const provisional=site.parcel!==undefined && !site.ground && !contact && !incoming?.hit;
+      if(fire?.provisional && !provisional)fire=undefined;
+      // A missed parcel may have hit another limb. Keep the last observed
+      // patch on its own timer until we know where the new fuel landed.
+      if(fire && !fire.provisional && provisional)continue;
       if(contact){
         contact.pose(rig);
         // The 2D footprint may barely have moved while the leg that
@@ -115,7 +127,7 @@ export class HullFires {
       if(!fire){
         const patch=new BurnPatch();
         patch.pose(rig,site,height,incoming?.hit,contact);
-        fire={site,patch,fed:-1,size:0,until:site.until};
+        fire={site,patch,provisional,fed:-1,size:0,until:site.until};
         this.sites.set(site.id,fire);
       }else{
         fire.site=site;
@@ -123,7 +135,7 @@ export class HullFires {
       }
       if(fire.fed!==site.tick){
         fire.fed=site.tick;
-        damage.strike(rig,fire.patch,time,fire.patch.radius*1.46,true);
+        if(!fire.provisional)damage.strike(rig,fire.patch,time,fire.patch.radius*1.46,true);
       }
     }
     // Make room for actual incoming jets before keeping old spills.

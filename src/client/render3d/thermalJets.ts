@@ -354,13 +354,15 @@ export class ThermalJets {
     this.packet(key,0,0,bore,tip.x,tip.y,tip.z,axis.x,axis.y,axis.z,tip,fuelSpread(moduleId),moduleId==='napalm')
   }
 
-  contact(key:number,x:number,y:number,z:number,dx:number,dz:number,inset=0,plate?:T.Vector3){
+  contact(key:number,x:number,y:number,z:number,dx:number,dz:number,inset=0,plate?:T.Vector3,frameDt=0){
     let point=this.contacts.get(key)
     if(!point)this.contacts.set(key,point=new Contact())
     point.x=x;point.y=y;point.z=z;point.dx=dx;point.dz=dz
     point.inset=inset
     point.plate=plate
-    point.until=this.now+.163
+    // The event is reported before this frame advances the effect
+    // clock. Counting from the previous flush drops a tick at 20 Hz.
+    point.until=this.now+frameDt+.163
   }
 
   flush(time:number,hdr:number){

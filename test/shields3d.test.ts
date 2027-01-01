@@ -1,9 +1,24 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { InstancedBufferGeometry, Mesh } from 'three';
-import { ShieldPool, shieldEntry, shieldHeight, shieldRadius, shieldCenter, shieldSection, shieldStrike } from '../src/client/render3d/shields.ts';
+import { InstancedBufferGeometry, Mesh, Vector3 } from 'three';
+import { ShieldPool, clipShield, onShield, shieldEntry, shieldHeight, shieldRadius, shieldCenter, shieldSection, shieldStrike } from '../src/client/render3d/shields.ts';
 
 const tractor={L:3*.83,W:2.6*.83,height:1.34,midY:.67,flying:false};
+
+test('shield flashes stay on the forward ray for both outside and point-blank discharges',()=>{
+  const origin=new Vector3(48,2,40), armor=origin.clone();
+  armor.y+=shieldCenter(tractor);
+  const start=armor.clone();
+  start.z+=7;
+  const clip=clipShield(tractor,origin,start,armor.clone());
+  assert.ok(Math.abs(clip.z-armor.z-shieldRadius(tractor))<1e-6);
+  assert.equal(clip.y,armor.y);
+  assert.ok(onShield(tractor,0,clip.y-origin.y,clip.z-origin.z));
+  assert.ok(!onShield(tractor,0,armor.y-origin.y,armor.z-origin.z));
+  start.z=armor.z+.6;
+  assert.deepEqual(clipShield(tractor,origin,start,armor.clone()),armor);
+  assert.deepEqual(clipShield(tractor,origin,armor,armor.clone()),armor);
+});
 
 test('a rifle round cannot light the entire Titan shield and larger warheads excite a wider sector',()=>{
   const titan={...tractor,L:8.64,W:9.6,height:12.08,S:5};

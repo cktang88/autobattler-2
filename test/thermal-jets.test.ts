@@ -360,3 +360,17 @@ test('a scattered jet reaches the moving knee between contacts and releases on s
   assert.equal(g.instanceCount,0)
   jets.dispose()
 })
+
+test('simulation contacts survive three complete display ticks at both 20 and 60 Hz',()=>{
+  for(const hz of [20,60]){
+    const jets=new ThermalJets(new T.Texture(),{value:.002});
+    jets.flush(1,1);
+    jets.contact(16,7.2,3,2,1,0,0,new T.Vector3(7.2,3,2),1/hz);
+    for(let i=0;i<=hz*.2;i++){
+      jets.packet(16,.37,5.6,.1,6,3,2,1,0,0);
+      jets.flush(1+(1+i)/hz,1);
+      assert.equal(jets.mesh.geometry.instanceCount,i/hz<=.163 ? 2 : 1);
+    }
+    jets.dispose();
+  }
+});

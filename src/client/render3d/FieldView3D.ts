@@ -59,7 +59,7 @@ import { burstRadius, contactPower, plateCharge } from './impactScale.ts';
 import { fuelFlight, fuelImpact, plasmaFlight, plasmaImpact, boltFlight, boltRelease, boltHue, pulseFlight, pulseHue } from './thermalJets.ts';
 import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type Ramp, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
 import { Overlay, rgb } from './ui3d.ts';
-import { ShieldPool, shieldEntry, shieldStrike, shieldSection } from './shields.ts';
+import { ShieldPool, clipShield, onShield, shieldEntry, shieldStrike, shieldSection } from './shields.ts';
 import { UnitOutline } from './outline3d.ts';
 import { excludeFromAO } from './occlusion.ts';
 import { Horizon } from './horizon.ts';
@@ -96,6 +96,7 @@ interface PSnap { x: number; y: number; z: number; angle: number; progress: numb
 interface Release {
   shot?:number; target:number; plate:ArmorSocket;
   dx:number; dz:number; height:number;
+  tip?:THREE.Vector3;
 }
 type Incoming = NonNullable<Extract<BattleEvent,{t:'hit'}>['round']>;
 type LastFlight = {round:Incoming; record?:ProjRec; st:WStyle; x:number; y:number; z:number};
@@ -679,8 +680,8 @@ export class FieldView3D implements BattleView {
   private toolOrigin?: Extract<BattleEvent, { t:'fire' }>;
   /** where the beam / arc that just struck a unit came from, and the last blast (this event batch): hits the sim reports
    *  at a unit's centre (beams, arcs, splash) are moved out to the side facing them */
-  private shotFrom = new Map<number, { x: number; y: number }>();
-  private lastBlast: { x: number; y: number; r: number } | null = null;
+  private shotFrom = new Map<number, { x: number; y: number; moduleId:string }>();
+  private lastBlast: { x: number; y: number; r: number; moduleId:string } | null = null;
   /** Last discharge spin and time per rotary mount for tracers and residual heat. */
   private spin = new Map<number, { k: number; t: number }>();
   /** where cluster shells just burst (their bomblets are drawn as bomblets) */
@@ -1532,8 +1533,7 @@ export class FieldView3D implements BattleView {
    * bearing surveys the armor it can reach. Keep the simulation's clear
    * firing lane for masked plates, indirect fire and distant silhouettes. */
   private nearPlate(shooter:UView,slot:number,victim:SimUnit|undefined,posed=shooter.posed) {
-    if(!posed || !victim?.alive || !(victim.stats?.size>=4) || victim.cloaked ||
-       victim.shield>0 || victim.auraShield>0)return;
+    if(!posed || !victim?.alive || !(victim.stats?.size>=4) || victim.cloaked)return;
     const target=this.posedRig(victim.id);
     if(!target || target.S<4 || target.inFormation || Math.max(target.L,target.W)*this.cam.k<56)return;
     const gun=shooter.rig.turrets?.[slot];
@@ -2264,7 +2264,7 @@ export class FieldView3D implements BattleView {
         target.shield>0 || target.auraShield>0) return;
     const v=this.bu.get(target.id);
     if(v?.posed && v.burns)return v.burns.feed(key,this.curTick)?.point;
-    if(!target.burnSpot || target.burnSpot.ground || this.curTick-target.burnSpot.tick>3)return;
+    if(!target.burnSpot || target.burnSpot.ground || this.curTick-1-target.burnSpot.tick>3)return;
     return v?.posed && v.burn?.fuelKey===key ? v.burn.point : undefined;
   }
 
@@ -3335,15 +3335,27 @@ export class FieldView3D implements BattleView {
     const c=rig.root.position;
     const angle=round?.angle ?? Math.atan2(u.y-z,u.x-x);
     let nx=rec?.dx??Math.cos(angle), nz=rec?.dz??Math.sin(angle);
+    let plate=release?.target===unit ? release.plate : undefined;
     if(shield){
       if(rec){
         const d=flightShieldDistance(rig,rec);
         if(d<Infinity)return {unit,x:rec.sx+rec.dx*d,y:rec.y0+rec.dy*d,z:rec.sz+rec.dz*d,nx,nz,top:false};
       }
+      const from=rec ? _v3.set(rec.sx,rec.y0,rec.sz) : release?.tip ??
+        (round?.mount!==undefined ? this.posedRig(round.src)?.muzzleWorld(round.mount,_v3,
+          this.shotBarrels.get(round.shot??id)??0) : undefined);
+      if(from){
+        // Never pull the flare back through a gun already inside the
+        // field. The hull is still protected, so do not return a socket.
+        const armor=plate??exposedPlate(rig,from);
+        if(armor){
+          const p=clipShield(rig,c,from,_v3b.copy(armor.pose(rig)));
+          return {unit,x:p.x,y:p.y,z:p.z,nx,nz,top:false};
+        }
+      }
       const y=this.unitHeight(unit,byId), r=shieldSection(rig,y-c.y)/(Math.hypot(nx,nz)||1);
       return {unit,x:c.x-nx*r,y,z:c.z-nz*r,nx,nz,top:false};
     }
-    let plate=release?.target===unit ? release.plate : undefined;
     const fuel=round?.mount!==undefined && styleOf(moduleId).fam==='flame';
     if(fuel && round.aimUnit===unit){
       // The liquid core follows the nozzle. Its original panel may
@@ -3477,14 +3489,14 @@ export class FieldView3D implements BattleView {
 
   /** A shot from (x1, y1) that the sim ends on a unit's centre (x2, y2): where it is drawn to end (that unit's shield
    *  bubble or hull side facing the shooter). Remembers the origin for the 'hit' that follows. */
-  private shotEnd(x1: number, y1: number, x2: number, y2: number, byId: Map<number, SimUnit>, target?: number, repair=false, intercepted=false): { x: number; y: number; target?: number } {
+  private shotEnd(x1: number, y1: number, x2: number, y2: number, byId: Map<number, SimUnit>, target?: number, repair=false, intercepted=false, moduleId=''): { x: number; y: number; target?: number } {
     // A fast-moving target can cross its old position between queued
     // ticks. Only untracked contacts (e.g. rail endpoints) need a search.
     let best = 0.3 * 0.3, t = target===undefined ? undefined : byId.get(target);
     if(target===undefined) for (const u of byId.values()) { const d = (u.x - x2) ** 2 + (u.y - y2) ** 2; if (d < best) { best = d; t = u; } }
     const v = t && this.bu.get(t.id);
     if (!t || !v) return { x: x2, y: y2 };
-    if (!repair) this.shotFrom.set(t.id, { x: x1, y: y1 });
+    if (!repair) this.shotFrom.set(t.id, { x: x1, y: y1, moduleId });
     // the model is drawn interpolated (a tick behind the sim): end on it, not where the sim already has it
     const c = this.drawnAt(t);
     const d = Math.hypot(x1 - c.x, y1 - c.y);
@@ -3527,7 +3539,11 @@ export class FieldView3D implements BattleView {
         const span = Math.min(rig.L,rig.W);
         const distant=!terminal && (rig.inFormation || (rig.S>=4 ?
           Math.max(rig.L,rig.W)*this.cam.k<56 : span*this.cam.k<72));
-        if (!healing && (intercepted || victim.shield>0 || victim.auraShield>0)) return point;
+        if (!healing && (intercepted || victim.shield>0 || victim.auraShield>0)) {
+          if(!distant && !terminal && rig.S>=4)terminal=exposedPlate(rig,from);
+          if(terminal)point.copy(terminal.pose(rig));
+          return clipShield(rig,pos,from,point);
+        }
         // Each ray needs its own endpoint, even when only one of several
         // beams feeds the residual effect. A clear line through the legs
         // uses the closest plate instead of terminating in empty air.
@@ -3621,6 +3637,8 @@ export class FieldView3D implements BattleView {
             const dx=socket.point.x-target.x,dz=socket.point.z-target.y;
             point.set(e.aimX+dx,socket.point.y,e.aimY+dz);
             release={shot:e.shot,target:target.id,plate:socket,dx,dz,height:point.y};
+            if(target.shield>0 || target.auraShield>0)
+              release.tip=v.rig.muzzleWorld(e.mount,new THREE.Vector3(),barrel)??undefined;
             if(e.shot!==undefined)(this.releases??=new Map()).set(e.shot,release);
           }
           // The rack stays laid on the center of the pattern until the
@@ -3671,7 +3689,7 @@ export class FieldView3D implements BattleView {
             e.target===undefined ? GUN_H : this.unitHeight(e.target,byId),e.y2,3)) break;
         const sx = m ? m.x : e.x1, sz = m ? m.z : e.y1;
         // stop on the target's hull side / shield bubble, not inside the model (its impact flare would be hidden)
-        const end = this.shotEnd(sx, sz, e.x2, e.y2, byId, e.target, st.fam==='heal',e.shieldHit);
+        const end = this.shotEnd(sx, sz, e.x2, e.y2, byId, e.target, st.fam==='heal',e.shieldHit,e.moduleId);
         const by = end.target === undefined ? this.aimHeightAt(e.x2, e.y2, byId, e.side) : this.unitHeight(end.target, byId);
         const col = _col.set(bs.color).clone();
         let w = bs.w * (0.7 + st.s * 0.8) * st.trace, life = bs.life;
@@ -3686,7 +3704,7 @@ export class FieldView3D implements BattleView {
         const unit = e.unit, mount = e.mount;
         const tube = unit !== undefined && mount !== undefined ? this.lastBarrel.get(unit * 16 + mount) ?? 0 : 0;
         const shooter = unit===undefined ? undefined : this.bu.get(unit);
-        let terminal=shooter && !e.shieldHit && mount!==undefined && end.target!==undefined && e.splitFrom===undefined &&
+        let terminal=shooter && mount!==undefined && end.target!==undefined && e.splitFrom===undefined &&
           st.fam!=='rail' && st.fam!=='heal' ? this.nearPlate(shooter,mount,byId.get(end.target)) : undefined;
         if(end.target!==undefined && !e.shieldHit && st.fam!=='rail' && !byId.get(end.target)?.alive){
           // The victim can be recycled before afterPose. Freeze the last
@@ -3844,7 +3862,7 @@ export class FieldView3D implements BattleView {
           const p=e.points[i];
           const spec=discharge(sty.s,sty.def?.damage??0,i-1);
           const origin=start;
-          const end=this.shotEnd(origin.x,origin.z,p.x,p.y,byId,p.target,false,p.shieldHit);
+          const end=this.shotEnd(origin.x,origin.z,p.x,p.y,byId,p.target,false,p.shieldHit,e.moduleId);
           const h=end.target===undefined ? this.aimHeightAt(p.x,p.y,byId,e.side) : this.unitHeight(end.target,byId);
           const point=new THREE.Vector3(end.x,h,end.y);
           start=point;
@@ -3911,10 +3929,12 @@ export class FieldView3D implements BattleView {
         } else if (v && su) {
           // hits reported at (about) the centre (beams, arcs, splash) go to the hull side facing the shot or blast;
           // shield hits always flare on the bubble, not inside it
-          const lb = this.lastBlast;
+          const lb=this.lastBlast, source=d0<.3 ? this.shotFrom.get(e.unit) : undefined;
+          const origin=source?.moduleId===e.moduleId ? source :
+            lb?.moduleId===e.moduleId && Math.hypot(lb.x-su.x,lb.y-su.y)<=lb.r+3 ? lb : null;
           const from = round && (d0<.3 || e.shieldHit) ?
             {x:su.x-10*Math.cos(round.angle),y:su.y-10*Math.sin(round.angle)} :
-            d0 < 0.3 && e.moduleId !== 'crush' ? this.shotFrom.get(e.unit) ?? (lb && Math.hypot(lb.x - su.x, lb.y - su.y) <= lb.r + 3 ? lb : null) : null;
+            d0 < 0.3 && e.moduleId !== 'crush' ? origin : null;
           // drawn a tick behind the sim (interpolation): the flare goes on the model as drawn
           const c = this.drawnAt(su);
           if (from || e.shieldHit) {
@@ -3947,10 +3967,13 @@ export class FieldView3D implements BattleView {
           if (e.shieldHit) {
             v.shT = this.time; v.hx = e.x; v.hy = yh; v.hz = e.y;
             // Four impact directions in the moving field, each with its own birth time.
-            const sh = (v.shHits ??= [0, 0, 0, -99, 0, 0, 0, -99, 0, 0, 0, -99, 0, 0, 0, -99]);
-            const o = (v.shN = ((v.shN ?? 0) + 1) % 4) * 4;
             const center = v.rig.root.position;
-            shieldStrike(sh,o,v.rig,e.x-center.x,yh-center.y,e.y-center.z,this.time,st.fam==='flame',st.blast);
+            const dx=e.x-center.x,dy=yh-center.y,dz=e.y-center.z;
+            if(onShield(v.rig,dx,dy,dz)){
+              const sh = (v.shHits ??= [0, 0, 0, -99, 0, 0, 0, -99, 0, 0, 0, -99, 0, 0, 0, -99]);
+              const o = (v.shN = ((v.shN ?? 0) + 1) % 4) * 4;
+              shieldStrike(sh,o,v.rig,dx,dy,dz,this.time,st.fam==='flame',st.blast);
+            }
             v.impact=undefined;
           }
         }
@@ -3968,7 +3991,7 @@ export class FieldView3D implements BattleView {
             const patch = v.burns?.feed(key,this.curTick) ?? (v.burn?.fuelKey === key ? v.burn : undefined);
             const p = patch?.point ?? imp;
             const inset = patch ? Math.min(2.15,.22*Math.max(v.rig.L,v.rig.W)) : 0;
-            fx.thermal.contact(key,p.x,p.y,p.z,tdx,tdz,inset,patch?.point);
+            fx.thermal.contact(key,p.x,p.y,p.z,tdx,tdz,inset,patch?.point,this.frameDt());
             if (patch && this.hitBudget>0 && !su?.flying) fx.fuelRunoff(patch.point,spillX,spillZ);
             if (splash) fuelImpact(fx,p.x,p.y,p.z,-tdx,-tdz,id === 'napalm');
           });
@@ -4063,7 +4086,7 @@ export class FieldView3D implements BattleView {
         break;
       }
       case 'explode': {
-        this.lastBlast = { x: e.x, y: e.y, r: e.radius };
+        this.lastBlast = { x: e.x, y: e.y, r: e.radius, moduleId:e.moduleId };
         const st = styleOf(e.moduleId), r = burstRadius(e.radius, st.blast);
         // a cluster shell that comes down on a hull splits on its roof (its bomblets fall from there), not under the model
         const cargo = st.fam === 'cluster' && e.radius >= 1.1;
