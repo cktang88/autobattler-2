@@ -7,6 +7,7 @@ import { UnitLayer } from '../src/client/render3d/units-adapter.ts';
 import { ArmorSocket, StatusPatch } from '../src/client/render3d/statusPatch.ts';
 import { Battle } from '../src/shared/sim/battle.ts';
 import { frameDrive } from '../src/shared/frames.ts';
+import { installation } from '../scripts/3d/arsenal.ts';
 
 function scene(ctx:TestContext) {
   const previous=foundryEnabled(), globals=globalThis as {document?:unknown}, old=globals.document;
@@ -126,6 +127,45 @@ test('concurrent slow and disarm beams never terminate between a Titan’s legs'
     const socket=new ArmorSocket();
     assert.ok(socket.near(rig,p).distanceTo(p)<1e-5 && socket.mesh>=0);
     if(z===34)assert.ok(actor.frost && actor.frost.point.distanceTo(p)<1e-5);
+  }
+});
+
+test('a damage tick keeps the same emitter and moving plate until the sustained ray releases',ctx=>{
+  const {rig,u,layer}=scene(ctx);
+  const byId=new Map([[u.id,u]]);
+  for(const moduleId of ['heatray','leech','slowbeam','entropy']){
+    const design=installation(moduleId), mount=design.mounts.indexOf(moduleId);
+    const source=layer.acquire(design,1);
+    source.root.position.set(u.x-15,0,u.y);
+    source.update(0);
+    const unit=u.id+1, shooter={rig:source,posed:true};
+    const view=Object.assign(Object.create(FieldView3D.prototype),{
+      cam:{k:56},curTick:10,time:1,shotFrom:new Map(),curU:new Map(),prevU:new Map(),
+      bu:new Map([[u.id,{rig,posed:true}],[unit,shooter]]),lastBarrel:new Map(),afterPose:[],muzzleQueue:[],
+    });
+    const common={unit,mount,moduleId,target:u.id};
+    const fire={...common,t:'fire',x:u.x-15,y:u.y,angle:0,aimX:u.x,aimY:u.y};
+    const beam={...common,t:'beam',x1:fire.x,y1:fire.y,x2:u.x,y2:u.y};
+    const actor=view.bu.get(unit);
+    view.handleEvent(fire,byId);
+    view.handleEvent(beam,byId);
+    const line=actor.fireLines[mount];
+    assert.ok(line.held && line.terminal?.mesh>=0,moduleId);
+    // Lose the survey cache. It must not be consulted for an active cut.
+    actor.locks=undefined;
+    view.time+=.2;
+    view.curTick+=4;
+    view.handleEvent(fire,byId);
+    assert.equal(actor.fireLines[mount],line,moduleId);
+    view.handleEvent(beam,byId);
+    assert.equal(actor.fireLines[mount].terminal,line.terminal,moduleId);
+    view.time+=1;
+    view.curTick+=20;
+    view.handleEvent(fire,byId);
+    view.handleEvent(beam,byId);
+    assert.ok(actor.fireLines[mount].terminal,moduleId);
+    assert.notEqual(actor.fireLines[mount].terminal,line.terminal,moduleId);
+    layer.release(source);
   }
 });
 

@@ -123,7 +123,7 @@ interface UView {
   rig: Rig;
   posePass?: number;
   gunOnly?:boolean;
-  fireLines?: ({point:THREE.Vector3; until:number; cutting?:boolean; piercing?:boolean; lastTubeTick?:number; railRound?:number; tube:number; arc:boolean; target?:number; dx?:number; dz?:number; height?:number; terminal?:ArmorSocket; release?:Release}|undefined)[];
+  fireLines?: ({point:THREE.Vector3; until:number; cutting?:boolean; held?:boolean; piercing?:boolean; lastTubeTick?:number; railRound?:number; tube:number; arc:boolean; target?:number; dx?:number; dz?:number; height?:number; terminal?:ArmorSocket; release?:Release}|undefined)[];
   locks?: PlateTarget[];
   /** A moving torso or banking wing carries each trunnion with it. */
   bearings?: {pin:Readonly<{x:number;y:number}>; point:THREE.Vector3}[];
@@ -1667,10 +1667,10 @@ export class FieldView3D implements BattleView {
     const gun=shooter.rig.turrets?.[slot];
     if(!gun || gun.fixed || gun.coupled)return;
     _pin.setFromMatrixPosition(gun.pitch.matrixWorld);
-    // A cutter feeds the existing wound. A new damage tick is not a
-    // fresh acquisition, even if a walking knee has edged closer.
+    // Continuous rays keep feeding the same wound between damage ticks,
+    // even when a walking knee has edged closer on the opposite side.
     const line=shooter.fireLines?.[slot];
-    if(line && (line.cutting || (line.piercing && line.until>=this.time)) && line.target===victim.id && line.terminal &&
+    if(line && (line.cutting || (line.held && line.until>=this.time)) && line.target===victim.id && line.terminal &&
        withinStops(shooter.rig,slot,_pin,line.terminal.pose(target)) &&
        (ceiling===undefined || line.terminal.point.y<=ceiling))return line.terminal;
     if(!surveyPlate(target,this.cam.k,optical))return;
@@ -4366,8 +4366,10 @@ export class FieldView3D implements BattleView {
         const key = e.unit * 16 + e.mount;
         // A damage tick on a live cutter is neither a new discharge
         // nor a request to switch barrels, kick, or reload a magazine.
-        if (st.fam==='focus' || st.fam==='plasma') {
-          this.lastBarrel.set(key,0);
+        const line=v.fireLines?.[e.mount];
+        const continuing=line?.held && line.target===e.target && line.until>=this.time;
+        if (st.fam==='focus' || st.fam==='plasma' || continuing) {
+          this.lastBarrel.set(key,continuing?line.tube:0);
           break;
         }
         const barrel = e.moduleId === 'barrage' ? barrageTube(v.rig, e.mount, 1) : v.rig.nextBarrel(e.mount);
@@ -4487,7 +4489,8 @@ export class FieldView3D implements BattleView {
           // optical contact so a cutting beam and its breakout agree.
           const v=this.bu.get(end.target);
           const old=mount===undefined ? undefined : shooter?.fireLines?.[mount];
-          const cutting=old?.cutting && old.target===end.target ? old.terminal : undefined;
+          const cutting=old && (old.cutting || (old.held && old.until>=this.time)) &&
+            old.target===end.target ? old.terminal : undefined;
           if(v?.posed && !v.rig.inFormation && (v.rig.S>=4 || cutting || surveyPlate(v.rig,this.cam.k,true))){
             // The fatal tick arrives after the target is marked dead.
             // Keep the entry point of a held cutter through the breakout.
@@ -4545,7 +4548,7 @@ export class FieldView3D implements BattleView {
           const lines=shooter.fireLines??=[];
           const victim=sightTarget===undefined ? undefined : byId.get(sightTarget);
           const c=victim ? this.drawnAt(victim) : undefined;
-          lines[mount]={point:sight,terminal,tube,arc:false,cutting:st.fam==='focus',piercing:through && lock!==undefined,height:through?sight.y:e.aimHeight,
+          lines[mount]={point:sight,terminal,tube,arc:false,held:!!sustained,cutting:st.fam==='focus',piercing:through && lock!==undefined,height:through?sight.y:e.aimHeight,
             until:this.time+(st.fam==='rail'?.055:beamDuration(life,sustained?interval:undefined)), target:sightTarget,
             dx:c ? (through?sight.x:end.x)-c.x : 0, dz:c ? (through?sight.z:end.y)-c.y : 0};
         }
