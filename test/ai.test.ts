@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aiDeck, aiDeploy, profile, type AiDifficulty } from '../src/shared/ai.ts';
+import { aiDeck, aiDeploy, chooseBehavior, profile, type AiDifficulty } from '../src/shared/ai.ts';
 import { MAX_BLOCKS, MAX_SIM_UNITS, newMatch, newPlayer, validateDeck, validateDeploy, applyDeploy, resolveRound, redactFor, DECK_SIZE } from '../src/shared/match.ts';
 import { DEPLOY_D, DEPLOY_W, blockDims, rectsOverlap, blockInZone } from '../src/shared/grid.ts';
 import { computeStats, defaultOrders } from '../src/shared/stats.ts';
@@ -39,7 +39,9 @@ const M = {
   complete: plays([[100, 'easy', 'normal'], [101, 'normal', 'hard'], [102, 'hard', 'easy']]),
   boards: plays(range(200, 4).map((s) => [s, 'normal', 'hard'])),
   fast: playMatch(300, 'hard', 'normal'),
-  settings: plays(range(400, 6).map((s) => [s, 'hard', 'normal'])),
+  // Reuse the timing fixture's Barrage in hold-position as well as the
+  // charge-heavy decks. Keep checking explicit orders on both sides.
+  settings: plays([300, ...range(400, 6)].map((s) => [s, 'hard', 'normal'])),
   rounds: plays(range(600, 5).map((s) => [s, 'normal', 'normal'])),
   formation: plays([3, 7].map((s) => [s, 'normal', 'normal'])),
 };
@@ -108,6 +110,15 @@ test('hard AI decision stays fast (<1.5s)', async () => {
   const t = performance.now();
   aiDeploy(mm, 0, 'hard');
   assert.ok(performance.now() - t < 1500);
+});
+
+test('a standoff gun disables kiting while holding and keeps it while advancing', () => {
+  const gun = profile(STARTER_DESIGNS.find(d => d.id === 'starter-hunter')!);
+  assert.equal(gun.defaults.kite, true);
+  const hold = chooseBehavior(gun, 0, 0, () => .25);
+  const advance = chooseBehavior(gun, 0, 0, () => .75);
+  assert.deepEqual([hold.stance, hold.kite], ['holdPos', false]);
+  assert.deepEqual([advance.stance, advance.kite], ['advance', true]);
 });
 
 test('AI uses the new battle settings sensibly and keeps them valid', async () => {
