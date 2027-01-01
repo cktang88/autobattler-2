@@ -3,7 +3,8 @@
 // QUICK=1 with --giants records only the four frames around first discharge.
 // --torchbug records the README knee ignition drill at 40 fps by default.
 // --status overlap records a Titan under four different effects. TOP=1
-// looks down on the same drill. The other scenarios live in status-drill.cjs.
+// looks down on the same drill. Use --status <heavy chassis id> to
+// test a --giants loadout under simultaneous stun and slow fire.
 // Set FRAMES for the number of ticks per angle, SEED and TICK for the engagement.
 // FORMATION=1 runs the fixed low-quality benchmark at 640 × 360.
 // For normal matches, PREROLL=40 carries two seconds of motion, trails,

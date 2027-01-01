@@ -1,5 +1,6 @@
 // Real weapons and levels, fixed starting lineups. No status, health,
 // animation or rendering override is needed to reproduce an effect.
+const rigs = require('./heavy-rigs.cjs');
 const titan = (gun=null, shield=null) => ({side:1,chassis:'titan',mounts:[null,null,gun,'reactive',shield],x:49,y:40});
 const giant = {side:1,chassis:'goliath',mounts:['skyfortress','heavyflak','reactive'],x:49,y:40};
 const shock = {side:0,chassis:'raider',mounts:['stungun','stungun'],level:3,x:46,y:52,count:3,spacing:2};
@@ -25,7 +26,24 @@ const cases = {
   ]},
 };
 
+// Use the same builds as --giants. Leave room for the spread of beams
+// at the near edge, deployed wings overhead and tall walking frames.
+function crossfire(name,top) {
+  const [base,lift,,...mounts]=rigs[name];
+  const [near,above,height]=({
+    strategic:[17.38,7.2,lift], superfortress:[12.64,7.2,lift],
+    monolith:[4.9,4.9,5.8], lance:[5.25,5.04,4.6], titan:[5.4,4.21,5.95],
+  })[name] ?? [base*.79,base*.79*.78,lift];
+  return {name,top,zoom:top?above:near,height,yaw:[-.45,.24],start:7,target:2,groups:[
+    {...beam('slowbeam'),x:47,y:51,count:5,spacing:2.24},
+    {...shock,x:48,y:49,count:4,spacing:1.96},
+    {side:1,chassis:name,mounts,x:49,y:40},
+  ]};
+}
+
 module.exports = function statusDrill(name='overlap') {
-  if(!Object.hasOwn(cases,name)) throw Error('Choose a status drill from '+Object.keys(cases).join(', '));
-  return {name,target:1,height:6.15,...cases[name],top:process.env.TOP==='1'};
+  const top=process.env.TOP==='1';
+  if(Object.hasOwn(rigs,name))return crossfire(name,top);
+  if(!Object.hasOwn(cases,name))throw Error('Choose a status drill from '+[...Object.keys(cases),...Object.keys(rigs)].join(', '));
+  return {name,target:1,height:6.15,...cases[name],top};
 };

@@ -1,5 +1,7 @@
 // Exercise the game simulation, its own deployment logic, event queue and
 // production renderer. Isolated effect drills use fixed starting positions.
+import { Vector3 } from 'three';
+import { nearestPlate } from '../../src/client/render3d/bore-clearance.ts';
 import { smartDeploy } from '../../src/shared/smartdeploy.ts';
 import { CHASSIS_BY_ID } from '../../src/shared/parts.ts';
 import { frameDrive } from '../../src/shared/frames.ts';
@@ -161,9 +163,19 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1) => {
       if(rig.tr!==1 || rig.tg!==1 || rig.tb!==1)throw Error('Full-body status tint on '+subject.design.chassis);
       stats.contacts={};
       const engine=v.dmg?.[0]?.socket;
+      // Verify after timing the draw. Distant ranks only have an
+      // approximate bearing and deliberately skip triangle queries.
+      const closest=new Vector3();
       for (const [kind,p] of Object.entries({shock:v.shock,frost:v.frost,jam:v.jam,burn:v.burn,
         engine:hp<subject.maxHp*.75 && engine,repair:v.repairAt!==undefined && (v.repair??engine)})) {
-        if(p)stats.contacts[kind]={mesh:p.mesh,part:rig.tpl.solids.meshes[p.mesh]?.name,point:p.point.toArray()};
+        if(!p)continue;
+        const solids=rig.tpl.solids;
+        const hit=stats.contacts[kind]={mesh:p.mesh,part:solids.meshes[p.mesh]?.name,point:p.point.toArray()};
+        if(p.mesh>=0){
+          const plate=nearestPlate(solids,rig,p.point,closest,solids.owner[p.mesh]);
+          hit.distance=plate<0 ? Infinity : closest.distanceTo(p.point);
+          if(!(hit.distance<1e-4))throw Error(status.name+' '+kind+' off armor at tick '+battle.tick+' by '+hit.distance);
+        }
       }
     }
   }
