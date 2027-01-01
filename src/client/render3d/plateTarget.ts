@@ -5,6 +5,12 @@ import { nearestPlate, surfaceStop } from './bore-clearance.ts';
 
 const closest=new Vector3(), ray=new Vector3(), stop=new Vector3(), inverse=new Matrix4();
 
+// Simulation firing lanes are relative to the receiver's footing.
+function worldCeiling(rig:Rig, ceiling?:number) {
+  if (ceiling===undefined || !rig.surface) return ceiling;
+  return ceiling+rig.surface.height(rig.root.position.x,rig.root.position.z);
+}
+
 /** Peers can see the fighting compartment over the running gear. Aim
  * through its thick section, a little higher at a shoulder-level bearing.
  * Stop at the first real plate, even if a moving arm covers the chest.
@@ -42,6 +48,7 @@ function centerPlate(rig:Rig, shooter:Rig, from:Vector3, ceiling:number|undefine
     const hit=surfaceStop(rig.tpl.solids,rig,from,stop,false);
     if(hit<0)continue;
     if ((ceiling!==undefined && stop.y>ceiling) || (reach && stop.distanceToSquared(from)>reach*reach)) return;
+    if(rig.surface && rig.surface.sightFloor(from,stop)>stop.y)return;
     const site=new ArmorSocket();
     site.attach(rig,{mesh:hit,point:stop});
     return site;
@@ -73,12 +80,12 @@ export function arrivingPlate(rig:Rig, lock:ArmorSocket,
  * out of reach, search nearby armor and running gear. A protruding gun
  * should only catch a round if it crosses the chosen line. */
 export function exposedPlate(rig:Rig, from:Vector3,ceiling?:number,gun?:Rig['turrets'][number],heading=0,shooter?:Rig,reach=0) {
-  // Simulation firing lanes are relative to the receiver's footing.
-  if (ceiling!==undefined && rig.surface) ceiling+=rig.surface.height(rig.root.position.x,rig.root.position.z);
-  if(shooter) {
-    const center=centerPlate(rig,shooter,from,ceiling,gun,heading,reach);
-    if(center && (!rig.surface || rig.surface.sightFloor(from,center.point)<=center.point.y))return center;
-  }
+  const top=worldCeiling(rig,ceiling);
+  const center=shooter && centerPlate(rig,shooter,from,top,gun,heading,reach);
+  return center??nearFace(rig,from,top,gun,heading);
+}
+
+function nearFace(rig:Rig,from:Vector3,ceiling:number|undefined,gun:Rig['turrets'][number]|undefined,heading:number) {
   const parts=rig.tpl.solids;
   let body=nearestPlate(parts,rig,from,closest,-1,ceiling);
   // A gunship abreast of a shoulder may only be able to reach the hip.
@@ -121,15 +128,19 @@ export class PlateTarget {
   private heading=0;
   private bearing=0;
   private ceiling?:number;
+  private centered=false;
 
   track(id:number,rig:Rig,from:Vector3,tick:number,ceiling?:number,reach=0,feed=0,
-        gun?:Rig['turrets'][number],heading=0,shooter?:Rig) {
+        gun?:Rig['turrets'][number],heading=0,shooter?:Rig,preaim=false) {
     const same=this.target===id && tick>=this.last && (ceiling===this.ceiling || feed>0);
     const old=same ? this.socket : undefined;
     old?.pose(rig);
     const root=rig.root;
     const offset=ray.subVectors(from,root.position);
-    const reachable=old && (ceiling===undefined || old.point.y<=ceiling+(rig.surface?.height(root.position.x,root.position.z)??0));
+    const top=worldCeiling(rig,ceiling);
+    // Check a pre-laid sight on acquisition, even on the same tick.
+    const reachable=old && (top===undefined || old.point.y<=top) &&
+      (!this.centered || !reach || preaim || old.point.distanceToSquared(from)<=reach*reach);
     if(reachable && (this.last===tick || (tick<this.next &&
       this.side.distanceToSquared(offset)<.64 && Math.cos(root.rotation.y-this.heading)>.997)))return old;
 
@@ -140,8 +151,12 @@ export class PlateTarget {
     this.last=tick;
     this.next=tick+6;
     const bearing=reach ? Math.atan2(offset.z,offset.x)+this.heading : 0;
-    const fresh=exposedPlate(rig,from,ceiling,gun,heading,shooter,reach);
-    if(fresh && reachable){
+    const center=shooter && centerPlate(rig,shooter,from,top,gun,heading,preaim?0:reach);
+    const fresh=center??nearFace(rig,from,top,gun,heading);
+    // A knee acquired out of range will always be nearer than the chest.
+    // Let the gun climb once the torso comes into reach, except while a
+    // live stream is feeding the original plate.
+    if(fresh && reachable && (!center || this.centered || feed)){
       // Trading knees costs a whole traverse. Let a walker transfer
       // its weight under a direct burst without dragging the muzzle
       // across the gap for a fraction of a cell of range advantage.
@@ -162,6 +177,7 @@ export class PlateTarget {
         if(mesh<0 || stop.distanceToSquared(old.point)<.01)return old;
       }
     }
+    this.centered=!!center;
     this.bearing=bearing;
     return this.socket=fresh;
   }

@@ -8,7 +8,7 @@ import {PlateTarget} from '../src/client/render3d/plateTarget.ts';
 import {UnitLayer,type Rig} from '../src/client/render3d/units-adapter.ts';
 import {MODULE_BY_ID} from '../src/shared/parts.ts';
 import {Battle} from '../src/shared/sim/battle.ts';
-import {DT} from '../src/shared/sim/types.ts';
+import {DT,RANGE_KEEP} from '../src/shared/sim/types.ts';
 
 function withLayer(ctx:import('node:test').TestContext){
   const globals=globalThis as {document?:unknown}, old=globals.document, previous=foundryEnabled();
@@ -60,23 +60,71 @@ test('the first shot from a cropped Scout aims at the same near armor at both zo
   }
 });
 
+function trackingView(layer:UnitLayer,battle:Battle) {
+  const noop=()=>{};
+  const byId=new Map(battle.units.map(u=>[u.id,u]));
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    battle,viewerSide:0,time:0,cam:{k:50},alpha:1,prevU:new Map(),curU:new Map(),bu:new Map(),
+    layer:{acquire:layer.acquire.bind(layer),submit:noop},ruts:{stamp:noop,sole:noop},spin:new Map(),
+    fx:{lod:0,burning:noop,primeProjector:noop,trackDust:noop},offscreen:()=>false,
+    trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:noop,
+    lastBarrel:new Map(),shotFrom:new Map(),shotBarrels:new Map(),afterPose:[],muzzleQueue:[],closeJets:[],
+  });
+  for(const u of battle.units)view.bu.set(u.id,view.acquireActor(u));
+  return {byId,view};
+}
+
+test('both Warlord cannons approach at chest height and release without a last-frame jump',ctx=>{
+  const layer=withLayer(ctx), design=rangeRig('warlord',[null,'cannon','cannon']);
+  const battle=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+  battle.spawnBlock(0,1,design,1,[{x:48,y:60}]);
+  battle.spawnBlock(1,2,design,1,[{x:48,y:45}]);
+  const {byId,view}=trackingView(layer,battle);
+  const actor=view.bu.get(0),rig=actor.rig as Rig, target=view.bu.get(1).rig as Rig;
+  const sequence=[...battle.units].reverse(), prior:Vector3[]=[];
+  const fired=new Set<number>();
+  for(let frame=0;frame<180 && fired.size<2;frame++){
+    view.alpha=frame%3/3;
+    if(frame%3===0){
+      battle.step();
+      view.prevTick=battle.tick-1;
+      view.curTick=battle.tick;
+      view.prevU=view.curU;
+      view.curU=new Map(battle.units.map(u=>[u.id,{x:u.x,y:u.y,angle:u.angle,mounts:u.mounts.map(m=>m.angle)}]));
+      for(const e of battle.events)if(e.t==='fire' && e.unit===0){
+        view.handleEvent(e,byId);
+        fired.add(e.mount);
+      }
+    }
+    for(const u of sequence)view.poseUnit(u,view.bu.get(u.id),DT/3,byId);
+    for(const slot of [1,2]){
+      const tube=view.lastBarrel.get(slot)??0;
+      const axis=rig.muzzleDir(slot,new Vector3(),tube)!;
+      if(prior[slot])assert.ok(prior[slot].angleTo(axis)<.025,'jump on frame '+frame);
+      prior[slot]=axis;
+      if(!fired.has(slot))continue;
+      const order=actor.fireLines[slot], tip=rig.muzzleWorld(slot,new Vector3(),tube)!;
+      const plate=order.release.plate;
+      assert.ok(plate.point.y>target.height*.55 && plate.point.y<target.height*.92);
+      assert.ok(tip.distanceTo(plate.point)<=MODULE_BY_ID.get('cannon')!.range!*RANGE_KEEP);
+      assert.equal(rig.blocked(slot),false);
+      assert.ok(axis.angleTo(order.point.clone().sub(tip))<1e-5);
+    }
+    view.time+=DT/3;
+    view.muzzleQueue.length=0;
+  }
+  assert.deepEqual(fired,new Set([1,2]));
+  for(const v of view.bu.values())layer.release(v.rig);
+});
+
 test('a short burst stays on the near leg while a Titan shifts its weight',ctx=>{
   const layer=withLayer(ctx);
-  const noop=()=>{};
   for(const id of ['inferno','napalm','twin30','minigun','ac40']){
     const design=installation(id), slot=design.mounts.indexOf(id);
     const battle=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
     battle.spawnBlock(0,1,design,1,[{x:48,y:52}]);
     battle.spawnBlock(1,2,rangeTarget(false),1,[{x:48,y:47-MODULE_BY_ID.get(id)!.range!}]);
-    const byId=new Map(battle.units.map(u=>[u.id,u]));
-    const view=Object.assign(Object.create(FieldView3D.prototype),{
-      battle,viewerSide:0,time:0,cam:{k:50},alpha:1,prevU:new Map(),curU:new Map(),bu:new Map(),
-      layer:{acquire:layer.acquire.bind(layer),submit:noop},ruts:{stamp:noop},spin:new Map(),
-      fx:{lod:0,burning:noop,primeProjector:noop,trackDust:noop},offscreen:()=>false,
-      trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:noop,
-      lastBarrel:new Map(),shotFrom:new Map(),shotBarrels:new Map(),afterPose:[],muzzleQueue:[],closeJets:[],
-    });
-    for(const u of battle.units)view.bu.set(u.id,view.acquireActor(u));
+    const {byId,view}=trackingView(layer,battle);
     const actor=view.bu.get(0),rig=actor.rig as Rig;
     // Present the walking receiver first, as the renderer does for
     // large targets. Follow every 60 Hz pose up to first contact.
@@ -216,6 +264,19 @@ test('peer sights respect foreground arms, hard stops, reach and the size of the
   assert.equal(sight(body,1.8)?.mesh,1);
   assert.equal(sight(body,undefined,9)?.mesh,1);
   assert.equal(sight(body,undefined,0,{elevation:()=>.024} as unknown as Rig['turrets'][number])?.mesh,1);
+  // A pending order can sight the chest, but the release is restricted
+  // to the closer knee. Leave a fed wound alone until the stream ends.
+  const lock=new PlateTarget();
+  const track=(tick:number,reach:number,feed=0,preaim=false)=>
+    lock.track(3,body,from,tick,undefined,reach,feed,undefined,Math.PI,body,preaim)!;
+  assert.equal(track(1,9,0,true).mesh,0);
+  const knee=track(1,9);
+  assert.equal(knee.mesh,1);
+  assert.ok(knee.point.distanceTo(from)<9);
+  assert.equal(track(7,12,1),knee);
+  assert.equal(track(13,12).mesh,0);
+  assert.equal(track(14,9).mesh,1);
+  assert.equal(knee.mesh,1);
   meshes[2].position.y=2.8;
   root.updateMatrixWorld(true);
   assert.equal(sight(body)?.mesh,2);

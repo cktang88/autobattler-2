@@ -1829,10 +1829,14 @@ export class FieldView3D implements BattleView {
        (ceiling===undefined || line.terminal.point.y<=ceiling+(this.surface?.height(victim.x,victim.y)??0)))return line.terminal;
     if(!trackArmor(shooter.rig,target,this.cam.k,optical))return;
     const lock=(shooter.locks??=[])[slot]??=new PlateTarget();
-    let reach=0,feed=0;
+    let reach=0,feed=0,preaim=false;
     if(!optical && source && !source.flying && target.tpl.walks){
       const id=source.mounts[slot]?.moduleId, def=id && MODULE_BY_ID.get(id);
       if(def && def.range && def.projectile && DIRECT_FLIGHT.has(def.projectile)){
+        // Train on the fighting compartment during the approach. A live
+        // projectile or a fuel stream still needs a plate within reach.
+        preaim=def.projectile!=='flame' && source.mounts[slot].target<0 &&
+          this.battle?.preaimTarget(source.id,slot)===victim.id;
         const range=def.range*source.stats.rangeMult;
         if(def.projectile==='flame' && this.fedPlate(source.id*16+slot,victim))
           feed=fuelInset(target);
@@ -1856,7 +1860,7 @@ export class FieldView3D implements BattleView {
         }
       }
     }
-    const site=lock.track(victim.id,target,_pin,this.curTick,ceiling,reach,feed,gun,shooter.rig.root.rotation.y,shooter.rig);
+    const site=lock.track(victim.id,target,_pin,this.curTick,ceiling,reach,feed,gun,shooter.rig.root.rotation.y,shooter.rig,preaim);
     if(site && withinStops(shooter.rig,slot,_pin,site.point,target.root.position))return site;
   }
 
