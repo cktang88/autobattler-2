@@ -115,6 +115,9 @@ function twinGuide(gun:Group,far:boolean){
       c.rod('steel',[1414,-119,115],[1414,119,115],31,31,6)
       continue
     }
+    // Sight along opposite sides of the stack from the fixed guide.
+    c.rod('steel',[1410,y,65],[1410,y,119],33,34,12)
+    c.optic(1482,y,107,23,'glass')
     // Only the outer halves have room for the extra armour shell.
     m.casing('armor',y,0,s<0?Math.PI:0,2.84,
       [[457,119],[476,141],[555,153],[622,144],[703,129],[711,118]],s*26,12)
@@ -157,6 +160,35 @@ function twinGuide(gun:Group,far:boolean){
   m.seal()
 }
 
+// Each muzzle reference mirror follows its own tube. The opposite
+// hoods keep the two independent strokes visible from above. Mount the
+// collar ahead of the guide even when the slide is at full setback.
+function mirror(slide:Group,far:boolean,s:number){
+  const m=projectorWorks(far).section(slide),c=m.sides(s),y=119*s
+  if(far){
+    c.stock('steel',[[784,y-23,y+26,25,65],[804,y-34,y+54,47,86],[851,y-15,y+33,28,67]],0)
+    m.seal()
+    return
+  }
+  // A split saddle wraps the tube between its two retaining bands.
+  // Its lower jaw carries the mirror even with the hood removed.
+  m.casing('steel',y,0,s*Math.PI/2,5.76,[[775,46],[781,61],[845,62],[850,46]],0,22)
+  c.stock('steel',[[787,y-18,y+18,26,64],[800,y-35,y+32,45,88],
+    [825,y-29,y+31,44,86],[852,y-14,y+14,24,67]],.19)
+  c.stock('steel',[[783,y-42,y-24,37,81],[799,y-52,y-19,46,88],
+    [828,y-48,y-26,33,68],[843,y-37,y-23,21,61]],.18)
+  c.stock('armor',[[783,y+33,y+48,33,68],[794,y+39,y+65,63,68],
+    [820,y+40,y+66,64,68],[846,y+37,y+51,29,54]],.23)
+  c.rod('steel',[802,y,107],[788,y,107],29,28,12)
+  c.rod('trim',[789,y,107],[786,y,107],21,19,12)
+  c.rod('glass',[787,y,107],[785,y,107],15,15,12)
+  for(const x of [799,822]){
+    c.rod('steel',[x,y+27,93],[x,y+68,93],10,9,8)
+    c.rod('trim',[x,y+67,93],[x,y+72,93],6,6,6)
+  }
+  m.seal()
+}
+
 export function bridgeGun(id:string,side:number,far:boolean){
   const twin=id==='twin120',fast=id==='autocannon',hot=id==='plasma'
   if(!twin&&!hot&&!fast&&id!=='cannon75')return
@@ -185,9 +217,11 @@ export function bridgeGun(id:string,side:number,far:boolean){
     twinGuide(gun,far)
     const pair=smoothbore('twin120',far,'stack')
     gun.userData.boreDiameter=pair.userData.boreDiameter
-    for(const slide of [...pair.children]){
+    for(const slide of [...pair.children] as Group[]){
+      const muzzle=slide.getObjectByName('muzzle')!
+      mirror(slide,far,Math.sign(muzzle.position.y))
       slide.scale.x=2.332
-      slide.getObjectByName('muzzle')!.position.x=2.332
+      muzzle.position.x=2.332
       gun.add(slide)
     }
     return gun
