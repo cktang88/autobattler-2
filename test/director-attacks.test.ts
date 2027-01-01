@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BattleDirector, type Shot } from '../src/client/render3d/director.ts';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
-import { nextAttack, type AttackTrack } from '../src/client/render3d/attackTrack.ts';
+import { nextAttack, AttackTrack } from '../src/client/render3d/attackTrack.ts';
 import { Battle } from '../src/shared/sim/battle.ts';
-import { DT } from '../src/shared/sim/types.ts';
+import { DT, type SimUnit } from '../src/shared/sim/types.ts';
 import { STARTER_DESIGNS } from '../src/shared/starters.ts';
 import { smartDeploy } from '../src/shared/smartdeploy.ts';
 import type { Side } from '../src/shared/types.ts';
@@ -31,6 +31,7 @@ function follow(b:Battle,viewer:Side,stride=1,rate=1){
   let begin=0, source=-1, launch=0, round=-1, stop=0, arrival=0;
   let shot:Shot|undefined, nearest=Infinity, maxPan=0, landed:Shot|undefined;
   let x=0,y=0,shots=0,fire=0,stayed=0;
+  let peakPitch=0;
   let lastTake=-100,prior=0;
   while(!b.done && b.tick<340){
     b.step();
@@ -59,6 +60,8 @@ function follow(b:Battle,viewer:Side,stride=1,rate=1){
       const p=b.projectiles.find(p=>p.id===round)!;
       assert.ok(p);
       assert.equal(p.src,source);
+      peakPitch=Math.max(peakPitch,s.minPitch);
+      if(a.kind==='artillery' && shots===0)assert.ok(s.liftRate!>8);
       shots++;
       nearest=Math.min(nearest,Math.hypot(p.x-s.x,p.y-s.y));
     }
@@ -70,6 +73,8 @@ function follow(b:Battle,viewer:Side,stride=1,rate=1){
   }
   assert.ok(fire>begin && launch>=fire && launch<fire+stride);
   assert.ok(arrival>launch && landed);
+  assert.ok(peakPitch<.46 && peakPitch>landed.minPitch+.1,'level out after the descent');
+  assert.equal(landed.liftRate,undefined);
   assert.ok(Math.hypot(landed.x-x,landed.y-y)<1.25,'camera missed the actual blast');
   assert.ok(maxPan<.24,'a discontinuity in the ground path');
   assert.ok(nearest<1.4 && shots>3);
@@ -95,6 +100,26 @@ test('a long shot leaves the artillery position, follows the shell and hands bac
     assert.ok(Math.hypot(run.after.x-run.x,run.after.y-run.y)<13);
     assert.notEqual(run.after.design.chassis,'longarm');
   }
+});
+
+test('a visible titan ahead of a clear gun sends the tracking camera down the opposite side',()=>{
+  const actor=(id:number,x:number,y:number,size:number,side:Side)=>({
+    id, x, y, alive:true, side, stats:{size,speed:1}, flying:false,
+  } as SimUnit);
+  const source=actor(0,53,86,3,0), target=actor(1,53,40,1,1), walker=actor(2,58,78,5,1);
+  const b={units:[source,target,walker],tick:0,projectiles:[]} as unknown as Battle;
+  const scene={distance:(field:number)=>field*1.74,wrecks:()=>[],
+    hull:(id:number)=>id===walker.id ? [-4,5,0,12,-4,4] as const : undefined};
+  const lens=()=>{
+    const track=new AttackTrack({source,target,kind:'artillery',eta:1,mount:0},b,0,scene,1);
+    return track.shot(b,0,3)!;
+  };
+  assert.ok(lens().yaw>0);
+  walker.cloaked=true;
+  const hidden=lens();
+  assert.ok(hidden.yaw<0);
+  walker.x-=10;
+  assert.deepEqual(lens(),hidden);
 });
 
 test('neither a hidden gun crew nor a hidden target gives the camera a bearing',()=>{

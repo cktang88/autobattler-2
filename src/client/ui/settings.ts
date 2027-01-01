@@ -63,12 +63,12 @@ export function settingsScreen(app: App): Screen {
             const host = h('span');
             const draw = () => host.replaceChildren(kit.toggle({
               label: 'Tilted battlefield camera', on: s.tilt !== false,
-              title: 'A slight 3D tilt of the field; off = straight top-down view',
+              title: 'Tilt the manual camera or look straight down',
               onChange: (v) => { s.tilt = v; saveSettings(s); sfx('click'); draw(); },
             }));
             draw();
             return host;
-          })(), h('span.muted', null, 'A slight 3D tilt of the battlefield; turn off for a flat top-down view')),
+          })(), h('span.muted', null, 'Turn off for a top-down view. Action Cam uses its own angles.')),
           h('div.setting.check', null, (() => {
             const host = h('span');
             const draw = () => host.replaceChildren(kit.toggle({

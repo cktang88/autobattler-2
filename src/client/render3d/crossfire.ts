@@ -61,7 +61,6 @@ const level=(u:SimUnit)=>u.flying ?
  * the ground target independently of the distance between them. */
 export class Crossfire {
   private readonly aim:number;
-  private readonly flank:number;
   private readonly sign:number;
   private readonly near;
   private readonly far;
@@ -81,18 +80,49 @@ export class Crossfire {
     const dx=b.x-a.x,dy=b.y-a.y;
     const d=Math.hypot(dx,dy);
     this.aim=Math.atan2(this.sign*dx,-this.sign*dy);
-    this.sweep=a.flying||b.flying ? .77 : Math.max(.42,1.23-.033*d);
-    // Keep left and right consistent across the landing and return shot.
-    this.flank=start && Math.abs(angleDiff(this.aim+this.sweep,start.yaw))<
-      Math.abs(angleDiff(this.aim-this.sweep,start.yaw)) ? 1 : -1;
-    this.pitch=a.flying?.5:b.flying?.22:d>18?.17:.29;
+    this.pitch=a.flying ? .215 : b.flying ? .14 : d>18 ? .125 : .187;
+    const offset=a.flying||b.flying ? .88 : Math.max(.42,1.23-.033*d);
+    // Keep the screen direction from the preceding shot. If the same
+    // engagement continues, move between a profile and an over-shoulder.
+    const turn=start ? angleDiff(start.yaw,this.aim) : -1;
+    const flank=turn>0 ? 1 : -1;
+    const repeat=!!start?.field && Math.abs(Math.abs(turn)-offset)<.28;
+    const sweep=repeat ? (offset>.81 ? .49 : 1.18) : offset;
+    this.sweep=flank*sweep;
+    // A castle or cliff behind the defender can force a near-vertical
+    // view. Stage the exchange along the wall, or from the other end.
+    const perimeter=scene.perimeter;
+    if(perimeter){
+      const climb=(arc:number)=>{
+        let rise=0;
+        for(const blend of [0,.5,1]){
+          const shot=this.compose(a,b,blend,arc), r=scene.distance(shot.field);
+          const edge=perimeter(shot.x,shot.y,-this.sign*Math.sin(shot.yaw),this.sign*Math.cos(shot.yaw),r,shot.lift);
+          rise=Math.max(rise,edge-shot.minPitch);
+        }
+        return rise;
+      };
+      let cost=climb(this.sweep);
+      if(cost>.075){
+        for(const arc of [flank*.48,flank*1.35,flank*2.13,-flank*sweep,-flank*1.35,-flank*2.13]){
+          const score=climb(arc)+.05*Math.abs(sweep-Math.abs(arc))+(arc*flank<0 ? .105 : 0);
+          if(score<cost){this.sweep=arc;cost=score;}
+        }
+      }
+    }
   }
 
   shot(a:SimUnit,b:SimUnit,age:number):Shot {
-    const near=this.scene.drawn?.(a)??a,far=this.scene.drawn?.(b)??b;
     const blend=.5-.5*Math.cos(Math.PI*Math.min(1,age/5.8));
-    const yaw=this.aim+this.flank*(this.sweep+.13-.23*blend);
-    const pitch=this.pitch+.054*(1-blend);
+    const shot=this.compose(a,b,blend,this.sweep);
+    this.opening=false;
+    return shot;
+  }
+
+  private compose(a:SimUnit,b:SimUnit,blend:number,arc:number):Shot {
+    const near=this.scene.drawn?.(a)??a,far=this.scene.drawn?.(b)??b;
+    const yaw=this.aim+arc+Math.sign(arc)*(.16-.29*blend);
+    const pitch=this.pitch+.088*(1-blend);
     const amount=.36+.09*blend;
     const dx=far.x-near.x, dy=far.y-near.y;
     const x=near.x+dx*amount,y=near.y+dy*amount;
@@ -114,8 +144,6 @@ export class Crossfire {
     };
     const field=Math.max(4.5,fit(-amount,this.near.half,this.near.radius),
       fit(1-amount,this.far.half,this.far.radius))*(1.19-.19*blend);
-    const cut=this.opening;
-    this.opening=false;
-    return {x,y,yaw,lift,field,zoom:8,minField:field,minPitch:pitch,cut};
+    return {x,y,yaw,lift,field,zoom:8,minField:field,minPitch:pitch,cut:this.opening};
   }
 }

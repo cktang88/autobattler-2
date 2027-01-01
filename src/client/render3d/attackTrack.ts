@@ -132,6 +132,8 @@ export class AttackTrack {
     this.startField=this.width*Math.max(air ? 5.7 : 4.5,1.17*reach,1.65*height);
     const sign=viewer===0 ? 1 : -1;
     this.yaw=Math.atan2(sign*this.axis.x,-sign*this.axis.y);
+    const reachToTarget=distance(u,t);
+    const boom=scene?.distance(Math.max(this.startField,6.5*this.width))??0;
     // Pick the open quarter once, never turn round when a vehicle
     // crosses the camera. Blind-side actors must not influence this.
     const cost=(dir:number)=>{
@@ -140,6 +142,20 @@ export class AttackTrack {
       const ux=Math.cos(angle)*u.stats.speed, uy=Math.sin(angle)*u.stats.speed;
       for (const v of b.units){
         if(v===u || !shown(v,viewer))continue;
+        // The eye passes the next rank after the shell leaves. A titan
+        // ahead of a clear muzzle can still swallow the camera. Check the
+        // strip from the path of the round out to the moving lens.
+        if(!air && !v.flying && v.stats.size>=4 && boom){
+          const h=scene?.hull(v.id);
+          const dx=v.x-u.x, dy=v.y-u.y;
+          const ahead=dx*this.axis.x+dy*this.axis.y;
+          const lateral=dir*(dx*this.axis.y-dy*this.axis.x);
+          if(h && h[3]>this.deck+.18*boom && ahead>0 && ahead<reachToTarget){
+            const radius=Math.max(-h[0],-h[4],h[5])+.7;
+            const gap=Math.max(0,-lateral,lateral-.84*boom);
+            total+=35*Math.max(0,1-gap/radius);
+          }
+        }
         const x=sign*(v.x-u.x), y=sign*(v.y-u.y);
         const back=-x*Math.sin(a)+y*Math.cos(a);
         const across=x*Math.cos(a)+y*Math.sin(a);
@@ -160,7 +176,7 @@ export class AttackTrack {
           const dz=altitude(v)-this.altitude*(1-q*q);
           const b=this.yaw+dir*attackAngle(true,q,1);
           const depth=dy*Math.cos(b)-dx*Math.sin(b);
-          const up=dz-depth*(.17+.44*ease(q));
+          const up=dz-depth*Math.tan(attackPitch(true,q));
           const right=dx*Math.cos(b)+dy*Math.sin(b);
           total+=2.3*Math.max(0,.8*v.stats.size+.83-Math.hypot(up,right));
         }
@@ -234,10 +250,12 @@ export class AttackTrack {
       const t=ease((age-this.settled)/1.75);
       const to=this.phase==='lost' ? last : this.arrival;
       const field=mix(last.field,Math.max(7.4*this.width,last.field*1.13),t);
-      return this.last={...last,cut:false,field,
+      return this.last={...last,cut:false,field,liftRate:undefined,
         x:mix(last.x,to.x,ease((age-this.settled)*3.4))+this.axis.x*t*.74,
         y:mix(last.y,to.y,ease((age-this.settled)*3.4))+this.axis.y*t*.74,
-        yaw:last.yaw+this.side*.13*t, minPitch:last.minPitch+.062*t,
+        // Go down with the shock front and let the next rank emerge in
+        // depth. Hold the elevation on an unobserved interception.
+        yaw:last.yaw+this.side*.19*t, minPitch:mix(last.minPitch,this.phase==='lost'?last.minPitch:.205,t),
         lift:mix(last.lift,this.phase==='lost'?last.lift:1.17,t)};
     }
     const q=this.progress;
@@ -256,14 +274,23 @@ export class AttackTrack {
       x,y,
       yaw:this.yaw+this.side*attackAngle(air,q,close),zoom:8,field,minField:0,
       lift:Math.max(.82,height*(1-.16*turn)+.69*turn-ground-1.3*reveal*(1-turn)),
-      minPitch:air ? mix(.16,.52,reveal) : mix(.205,.56,ease((q-.17)/.78)),cut:!this.last,
+      // A shell can climb a full frame before the regular dolly catches
+      // up. Follow its height promptly, easing out approaching the apex.
+      liftRate:air ? undefined : mix(11,4,ease(q/.48)),
+      minPitch:attackPitch(air,q),cut:!this.last,
     };
   }
+}
+
+function attackPitch(air:boolean,q:number) {
+  // Look down between the wings for the release, then flatten out
+  // before the flash so it separates vertically from the escaping jet.
+  return air ? mix(.16,.42,ease(q/.55))-.155*ease((q-.56)/.44) : mix(.205,.375,ease((q-.17)/.78));
 }
 
 // Swing out of the jet wash for the hit. An end-on view can put a
 // wingman's exhausts directly over the ground burst.
 function attackAngle(air:boolean, q:number, close:number) {
   const exit=ease((q-.64)/.36);
-  return (air ? mix(1.22,.79,ease(q/.77))+.2*exit : mix(.96,.83,ease(q/.64))+.21*exit)-.1*close;
+  return (air ? mix(1.22,.79,ease(q/.77))+.16*exit : mix(.96,.83,ease(q/.64))+.21*exit)-.1*close;
 }

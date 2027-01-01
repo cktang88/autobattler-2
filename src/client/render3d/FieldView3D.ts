@@ -922,6 +922,8 @@ export class FieldView3D implements BattleView {
   /** ground foreshortening at the current zoom (the pitch eases lower as you zoom in) */
   private get ayNow(): number { return this.cam.ayAt(this.cam.k); }
   get tilted(): boolean { return this.tiltOn; }
+  // Action Cam owns the lens until manual input restores the player's view.
+  private get angled(): boolean { return this.tiltOn || !!this.director; }
   setTilt(on: boolean): void {
     if (on === this.tiltOn) return;
     this.tiltOn = on;
@@ -1196,13 +1198,13 @@ export class FieldView3D implements BattleView {
    *  viewer's side at ELEV, at the distance where one cell spans k CSS px across the centre. Cached per state. */
   private placeCamera(): void {
     const c = this.cam, k = c.k;
-    const a = this.camAt, tilt = this.tiltOn ? (this.battle ? 2 : 1) : 0;
+    const a = this.camAt, tilt = this.angled ? (this.battle ? 2 : 1) : 0;
     if (a[0] === c.cx && a[1] === c.cy && a[2] === k && a[3] === this.cssW && a[4] === this.cssH && a[5] === tilt && a[6] === this.viewerSide && a[7] === c.yaw) return;
     a[0] = c.cx; a[1] = c.cy; a[2] = k; a[3] = this.cssW; a[4] = this.cssH; a[5] = tilt; a[6] = this.viewerSide; a[7] = c.yaw;
     const t = this.toVisual(c.cx, c.cy); // symmetric: visual centre -> world centre
     // Only the opt-in director may look above the horizon. Deployment
     // and manual zoom keep a valid ground ray at every screen corner.
-    const height = (this.tiltOn ? this.lensHeight : 0) + (this.surface?.height(t.x,t.y) ?? 0);
+    const height = this.lensHeight + (this.surface?.height(t.x,t.y) ?? 0);
     const s = this.viewerSide === 1 ? -1 : 1;
     const D = this.cssH / (2 * k * Math.tan((FOV * Math.PI) / 360));
     // Look slightly up at the bearing from below it. On portrait screens
@@ -1212,7 +1214,7 @@ export class FieldView3D implements BattleView {
     const drop = Math.min(.028, .44 * height / D);
     const lowPitch = this.minTakePitch - drop*(1-THREE.MathUtils.smoothstep(this.minTakePitch,0,.05));
     const pitch = Math.max(this.minTakePitch, pitchAt(k / c.minK, !!this.battle));
-    const desired = this.tiltOn ? lerp(pitch,lowPitch,this.lowTake) : Math.PI / 2 - 1e-3;
+    const desired = this.angled ? lerp(pitch,lowPitch,this.lowTake) : Math.PI / 2 - 1e-3;
     this.camera.aspect = this.cssW / Math.max(1, this.cssH);
     this.camera.near = Math.max(0.5, D * 0.05);
     this.camera.far = D * 4 + 300;
@@ -1303,12 +1305,12 @@ export class FieldView3D implements BattleView {
     const fog = this.scene.fog as THREE.Fog | null;
     if (fog) {
       const D = this.cssH / (2 * k * Math.tan((FOV * Math.PI) / 360));
-      const close = this.battle && this.tiltOn ? clamp((k / c.minK - 2) / 6, 0, 1) : 0;
+      const close = this.battle && this.angled ? clamp((k / c.minK - 2) / 6, 0, 1) : 0;
       fog.near = D * lerp(.86, 1, close);
       fog.far = lerp(D * 2.86, D + 36 + D * .36, close);
       // Reuse the existing kicker for the second break in the cloud bank.
       // Keep the ordinary tactical camera and map lighting at full fill.
-      const low = this.tiltOn && this.battle ? this.lowTake : 0;
+      const low = this.battle ? this.lowTake : 0;
       this.scene.environmentIntensity = this.mapFill * (1 - .35 * low);
       this.stage.hemi.intensity = .30 - .16 * low;
       const back = this.stage.back;
@@ -1395,7 +1397,7 @@ export class FieldView3D implements BattleView {
     this.scene.userData.fieldTime = this.battle ? this.rt*DT : 0;
     this.scene.userData.reflectDeck = !!this.battle && this.map.id==='bastion' &&
       this.level<=1 && this.camera.position.y<33 && this.cam.k/this.cam.minK>2.7;
-    const lens=this.battle && this.tiltOn && this.level<2
+    const lens=this.battle && this.angled && this.level<2
       ? THREE.MathUtils.smoothstep(this.cam.k/this.cam.minK,3.6,8.2)*(1-THREE.MathUtils.smoothstep(this.camera.matrixWorld.elements[9],.58,.95))
       : 0;
     this.post.setBattleLens?.(lens,this.cam.k/this.cssH,this.flashScale);
@@ -1715,14 +1717,13 @@ export class FieldView3D implements BattleView {
       if (shot) {
         this.cam.tyaw = shot.yaw;
         if (shot.cut) this.cam.yaw = shot.yaw;
-        const low = this.tiltOn && shot.field > 0;
-        const mix = shot.cut ? 1 : 1 - Math.exp(-takeDt*4);
-        this.lowTake = lerp(this.lowTake,low ? 1 : 0,mix);
-        this.minTakePitch = shot.minPitch;
-        this.lensHeight = lerp(this.lensHeight,this.tiltOn ? shot.lift : 0,mix);
+        const mix = shot.cut ? 1 : 1 - Math.exp(-takeDt*(shot.liftRate??4));
+        this.lowTake = lerp(this.lowTake,1,mix);
+        this.minTakePitch = shot.pitch ?? shot.minPitch;
+        this.lensHeight = lerp(this.lensHeight,shot.lift,mix);
         // Back off on portrait screens to keep the gun and rear legs in frame.
         const span = this.directorSpan()/this.cam.minK;
-        const zoom = low ? span/shot.field : shot.minField ? Math.min(shot.zoom,span/shot.minField) : shot.zoom;
+        const zoom = shot.field > 0 ? span/shot.field : shot.minField ? Math.min(shot.zoom,span/shot.minField) : shot.zoom;
         this.focusOn(shot.x, shot.y, zoom, shot.cut);
       }
     }

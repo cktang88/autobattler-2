@@ -6,7 +6,7 @@ import { flyHeight } from '../../shared/sim/flightBank.ts';
 import type { BattleEvent, SimProjectile, SimUnit } from '../../shared/sim/types.ts';
 import type { Side } from '../../shared/types.ts';
 import { angleDiff } from '../render/camera.ts';
-import { FOV, pitchAt } from './view3d.ts';
+import { FOV } from './view3d.ts';
 import { AttackTrack, nextAttack } from './attackTrack.ts';
 import { Crossfire, lastDefence } from './crossfire.ts';
 
@@ -37,6 +37,10 @@ const ease = (t: number) => .5 - .5*Math.cos(Math.PI*Math.min(1,t));
 export interface Shot {
   x: number; y: number; yaw: number; zoom: number;
   field: number; minField: number; lift: number; minPitch: number; cut: boolean;
+  /** Tracking angle independent of tactical zoom. Fixed-field portraits use minPitch directly. */
+  pitch?: number;
+  /** Vertical tracking response per second for fast ballistic motion. */
+  liftRate?: number;
 }
 const lowStart = 2.41;
 const lowRate = .036;
@@ -84,6 +88,9 @@ export class BattleDirector {
   private bridgeRise?: number;
   private minPitch = 0;
   private orbit = 1;
+  private rake = 0;
+  private advancing = false;
+  private crowd = 0;
   private shoulder = false;
   private aim = 0;
   private takes = 0;
@@ -110,9 +117,9 @@ export class BattleDirector {
   private sweepAngle(age: number) {
     if (this.duel) return this.duel.lens.sweep(age);
     if (this.low) return lowStart - age*lowRate;
-    if (this.flank) return this.flankAngle + .14 - age*.039;
+    if (this.flank) return this.rake + this.flankAngle + .14 - age*.039;
     // Open out toward the firing arm as the camera moves closer.
-    return this.shoulder ? .82 + age*.046 : .54 - age*.046;
+    return this.rake + (this.shoulder ? .82 + age*.046 : .54 - age*.046);
   }
 
   private reach(lead: SimUnit) {
@@ -134,7 +141,14 @@ export class BattleDirector {
       lift: low ? (titan ? 2.25 : 1.3) : 0,
       minField: 0,
     };
-    const hull = opening || unit.flying || unit.stats.size < 4 ? undefined : this.scene?.hull(unit.id);
+    if (!low && unit.flying) {
+      shot.lift = .7*(.4 + flyHeight(unit.stats.size,unit.design?.mobility==='jet'));
+    }
+    const hull = opening || unit.flying ? undefined : this.scene?.hull(unit.id);
+    if (!low && !unit.flying && unit.stats.size < 4) {
+      if (unit.moving) shot.lift = .48*(hull?.[3] ?? unit.stats.size*.45);
+      return shot;
+    }
     if (!hull) return shot;
     const [x0,x1,,height,z0,z1] = hull;
     const span = Math.max(x1 - x0, z1 - z0);
@@ -149,7 +163,7 @@ export class BattleDirector {
       shot.lift = Math.max(shot.lift, .5*height);
     } else {
       shot.minField = Math.max(.86*span, 1.26*height + loss);
-      shot.lift = .47*Math.max(0, height - 3);
+      shot.lift = .43*height;
     }
     return shot;
   }
@@ -341,14 +355,52 @@ export class BattleDirector {
     }
   }
 
+  /** Try both shoulders and a wider tracking arc before climbing above
+   * a crowded rank. Refit the pan for each arc and lock it at the cut. */
+  private planSweep(lead:SimUnit, cast:readonly {unit:SimUnit}[], side:number, target?:SimUnit) {
+    const preferred=this.orbit, pan=this.pan, framing=this.framing;
+    // A tall viewport backs the camera away, compressing the depth
+    // between actors. Look farther along the line of fire there.
+    const scene=this.scene;
+    const field=(scene?.span?.()??0)/this.zoom(lead);
+    const portrait=scene && field>0 && scene.distance(field)*2*halfAngle>field*1.3;
+    const narrow=portrait && target && Math.hypot(target.x-lead.x,target.y-lead.y)>4;
+    const shoulderOffset=this.flank ? -.53 : this.shoulder ? -.21 : -.165;
+    const base=narrow ? shoulderOffset : 0;
+    const trial=(orbit:number,rake:number)=>{
+      this.orbit=orbit;
+      this.rake=rake;
+      this.pan={...pan};
+      this.framing={...framing};
+      this.fitPan(lead,side);
+      const {pitch,edge}=this.clearPitch(lead,cast,side);
+      const cost=Math.max(pitch,edge)+(orbit===preferred ? 0 : .065)+.08*Math.abs(rake);
+      return {cost,orbit,rake,pan:this.pan,framing:this.framing,pitch};
+    };
+    let best=trial(preferred,base);
+    if(best.cost>.31 && field>0) {
+      const alternate=this.flank||this.shoulder ? shoulderOffset : this.advancing ? .38 : .69;
+      const offset=base ? 0 : alternate;
+      for(const [dir,rake] of [[-preferred,base],[preferred,offset],[-preferred,offset]]) {
+        const view=trial(dir,rake);
+        if(view.cost<best.cost)best=view;
+      }
+    }
+    this.orbit=best.orbit;
+    this.rake=best.rake;
+    this.pan=best.pan;
+    this.framing=best.framing;
+    this.minPitch=best.pitch;
+  }
+
   /** Reserve a sightline through the whole sweep once. A long pan moves
    * the lens, but the ray at the subject's feet barely shifts. Testing
    * the full pan width there sends a clear flank straight overhead. */
   private clearPitch(lead: SimUnit, cast: readonly {unit:SimUnit}[], side: number) {
-    if (!this.scene) return 0;
+    if (!this.scene) return {pitch:0,edge:0};
     const field = Math.max(this.framing.minField, (this.scene.span?.() ?? 0)/this.zoom(lead));
     const reach = side*this.reach(lead);
-    let pitch = 0;
+    let pitch = 0, edge = 0;
     for (let t=0;t<=1;t+=.5) {
       const yaw = this.aim + this.orbit*this.sweepAngle(t*takeLength);
       const rx = side*Math.cos(yaw), ry = side*Math.sin(yaw);
@@ -356,6 +408,7 @@ export class BattleDirector {
       const px = reach*Math.sin(this.aim)+wide*this.pan.x;
       const py = -reach*Math.cos(this.aim)+wide*this.pan.y;
       const distance = this.scene.distance(field/(1-pullback*wide));
+      if(field>0)edge=Math.max(edge,this.scene.perimeter?.(lead.x+px,lead.y+py,-ry,rx,distance,this.framing.lift)??0);
       const depth = Math.max(1, distance+py*rx-px*ry);
       const slope = (px*rx+py*ry)/depth;
       for (const {unit} of cast) {
@@ -372,7 +425,7 @@ export class BattleDirector {
         pitch = Math.max(pitch, Math.atan2(hull[3]+.9-this.framing.lift, Math.max(1,along-width)));
       }
     }
-    return Math.min(pitch, Math.PI*.29);
+    return {pitch:Math.min(pitch, Math.PI*.29),edge};
   }
 
   /** The subjects can be close together while the orbiting lens crosses
@@ -386,7 +439,8 @@ export class BattleDirector {
     for (let t=.125; t<1; t+=.125) {
       const zoom = startZoom*(endZoom/startZoom)**t;
       const yaw = from.yaw + turn*t;
-      const pitch = Math.max(pitchAt(zoom,true),from.minPitch+(to.minPitch-from.minPitch)*t);
+      const initial=from.pitch??from.minPitch;
+      const pitch = initial+((to.pitch??to.minPitch)-initial)*t;
       const distance = this.scene.distance(span/zoom);
       const arm = distance*Math.cos(pitch);
       const x = from.x+(to.x-from.x)*t - side*arm*Math.sin(yaw);
@@ -614,6 +668,9 @@ export class BattleDirector {
       // tracking shot across it. In a crowd try more than one subject
       // before falling back to the wide view.
       let chosen = candidates[0];
+      this.rake = 0;
+      this.advancing = false;
+      this.crowd = 0;
       this.duel = undefined;
       this.flank = false;
       this.low = false;
@@ -728,9 +785,18 @@ export class BattleDirector {
           this.orbit *= -1;
       }
       if (!this.low && !this.planDuel(lead, cast, side, chosen.slot)) {
+        const target=b.units[lead.mounts[chosen.slot]?.target];
+        this.advancing=lead.moving && !this.flank && !lead.flying && !visible(target);
+        // Reserve a higher reveal for dense contact, when it conveys
+        // spacing that would be lost behind the first line of armor.
+        let nearby=0;
+        for(const {unit} of cast)if((unit.x-lead.x)**2+(unit.y-lead.y)**2<100)nearby++;
+        this.crowd=Math.min(1,Math.max(0,(nearby-9)/22));
         this.pan = this.planPan(lead, candidates, side, chosen.slot);
-        this.fitPan(lead, side);
-        this.minPitch = this.clearPitch(lead, cast, side);
+        // Begin among the friendly ranks, then let the opposite front
+        // enter the shot. Don't spend the opening panning over empty ground.
+        if(this.advancing)this.pan.y*=.35;
+        this.planSweep(lead,cast,side,visible(target)?target:undefined);
       }
       // Bridge nearby engagements at a deliberate pan speed. Do not
       // sweep a low lens through intervening vehicles or spin it around.
@@ -762,6 +828,14 @@ export class BattleDirector {
       zoom: this.zoom(lead)*scale,
       yaw, cut, ...this.framing, minField:this.framing.minField/scale, minPitch:this.minPitch,
     };
+    // Crane down the advancing column, rise from track height on the
+    // reverse move. A paired broadside can live closer to the ground.
+    if(!this.low){
+      const pitch=this.duel ? .075+.105*wide : lead.flying ? .13+.14*wide :
+        this.flank ? .087+.185*wide : .115+.127*wide;
+      const rise=this.advancing ? .16*ease(this.age/3)*wide : .21*wide;
+      shot.pitch=Math.max(this.minPitch,pitch+this.crowd*rise);
+    }
     if (this.reveal) {
       // Let the exchange fill the left or right third, then close back
       // on the firing mount. Pan around the eye, not around the focus:
@@ -798,11 +872,10 @@ export class BattleDirector {
       shot.yaw = from.yaw + angleDiff(shot.yaw,from.yaw)*t;
       shot.lift = from.lift + (shot.lift-from.lift)*t;
       shot.minPitch = from.minPitch + (shot.minPitch-from.minPitch)*t;
+      const initial=from.pitch??from.minPitch;
+      shot.pitch=initial+((shot.pitch??shot.minPitch)-initial)*t+4*t*(1-t)*this.bridgeRise;
       shot.zoom = a * (z/a)**t;
       shot.minField = span ? 0 : from.minField + (shot.minField-from.minField)*t;
-      if (this.bridgeRise) {
-        shot.minPitch = Math.max(shot.minPitch,pitchAt(shot.zoom,true)) + 4*t*(1-t)*this.bridgeRise;
-      }
       if (t===1) this.transition = undefined;
     }
     this.last = shot;

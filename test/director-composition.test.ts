@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BattleDirector } from '../src/client/render3d/director.ts';
+import { Crossfire } from '../src/client/render3d/crossfire.ts';
+import type { SimUnit } from '../src/shared/sim/types.ts';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 import { FOV, pitchAt } from '../src/client/render3d/view3d.ts';
 import type { Battle } from '../src/shared/sim/battle.ts';
@@ -94,7 +96,7 @@ test('two parked Skyguards exchanging fire hold both flanks between the walking 
   let shot=start;
   for(let i=0;i<135;i++) {
     const f=span/shot.zoom, d=f/(2*Math.tan(FOV*Math.PI/360));
-    const p=Math.max(shot.minPitch,pitchAt(shot.zoom,true));
+    const p=shot.pitch??shot.minPitch;
     for(const tank of [lead,target]) {
       const depth=-(tank.x-shot.x)*Math.sin(shot.yaw)+(tank.y-shot.y)*Math.cos(shot.yaw);
       const half=.8*f*(1-(depth*Math.cos(p)+(.8-shot.lift)*Math.sin(p))/d);
@@ -108,6 +110,52 @@ test('two parked Skyguards exchanging fire hold both flanks between the walking 
   }
   assert.equal(calls,checked,'clearance should be planned at the cut');
   assert.ok(shot.zoom>start.zoom*1.1 && Math.abs(shot.yaw-start.yaw)>.3);
+});
+
+test('a tracking move can show the horizon even while opening wide, then close at wheel height',()=>{
+  const lead=actor(0,48,57,2), enemy=actor(1,48,43,2,1);
+  lead.moving=true;
+  const next=camera([lead,enemy]);
+  const start=next();
+  assert.ok(start.pitch!<FOV*Math.PI/360 && start.pitch!<pitchAt(start.zoom,true));
+  assert.ok(start.lift>0);
+  let last=start;
+  for(let i=0;i<138;i++){
+    const shot=next();
+    assert.ok(!shot.cut && Math.abs(shot.pitch!-last.pitch!)<.004);
+    last=shot;
+  }
+  assert.ok(last.pitch!<.14 && last.zoom>1.6*start.zoom);
+});
+
+test('a wall behind the opening or the last defender changes the camera side before it forces a climb',()=>{
+  const lead=actor(0,48,56,2), other=actor(1,48,46,2,1);
+  const scene={
+    hull:()=>hulls[2], span:()=>span, distance:(f:number)=>f*1.74, wrecks:()=>[],
+    perimeter:(_x:number,_y:number,dx:number)=>dx>0?.91:0,
+  };
+  const director=new BattleDirector(false,scene);
+  const start=director.shot({units:[lead,other]} as unknown as Battle,0,.05)!;
+  assert.ok(Math.sin(start.yaw)>0 && start.pitch!<.3);
+  const defender=lead as unknown as SimUnit, shooter=other as unknown as SimUnit;
+  const exchange=new Crossfire({defender,shooter},scene,0);
+  for(const age of [0,1,3,5.9]){
+    const s=exchange.shot(defender,shooter,age);
+    assert.ok(Math.sin(s.yaw)>0 && s.minPitch<.3);
+    assert.equal(s.cut,age===0);
+  }
+});
+
+test('choosing Action Cam leaves the saved overhead setting intact when returning to manual control',()=>{
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    cam:{},camAt:[],tiltOn:false,
+  });
+  assert.equal(view.angled,false);
+  view.setDirector(true);
+  assert.equal(view.angled,true);
+  assert.equal(view.tilted,false);
+  view.setDirector(false);
+  assert.equal(view.angled,false);
 });
 
 test('a duel needs visible opponents, a clear flank and a stationary line of fire at the cut',()=>{
