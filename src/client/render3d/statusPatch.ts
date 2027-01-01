@@ -23,6 +23,11 @@ export class ArmorSocket {
     return this.point.copy(this.local).applyMatrix4(this.transform(rig));
   }
 
+  /** Copy a contact without inheriting a gun's future tracking orders. */
+  attach(rig:Rig, site:{mesh:number; point:Vector3}) {
+    return this.bind(rig,site.mesh,site.point);
+  }
+
   protected bind(rig:Rig, index:number, at:Vector3) {
     this.mesh=index;
     this.local.copy(at).applyMatrix4(this.transform(rig).invert());

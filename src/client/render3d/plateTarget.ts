@@ -1,0 +1,79 @@
+import { Vector3 } from 'three';
+import type { Rig } from './units-adapter.ts';
+import { ArmorSocket } from './statusPatch.ts';
+import { nearestPlate, surfaceStop } from './bore-clearance.ts';
+
+const closest=new Vector3(), ray=new Vector3(), stop=new Vector3();
+
+/** Aim from a particular bearing, never the centre of the firing squad.
+ * Query armor and running gear first. A long gun barrel should not attract
+ * every shot merely because it sticks out farther than the glacis. A weapon
+ * actually crossing the chosen line can still catch the round. */
+export function exposedPlate(rig:Rig, from:Vector3) {
+  const parts=rig.tpl.solids;
+  const body=nearestPlate(parts,rig,from,closest,-1);
+  if(body<0)return;
+  const socket=new ArmorSocket();
+  stop.copy(closest).addScaledVector(ray.subVectors(closest,from).normalize(),.035);
+  const hit=surfaceStop(parts,rig,from,stop,false);
+  socket.attach(rig,hit>=0 ? {mesh:hit,point:stop} : {mesh:body,point:closest});
+  return socket;
+}
+
+/** One lock per bearing. Retain the same point on a walking limb between
+ * surveys. A projectile already in the air keeps its own release solution
+ * when the gun crosses to another plate or a different target. */
+export class PlateTarget {
+  target=-1;
+  socket?:ArmorSocket;
+  private next=-1;
+  private side=new Vector3();
+  private last=-1;
+  private heading=0;
+
+  track(id:number,rig:Rig,from:Vector3,tick:number) {
+    const same=this.target===id && tick>=this.last;
+    const old=same ? this.socket : undefined;
+    old?.pose(rig);
+    const root=rig.root;
+    const offset=ray.subVectors(from,root.position);
+    if(old && (this.last===tick || (tick<this.next &&
+      this.side.distanceToSquared(offset)<.64 && Math.cos(root.rotation.y-this.heading)>.997)))return old;
+
+    this.target=id;
+    this.side.copy(offset);
+    this.heading=root.rotation.y;
+    this.last=tick;
+    this.next=tick+6;
+    const fresh=exposedPlate(rig,from);
+    if(fresh && old && old.point.distanceTo(from)<fresh.point.distanceTo(from)+.24){
+      // Stay on this panel through small suspension movements, unless
+      // another part has crossed the line of sight.
+      stop.copy(old.point);
+      const mesh=surfaceStop(rig.tpl.solids,rig,from,stop,false);
+      if(mesh<0 || stop.distanceToSquared(old.point)<.01)return old;
+    }
+    return this.socket=fresh;
+  }
+}
+
+/** A shoulder, low skirt or rear deck can mask the very nearest point.
+ * Keep the lane already cleared by the simulation in that case. The final
+ * traverse and barrel obstruction checks still run on the actual pose. */
+export function withinStops(shooter:Rig, mount:number, pin:Vector3, target:Vector3) {
+  const gun=shooter.turrets[mount];
+  if(!gun || gun.fixed || gun.coupled)return false;
+  const dx=target.x-pin.x, dz=target.z-pin.z;
+  const heading=Math.atan2(dz,dx)+shooter.root.rotation.y;
+  const yaw=Math.atan2(Math.sin(heading),Math.cos(heading));
+  if(gun.sweep && (yaw<gun.sweep[0]+.015 || yaw>gun.sweep[1]-.015))return false;
+  const pitch=Math.atan2(target.y-pin.y,Math.hypot(dx,dz)), c=Math.cos(yaw);
+  if(gun.depression && pitch<.018-gun.depression(c,gun.clearancePitch?.rotation.z))return false;
+  if(gun.elevation && pitch>gun.elevation(c)-.018)return false;
+  const muzzle=gun.muzzles[0];
+  if(muzzle && muzzle.parent!==gun.yaw){
+    const length=ray.setFromMatrixPosition(muzzle.matrixWorld).distanceTo(pin);
+    if(target.distanceTo(pin)<length+.09)return false;
+  }
+  return true;
+}
