@@ -14,6 +14,8 @@ export class Booster {
   readonly exposed: boolean;
   readonly nose = new Vector3();
   readonly direction = new Vector3();
+  private readonly dorsal = new Vector3(0,1,0);
+  private lastSpin?: number;
   private readonly bore = new Vector3();
   private readonly mouth = new Vector3();
   private readonly drift = new Vector3();
@@ -53,6 +55,32 @@ export class Booster {
     this.direction.copy(launch);
     this.mount = mount;
     this.tube = tube;
+    this.seat(rig);
+  }
+
+  private seat(rig: Rig | undefined) {
+    const ms = rig?.turrets?.[this.mount]?.muzzles;
+    const frame = ms?.[this.tube % ms.length]?.matrixWorld;
+    if (frame) this.dorsal.setFromMatrixColumn(frame,1).normalize();
+  }
+
+  /** Carry the rail's roll into free flight. Transport the dorsal axis
+   * through steep climbs where using world up would flip the vanes.
+   * An unguided motor can start spinning only after the tube is clear. */
+  bank(facing: Vector3, age: number, guided: boolean): Vector3 {
+    const up = this.dorsal;
+    up.addScaledVector(facing,-facing.dot(up));
+    if (up.lengthSq()<1e-7) {
+      up.set(0,0,1);
+      if(Math.abs(facing.z)>.9) up.set(0,1,0);
+      up.addScaledVector(facing,-facing.dot(up));
+    }
+    up.normalize();
+    if (!guided && this.deployment>0) {
+      if (this.lastSpin!==undefined) up.applyAxisAngle(facing,(age-this.lastSpin)*7);
+      this.lastSpin=age;
+    }
+    return up;
   }
 
   /** A replay seek can land during ejection or well after separation.
@@ -64,6 +92,7 @@ export class Booster {
     const dx = x - this.mouth.x, dz = z - this.mouth.z;
     this.detached = this.released = Math.hypot(dx, dz) >= this.length * 1.5
       && Math.hypot(dx + this.offsetX, dz + this.offsetZ) >= this.releaseDistance;
+    if(this.detached)this.dorsal.set(0,1,0);
   }
 
   /** The restored snapshot has no previous position to differentiate.
@@ -94,6 +123,7 @@ export class Booster {
         if (relative <= 1) {
           this.drift.subVectors(muzzle, this.mouth);
           if (rig.muzzleDir(this.mount, axis, this.tube)) this.bore.copy(axis);
+          this.seat(rig);
         } else {
           // A slewing turret cannot steer a detached missile sideways.
           this.drift.add(rig.root.position).sub(this.carrier);

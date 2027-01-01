@@ -2790,7 +2790,8 @@ export class FieldView3D implements BattleView {
       const center=_v3.copy(p).addScaledVector(a,-L*.5);
       const missile=st.def?.projectile==='missile';
       proj.side=record?.team;
-      proj.shell('rocket',center.x,center.y,center.z,a.x,a.y,a.z,L,D,record?.seed??0,
+      const dorsal=record?.motor?.bank(a,this.time-record.born,missile) ?? 0;
+      proj.shell('rocket',center.x,center.y,center.z,a.x,a.y,a.z,L,D,dorsal,
         this.motorLook(st,missile),1,k,clamp((d-L)/(1.7*D),0,1));
       const clearance=d-L-D*1.5;
       if(clearance<=0)continue;
@@ -3475,7 +3476,7 @@ export class FieldView3D implements BattleView {
           const look = this.motorLook(st,missile);
           const L = motor.length, D = motor.diameter, center = .5 * L;
           proj.shell('rocket', bx(center), by(center), bz(center), dx, dy, dz, L, D,
-            missile ? rec.seed : rec.seed + age * 7, look, 1, motor.visible, motor.deployment);
+            motor.bank(motor.direction,age,missile), look, 1, motor.visible, motor.deployment);
           if (motor.plumeLimit <= 0) break;
           lightMotor(this.fx,motor,bx(L),by(L),bz(L),age,dt,spread);
           if (nuke || rec.lane) {

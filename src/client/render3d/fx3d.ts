@@ -1558,13 +1558,13 @@ export class ProjLayer {
     const mode=tailClearance===undefined ? 1 : 2 + Math.max(0,Math.min(4,tailClearance));
     this.streaks.seg(ax, ay, az, bx, by, bz, w, gain * r, gain * g, gain * b, mode, tailClearance===undefined ? 1.4 : exposure);
   }
-  /** basis for a round centred at c pointing along d (len along it, diameter dia), rolled `roll` rad about its axis */
-  private basis(cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, len: number, dia: number, roll: number): THREE.Matrix4 {
+  /** The orientation is either a spin angle or the dorsal axis carried from a launcher. */
+  private basis(cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, len: number, dia: number, roll: number | THREE.Vector3): THREE.Matrix4 {
     const l = Math.hypot(dx, dy, dz) || 1;
     _x.set(dx / l, dy / l, dz / l);
-    _z.crossVectors(_x, Math.abs(_x.y) > 0.98 ? _mid.set(1, 0, 0) : _up).normalize();
+    _z.crossVectors(_x, typeof roll!=='number' ? roll : Math.abs(_x.y) > 0.98 ? _mid.set(1, 0, 0) : _up).normalize();
     _y.crossVectors(_z, _x);
-    if (roll) {
+    if (typeof roll==='number' && roll) {
       const c = Math.cos(roll), s = Math.sin(roll);
       _mid.copy(_y).multiplyScalar(c).addScaledVector(_z, s);
       _z.multiplyScalar(c).addScaledVector(_y, -s);
@@ -1580,9 +1580,8 @@ export class ProjLayer {
     c[this.nb * 3] = r; c[this.nb * 3 + 1] = g; c[this.nb * 3 + 2] = b;
     this.nb++;
   }
-  /** a big painted round (artillery / siege shell, finned bomb, rocket) centred at c, pointing along (dx,dy,dz), spun
-   *  `roll` rad about its axis; `tint` darkens / brightens the body paint (team shade) */
-  shell(shape: ShellShape, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, len: number, d: number, roll: number, look: ShellLook, tint = 1, visible = 1, deployment?: number, phase = 0): void {
+  /** A painted shell, bomb or rocket, with independent roll and luminous phase. */
+  shell(shape: ShellShape, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, len: number, d: number, roll: number | THREE.Vector3, look: ShellLook, tint = 1, visible = 1, deployment?: number, phase = 0): void {
     const set = this.shells[shape];
     if (set.n >= set.cap) return;
     set.add(this.basis(cx, cy, cz, dx, dy, dz, len, d, roll), look, tint, visible, deployment, phase);

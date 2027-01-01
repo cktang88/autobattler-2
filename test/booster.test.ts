@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { Matrix4, Vector3 } from 'three';
 import { Booster } from '../src/client/render3d/booster.ts';
 import type { Rig } from '../src/client/render3d/units-adapter.ts';
 
@@ -18,6 +18,41 @@ function launcher(exposed = false, jet = false, slewing = false) {
   const shot = new Booster(rig,0,1,lip,axis,.93,.07);
   return { rig, axis, lip, shot };
 }
+
+test('folded vanes stay seated in their own banked shoe, then follow the motor across the vertical',()=>{
+  const {rig,axis,shot}=launcher(true,true);
+  const mount=rig.turrets[0], rail=new Matrix4();
+  Object.assign(mount,{muzzles:[{matrixWorld:new Matrix4()}, {matrixWorld:rail}]});
+  for(const r of [.36,.45,.42]){
+    rail.makeRotationX(r);
+    shot.advance(rig,.31,3,0,.01);
+    assert.ok(shot.bank(axis,.01,false).distanceTo(new Vector3(0,Math.cos(r),Math.sin(r)))<1e-8);
+  }
+  shot.advance(rig,5,3,0,.37);
+  rail.makeRotationX(-.72);
+  shot.advance(rig,6,3,0,.47);
+  let prev=shot.bank(axis,.55,true).clone();
+  assert.ok(Math.abs(prev.z-Math.sin(.42))<1e-8);
+  for(let frame=1;frame<=120;frame++){
+    const theta=frame*.016;
+    const dir=new Vector3(Math.cos(theta),Math.sin(theta),0);
+    const up=shot.bank(dir,.55+frame/60,true);
+    assert.ok(Math.abs(up.dot(dir))<1e-7 && up.dot(prev)>.9998);
+    prev.copy(up);
+  }
+});
+
+test('a rocket waits until its vanes clear before spinning, including at low frame rates',()=>{
+  const {rig,axis,shot}=launcher();
+  for(const d of [.12,.35,.5,.72]){
+    shot.advance(rig,d,3,0,d/8);
+    assert.ok(shot.bank(axis,d/8,false).distanceTo(new Vector3(0,1,0))<1e-6);
+  }
+  for(const dt of [.008,.033,.095,.17]){
+    const up=shot.bank(axis,.72/8+dt,false);
+    assert.ok(up.distanceTo(new Vector3(0,Math.cos(7*dt),Math.sin(7*dt)))<1e-6);
+  }
+});
 
 test('Strike Jet advances faster than its ejected missile in the first ticks without overtaking its plume', () => {
   const { rig, lip, shot } = launcher(false,true);
