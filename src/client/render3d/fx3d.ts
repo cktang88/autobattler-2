@@ -1642,7 +1642,7 @@ class GroundFire {
             vec2 base=iA.xy+center*iA.z;
             vec3 eye=normalize(cameraPosition-vec3(base.x,.028,base.y));
             vec3 n=cross(vec3(axis.x,0.,axis.y),vec3(uWind.x,1.,uWind.y));
-            vI*=smoothstep(.075,.38,abs(dot(eye,n)));
+            vI*=smoothstep(.19,.515,abs(dot(eye,n)));
             lift=position.y*min(1.22,iA.z*1.33)*smoothstep(0.,.62,iB)*(1.16-.31*r+.18*j);
           }
           vec2 xz=iA.xy+vUv*iA.z+uWind*lift;
