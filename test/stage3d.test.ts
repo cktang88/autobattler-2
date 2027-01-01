@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { DEFAULT_YAW, OrbitCam, ZOOM_MAX, ZOOM_MIN, fitK, mountWorld, project, radiusPx, stagePitch, type V3 } from '../src/client/render3d/stage-math.ts';
-import { STAGE_HIGH, STAGE_LOW } from '../src/client/render3d/stage-math.ts';
+import { STAGE_HIGH, STAGE_LOW, turntableK } from '../src/client/render3d/stage-math.ts';
 import { FOV } from '../src/client/render3d/view3d.ts';
 
 const DEG = Math.PI / 180;
@@ -58,6 +58,29 @@ function camFor(c: OrbitCam, w: number, h: number, target: V3): THREE.Perspectiv
   cam.updateMatrixWorld();
   return cam;
 }
+
+test('the turntable fits feet, gun tips and roof under the toolbar through a full revolution', () => {
+  // Ground pads, gun and roof bounds measured from the Matriarch and Kronos.
+  for (const [focus, profile] of [
+    [1.35, [3.08,0, 3.64,2.73, 1.79,3.14]],
+    [6.04, [4.19,0, 7.88,7.76, 5.13,12.14]],
+  ] as const) for (const [w,h] of [[658,287],[372,310],[360,520]]) {
+    const orbit = new OrbitCam(), target:V3 = [0,focus,0];
+    for (const pitch of [stagePitch(1), 44 * DEG, STAGE_HIGH]) {
+      orbit.tilt = pitch - stagePitch(1);
+      orbit.fitK = turntableK(profile,focus,w,h,pitch);
+      const camera = camFor(orbit,w,h,target);
+      for (let i = 0; i < profile.length; i += 2) for (let a=0; a<360; a+=3) {
+        const r = profile[i];
+        const p = new THREE.Vector3(r*Math.cos(a*DEG),profile[i+1],r*Math.sin(a*DEG)).project(camera);
+        assert.ok(Math.abs(p.x)<.891 && p.y>=-.801 && (1-p.y)*h*.5>47.9);
+      }
+    }
+  }
+  // The old 9.83-cell framing included the contact shadow and left
+  // the siege walker occupying barely a third of a desktop stage.
+  assert.ok(turntableK([3.08,0,3.64,2.73,1.79,3.14],1.35,658,351,stagePitch(1))>1.3*fitK(658,351,9.83));
+});
 
 test('socket projection matches three.js and k px span one cell at the look-at point', () => {
   const W = 836, H = 611, target: V3 = [0, 0.6, 0];

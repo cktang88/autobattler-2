@@ -149,6 +149,25 @@ export class OrbitCam {
 /** px per cell that fits a unit `ext` cells across into the smaller viewport edge */
 export const fitK = (w: number, h: number, ext: number) => Math.max(1, Math.min(w, h)) / Math.max(0.5, ext);
 
+/** Fit a full revolution of the turntable in perspective. Each pair is a
+ * radius about the bearing and a height above the deck. At a given height
+ * the extrema over all yaws are the support of a circle: the horizontal
+ * projection and its foreshortening combine in quadrature. Leave room above
+ * the machinery for the toolbar and a smaller strip below for ground contact. */
+export function turntableK(profile: readonly number[], focusY: number, w: number, h: number, pitch: number) {
+  const c = Math.cos(pitch), s = Math.sin(pitch), depth = 2 * Math.tan(FOV * Math.PI / 360);
+  const top = 1 / clamp(.5 - 48 / h, .29, .36), bottom = 1 / .4;
+  const across = Math.hypot(h / (.445 * w), depth * c);
+  const above = Math.abs(depth * c - top * s), below = depth * c + bottom * s;
+  let span = 0;
+  for (let i = 0; i < profile.length; i += 2) {
+    const r = profile[i], y = profile[i + 1] - focusY;
+    span = Math.max(span, depth * y * s + Math.max(
+      across * r, above * r + top * y * c, below * r - bottom * y * c));
+  }
+  return h / Math.max(.5, span);
+}
+
 /** Project a world point through a column-major view-projection matrix (three.js Matrix4.elements) to CSS px.
  *  `w` is the clip w (view depth); w <= 0 = behind the camera. */
 export function project(m: ArrayLike<number>, p: V3, cssW: number, cssH: number): { x: number; y: number; w: number } {

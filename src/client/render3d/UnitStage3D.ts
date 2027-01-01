@@ -30,7 +30,7 @@ import { UnitOutline } from './outline3d.ts';
 import { excludeFromAO } from './occlusion.ts';
 import { SunShadow } from './shadow3d.ts';
 import { FOV, SUN } from './view3d.ts';
-import { OrbitCam, fitK, project, radiusPx, serviceBearing, type V3 } from './stage-math.ts';
+import { OrbitCam, fitK, project, radiusPx, serviceBearing, stagePitch, turntableK, type V3 } from './stage-math.ts';
 
 /** a socket on screen: centre + ring radius (CSS px), hidden behind the hull from this angle */
 export interface StageMount { x: number; y: number; r: number; occ: boolean }
@@ -103,6 +103,9 @@ export class UnitStage3D {
   private target: V3 = [0, 0, 0];
   private unitExt = 3;
   private unitR = 1;
+  private profile: number[] = [];
+  private fitPitch = -1;
+  private orbitK = 0;
   private cssW = 0;
   private cssH = 0;
   private dirty = true;
@@ -213,6 +216,14 @@ export class UnitStage3D {
     this.unitExt = Math.max((rig.flying ? 1.92 : 2.2) * R, 1.53 * H, 1.2, rig.flying ? 1.84 * this.deck.radius.value : 0);
     this.hangar.fit(this.deck.radius.value, rig.flying ? this.pos.y + (rig.hull[2] + rig.hull[3]) * .47 : 0, H+this.pos.y,rig);
     this.target = [0, rig.flying ? (this.pos.y + H) * .55 : H * .43, 0];
+    this.profile.length = 0;
+    this.fitPitch = -1;
+    if (foundryEnabled() && d.chassis !== 'longarm') {
+      // A taller walker needs headroom under the controls. Keep the
+      // sight line lower on tanks so the foreground tracks stay in view.
+      if (!rig.flying) this.target[1] = H * THREE.MathUtils.clamp(.32 + .12 * H / R, .43, .5);
+      this.measureFrame(rig);
+    }
     // Contact shade follows the scale of the machinery. A fixed world
     // radius missed the space under large gun cradles on the titan bench.
     if (this.post.gtao) {
@@ -228,6 +239,25 @@ export class UnitStage3D {
     this.occStale = true;
     this.dirty = this.shadowDirty = true;
     this.refreshUntil = performance.now() + 2500;
+  }
+
+  /** Rotate the bounds of the installed components, excluding shadows and
+   * transparent effects. Eight points per mesh on refit, no vertex scans
+   * or repeated scene traversal as the table turns. */
+  private measureFrame(rig: Rig): void {
+    rig.tpl.meshes.forEach((mesh, i) => {
+      if (rig.tpl.isBlob[i] || (mesh.material as THREE.Material).transparent) return;
+      const g = mesh.geometry;
+      if (!g.boundingBox) g.computeBoundingBox();
+      const box = g.boundingBox!;
+      if (box.isEmpty()) return;
+      rig.meshMatrix(i, this.m4);
+      for (let j = 0; j < 8; j++) {
+        const p = this.v.set(j & 1 ? box.min.x : box.max.x, j & 2 ? box.min.y : box.max.y,
+          j & 4 ? box.min.z : box.max.z).applyMatrix4(this.m4);
+        this.profile.push(Math.hypot(p.x,p.z), p.y);
+      }
+    });
   }
 
   private newLayer(): void {
@@ -511,6 +541,7 @@ export class UnitStage3D {
     if (cw < 2 || ch < 2) return false;
     if (cw !== this.cssW || ch !== this.cssH) {
       this.cssW = cw; this.cssH = ch;
+      this.fitPitch = -1;
       this.renderer.setSize(cw, ch, false);
       this.post.setSize(cw, ch);
       this.dirty = true;
@@ -539,6 +570,17 @@ export class UnitStage3D {
     this.time += dt;
     // fit: physical scale (small units stay small next to the grid), eased when the hull or ranges change
     this.cam.tfitK = fitK(this.cssW, this.cssH, Math.max(this.minExtent, this.unitExt));
+    if (this.profile.length && !this.cam.ranges) {
+      // Size against the fitted view. Zoom remains under player control,
+      // while tilting overhead makes space for the full footprint.
+      const pitch = stagePitch(1) + Math.max(0, this.cam.tilt);
+      if (pitch !== this.fitPitch) {
+        this.fitPitch = pitch;
+        this.orbitK = turntableK(this.profile, this.target[1], this.cssW, this.cssH, pitch);
+      }
+      // Preserve enough of the deck to give the crew and hoists context.
+      this.cam.tfitK = Math.min(this.orbitK, fitK(this.cssW, this.cssH, Math.max(this.minExtent, .72 * this.unitExt)));
+    }
     if (!this.out) this.cam.fitK = this.cam.tfitK;
     this.cam.panMax = Math.max(1.5, Math.max(this.minExtent, this.unitExt) / 2);
     let moving = this.cam.update(dt);
