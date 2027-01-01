@@ -136,7 +136,7 @@ window.roll = (zoom, ticks) => {
     }
   } finally { view.render=render; }
 };
-window.capture = (zoom, warm = false, sample = 0, sub = 1) => {
+window.capture = (zoom, warm = false, sample = 0, sub = 1, save = true) => {
   if (drill) {
     // The first sample advances the simulation. The others interpolate
     // within the tick it just began.
@@ -152,6 +152,13 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1) => {
   // End the burst. Already launched fuel, damage and both expiry clocks
   // continue through the normal simulation.
   if (drill && !sample && battle.tick===46) battle.units[0].mounts[0].cooldown=20;
+  if(!save){
+    const render=view.render;
+    view.render=()=>{view.syncCamera();view.layer.flush(view.camera);};
+    try { view.drawBattle(battle,DT/sub); }
+    finally { view.render=render; }
+    return null;
+  }
   const gl = view.renderer.getContext();
   const start = performance.now();
   view.drawBattle(battle, DT/sub);

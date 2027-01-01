@@ -14,6 +14,8 @@
 // For normal matches, PREROLL=40 carries two seconds of motion, trails,
 // ripples and smoke into the first saved frame. VIEWS=1,2.15,11,director
 // selects the camera takes. SUBFRAMES=3 records each tick at 60 Hz.
+// SAMPLES=0,1,6,8 saves only those zero-based video frames. Other
+// frames still step the full camera, events, rig and particle systems.
 // DPR changes capture resolution without changing the CSS camera span.
 // For a low Action Cam pass, set VIEWS=director WIDTH=1024 DPR=1.125
 // QUALITY=1 PREROLL=141 TICK=501 SUBFRAMES=3 FRAMES=140.
@@ -42,6 +44,8 @@ async function main() {
   if (![frames, seed, tick].every(Number.isSafeInteger) || frames < 1 || tick < 0) throw Error('Invalid frame count, seed or tick');
   const standard = !giants && !formation && !torchbug && !status;
   const survey = process.env.SURVEY;
+  const samples=process.env.SAMPLES?.split(',').map(Number);
+  if(samples && (survey || giants || formation))throw Error('SAMPLES expects a match or drill');
   if(survey && (!standard || !['lenses','lanes'].includes(survey)))throw Error('Use SURVEY=lenses or lanes with a map');
   const armies = process.env.ARMIES?.split('/');
   if (armies && (!standard || armies.length !== 2)) throw Error('ARMIES needs two lineups in a normal battle');
@@ -127,13 +131,21 @@ async function main() {
       if(!report.projectiles || report.failures)throw Error('Empty or obstructed fire lanes');
       return;
     }
+    const keep=samples && new Set(samples);
+    if(keep && samples.some(i=>!Number.isSafeInteger(i) || i<0 || i>=views.length*frames*sub))
+      throw Error('Sample outside the requested footage');
+    let index=0;
     for (const zoom of views) {
       if (formation) await page.evaluate(z => { window.capture(z, true); window.capture(z, true); }, zoom);
       for (let i = 0; i < frames*sub; i++) {
-        const { stats, data } = await page.evaluate(args => window.capture(...args),
-          [(i || (preroll && !results.length)) && !formation ? null : zoom, false, i%sub, sub]);
+        const n=index++;
+        const frame=await page.evaluate(args => window.capture(...args),
+          [(i || (preroll && !n)) && !formation ? null : zoom, false, i%sub, sub, !keep || keep.has(n)]);
         if (errors.length) throw Error(errors.join('\n'));
-        fs.writeFileSync(path.join(out, String(results.length).padStart(4, '0') + '.jpg'), Buffer.from(data.split(',')[1], 'base64'));
+        if(!frame)continue;
+        const {stats,data}=frame;
+        if(keep)stats.frame=n;
+        fs.writeFileSync(path.join(out, String(n).padStart(4, '0') + '.jpg'), Buffer.from(data.split(',')[1], 'base64'));
         results.push(stats);
         console.log(stats);
       }
