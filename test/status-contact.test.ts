@@ -4,7 +4,7 @@ import { Battle } from '../src/shared/sim/battle.ts';
 import { CHASSIS_BY_ID } from '../src/shared/parts.ts';
 import { frameDrive } from '../src/shared/frames.ts';
 
-function fight(weapon:string, defense='reactive', single=false) {
+function fight(weapon:string, defense='reactive', single=false, target='titan') {
   const make = (chassis:string, slots:(string|null)[]) => ({
     id:chassis, name:chassis, chassis, mobility:frameDrive(chassis),
     mounts:CHASSIS_BY_ID.get(chassis)!.mounts.map((_,i)=>slots[i]??null),
@@ -13,7 +13,7 @@ function fight(weapon:string, defense='reactive', single=false) {
   const pair=weapon==='stungun', n=single?1:pair?3:4;
   b.spawnBlock(0,1,pair ? make('raider',single?[weapon]:[weapon,weapon]) : make('aegis',[weapon]),3,
     Array.from({length:n},(_,i)=>({x:46+(i-(n-1)/2)*(pair?2:2.25),y:52})));
-  b.spawnBlock(1,2,make('titan',[null,null,weapon==='disarm'?'cannon':null,defense]),1,[{x:49,y:40}]);
+  b.spawnBlock(1,2,make(target,target==='titan'?[null,null,weapon==='disarm'?'cannon':null,defense]:['mg']),1,[{x:49,y:40}]);
   return {b,t:b.units[n]};
 }
 
@@ -37,6 +37,22 @@ for (const [weapon,field,key] of [
   for(let i=0;i<800 && t[key];i++) b.step();
   assert.equal(t[key],undefined);
   assert.equal(t[field],0);
+});
+
+test('a disabling hit on a lighter chassis retains its bearing through a turn',()=>{
+  for(const target of ['scout','crab','warlord'])for(const [weapon,key] of [
+    ['stungun','paraSpot'], ['disarm','disarmSpot'], ['slowbeam','slowSpot'],
+  ] as const){
+    const {b,t}=fight(weapon,'',true,target);
+    while(!t[key] && b.tick<100)b.step();
+    const p=t[key];
+    assert.ok(p && p.moduleId===weapon && t.localHit,target+' '+weapon);
+    assert.ok(Math.sin(t.angle)*p.x+Math.cos(t.angle)*p.y>.6);
+    t.angle+=1;
+    b.units[0].para=100*b.units[0].maxHp;
+    b.step();
+    assert.equal(t[key],p);
+  }
 });
 
 test('the last shield point catches an EMP pulse, and hardened hulls never acquire its contact',()=>{

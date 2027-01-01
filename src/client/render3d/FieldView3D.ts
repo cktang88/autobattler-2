@@ -169,7 +169,7 @@ interface UView {
   shock?: StatusPatch;
   frost?: StatusPatch;
   jam?: StatusPatch;
-  impact?: { socket:ArmorSocket; time:number; radius:number; ion?:boolean };
+  impact?: { socket:ArmorSocket; time:number; radius:number; ion?:boolean; tap?:number };
   repairAt?: number;
   repair?: ArmorSocket;
   repairPending?: boolean;
@@ -2336,25 +2336,14 @@ export class FieldView3D implements BattleView {
       }
     }
 
-    // Large frames resolve individual attachments after the final pose.
-    // Their unstruck metal stays at its original paint and exposure.
+    // All chassis keep their original paint. Resolve the light on the
+    // individual struck plate after the weapon and suspension move.
     rig.cut?.pose(this.time,x,y,ang,rig.L,rig.W);
     if (rig.plateLight) rig.plateLight.code=0;
     const large=rig.S>=4;
     const sk = u.slow > 0.02 ? clamp(u.slow / 0.6, 0.25, 1) : 0;
     const hpF = u.maxHp > 0 ? u.hp / u.maxHp : 1;
-    let tr = 1, tg = 1, tb = 1;
-    if (!large) {
-      if (u.hitFlash > 0.02 && !u.localHit) { const f = u.hitFlash; tr += f * 1.7; tg += f * 1.3; tb += f * 0.9; }
-      if (u.stun > 0) { const f = 0.5 + 0.5 * Math.sin(this.time * 43 + u.id * 2.1); tr += f * 0.3; tg += f * 0.9; tb += f * 1.8; }
-      if (sk) { tr *= 1 - 0.25 * sk; tg *= 1 + 0.05 * sk; tb += 0.7 * sk; }
-      if (u.disarm > 0) { const f = 0.5 + 0.5 * Math.sin(this.time * 9 + u.id); tr += f * 0.45; tg += f * 0.28; }
-      if (hpF < 0.25) {
-        const fl = Math.max(0, Math.sin(this.time * 23 + u.id * 3.1) * Math.sin(this.time * 7.7 + u.id)) * 0.35;
-        tr *= 0.78 + fl; tg *= 0.74 + fl * 0.45; tb *= 0.72;
-      } else if (hpF < 0.5) { tr *= 0.9; tg *= 0.88; tb *= 0.86; }
-    }
-    rig.tr = tr; rig.tg = tg; rig.tb = tb;
+    rig.tr=rig.tg=rig.tb=1;
     if (load) rig.guideWeapons(mounts,ang,hadPose && !opening ? dt : 1);
     rig.update(dt);
     v.posed = true;
@@ -2426,7 +2415,6 @@ export class FieldView3D implements BattleView {
     }
 
     // status effects
-    const S = rig.S;
     if (u.burning>0 && large && u.burnSpots?.length) {
       const burns=v.burns??=new HullFires();
       burns.update(rig,u.burnSpots,aimHeight(rig),this.curTick,dt,this.fx,v.damage??=new HullDamage(),this.rt*DT);
@@ -2441,29 +2429,18 @@ export class FieldView3D implements BattleView {
       }
     }
     if(v.damage)rig.scars=detail ? v.damage.pose(rig,this.rt*DT) : undefined;
-    if (large) {
-      if (!u.paraSpot) v.shock=undefined;
-      if (!u.disarm) v.jam=undefined;
-      if (!sk) v.frost=undefined;
-      if (v.repairAt!==undefined && this.time-v.repairAt>=.22) {
-        v.repairAt=undefined; v.repair=undefined; v.repairPending=false;
-      }
-      // A queued optical discharge needs both final poses to identify
-      // the exact struck plate before the persistent status is drawn.
-      if (v.repairPending || (detail && (u.paraSpot || u.disarmSpot || (sk && u.slowSpot))))
-        this.afterPose.push(()=>this.localizedStatus(u,v,detail,sk,dt));
-      else if (u.paraSpot || sk || u.disarm || v.repairAt!==undefined || (detail && v.impact && u.hitFlash>0))
-        this.localizedStatus(u,v,detail,sk,dt);
-    } else {
-      if (u.stun > 0 && Math.random() < dt * 5) this.fx.arcs(x, h + rig.height * 0.55, y, rig.L * 0.42, rig.W * 0.42);
-      else if (u.para > 0 && Math.random() < dt * 8 * clamp(u.para / u.maxHp, 0.1, 1)) this.fx.paraSpark(x, h + rig.height * 0.6, y, rig.L * 0.4, rig.W * 0.4);
-      if (sk && Math.random() < dt * (4 + 8 * sk) * (0.6 + 0.2 * S) * this.fx.lod) this.fx.frost(x, h + rig.height * 0.75, y, rig.L * 0.45, rig.W * 0.45, sk);
-      if (u.disarm > 0 && Math.random() < dt * 7 * this.fx.lod) {
-        const i = Math.floor(Math.random() * u.mounts.length);
-        const m = u.mounts[i]?.moduleId ? rig.muzzleWorld(i, _v3) : null;
-        if (m) this.fx.jam(m.x, m.y, m.z); else this.fx.jam(x, h + rig.height * 0.8, y);
-      }
+    if (v.shock && !u.paraSpot) v.shock=undefined;
+    if (v.jam && !u.disarm) v.jam=undefined;
+    if (v.frost && !sk) v.frost=undefined;
+    if (v.repairAt!==undefined && this.time-v.repairAt>=.22) {
+      v.repairAt=undefined; v.repair=undefined; v.repairPending=false;
     }
+    // A queued optical discharge needs both final poses to identify
+    // the exact struck plate before the persistent status is drawn.
+    if (v.repairPending || (detail && (u.paraSpot || u.disarmSpot || (sk && u.slowSpot))))
+      this.afterPose.push(()=>this.localizedStatus(u,v,detail,sk,dt));
+    else if (u.paraSpot || sk || u.disarm || v.repairAt!==undefined || (detail && v.impact && u.hitFlash>0))
+      this.localizedStatus(u,v,detail,sk,dt);
     this.heat(u, rig, dt);
     if (hpF < 0.75) this.damageSmoke(u, v, x, h, y, ang, hpF, dt, detail);
 
@@ -2476,38 +2453,43 @@ export class FieldView3D implements BattleView {
   private localizedStatus(u:SimUnit,v:UView,detail:boolean,sk:number,dt:number):void {
     const rig=v.rig, fx=this.fx, height=aimHeight(rig);
     const light=detail && !rig.cut ? (rig.plateLight??=new PlateLight()) : undefined;
-    const dtL=dt*fx.lod;
+    // A warm patch on a small receiver should not reach both tracks.
+    // Distant ranks keep the glints on a cheap facing point and need
+    // neither a surface search nor a per-frame material update.
+    const reach=rig.S>=4 ? 1.45 : Math.min(1.2,.43*Math.min(rig.L,rig.W));
+    const spread=Math.min(1,reach*1.9);
+    const dtL=dt*fx.lod*(rig.S>=4 ? 1 : .6+.1*rig.S);
     if(u.para>0 && u.paraSpot){
       const patch=v.shock??=new StatusPatch();
       const p=patch.contact(rig,u.paraSpot,height,detail);
       const stun=u.stun>0, charge=Math.min(1,u.para/u.maxHp);
       const pulse=.62+.24*Math.sin(this.time*43+u.id*2.1)+.13*Math.sin(this.time*17);
-      if(stun)light?.set(p,'shock',.64,pulse*.65*fx.hdr);
+      if(stun)light?.set(p,'shock',Math.min(reach,.64),pulse*.65*fx.hdr);
       patch.emission+=dtL*(stun ? 10 : 2+6*charge);
       if(patch.emission>=1){
         patch.emission%=1;
-        if(stun)fx.arcs(p.x,p.y,p.z,.47,.39,p);
-        fx.paraSpark(p.x,p.y,p.z,.13,.12);
+        if(stun)fx.arcs(p.x,p.y,p.z,.47*spread,.39*spread,p);
+        fx.paraSpark(p.x,p.y,p.z,.13*spread,.12*spread);
       }
     }
     if(u.disarm>0 && u.disarmSpot){
       const patch=v.jam??=new StatusPatch();
       const p=patch.contact(rig,u.disarmSpot,height,detail,u);
-      light?.set(p,'jam',.46,(.37+.2*Math.sin(this.time*9+u.id))*fx.hdr);
+      light?.set(p,'jam',Math.min(reach,.46),(.37+.2*Math.sin(this.time*9+u.id))*fx.hdr);
       patch.emission+=dtL*7;
       if(patch.emission>=1){patch.emission%=1; fx.jam(p.x,p.y,p.z);}
     }
     if(sk && u.slowSpot){
       const patch=v.frost??=new StatusPatch();
       const p=patch.contact(rig,u.slowSpot,height,detail);
-      light?.set(p,'frost',.55+.66*sk,sk);
+      light?.set(p,'frost',Math.min(reach,.55+.66*sk),sk);
       patch.emission+=dtL*(4+10*sk);
-      if(patch.emission>=1){patch.emission%=1; fx.frost(p.x,p.y,p.z,.22,.22,sk);}
+      if(patch.emission>=1){patch.emission%=1; fx.frost(p.x,p.y,p.z,.22*spread,.22*spread,sk);}
     }
-    if(u.para>0 && u.stun<=0 && v.shock)light?.set(v.shock.point,'shock',.56,fx.hdr*.44*u.para/u.maxHp);
+    if(u.para>0 && u.stun<=0 && v.shock)light?.set(v.shock.point,'shock',Math.min(reach,.56),fx.hdr*.44*u.para/u.maxHp);
     const hit=v.impact;
     if(hit && light && !u.localHit && u.hitFlash>0 && this.time-hit.time<.24)
-      light.set(hit.socket.pose(rig),hit.ion?'plasma':'impact',hit.radius,fx.hdr*u.hitFlash*u.hitFlash);
+      light.set(hit.socket.pose(rig),hit.ion?'plasma':'impact',Math.min(reach,hit.radius),fx.hdr*u.hitFlash*u.hitFlash);
     if(v.repairAt!==undefined){
       let p=v.repair?.pose(rig);
       if(!p){
@@ -2517,7 +2499,7 @@ export class FieldView3D implements BattleView {
         if(!site.socket && detail)(site.socket=new ArmorSocket()).seam(rig,site);
         p=site.socket?.pose(rig) ?? _v3.set(site.x,site.y,site.z).applyQuaternion(rig.root.quaternion).add(rig.root.position);
       }
-      light?.set(p,'repair',.4,.72*(1-(this.time-v.repairAt)/.22)*fx.hdr);
+      light?.set(p,'repair',Math.min(reach,.4),.72*(1-(this.time-v.repairAt)/.22)*fx.hdr);
       if(v.repairPending){fx.heal(p.x,p.y,p.z); v.repairPending=false;}
     }
   }
@@ -2539,7 +2521,7 @@ export class FieldView3D implements BattleView {
     // the engine deck at the back: oily smoke (electrical on high-tech hulls)
     add(-L * (0.28 + 0.1 * rnd()), H * 0.62, (rnd() - 0.5) * W * 0.4, -1, tech ? 'elec' : 'oil');
     pts[0].engine=true;
-    if(rig.S>=4)pts[0].order=-1;
+    pts[0].order=-1;
     // the first turret's ring: coolant / hydraulics
     if (rig.turrets.some((t) => t)) add(0, 0, 0, rig.turrets.findIndex((t) => t), tech ? 'elec' : 'steam');
     // joints: hips (walkers) or a track sprocket / wheel hub (vehicles); brawlers shed grit
@@ -2569,13 +2551,13 @@ export class FieldView3D implements BattleView {
     for (let i = 0; i < n; i++) {
       const p = pts[i];
       let px: number, py: number, pz: number;
-      if(S>=4 && detail && !p.socket)(p.socket=new ArmorSocket()).seam(rig,p);
+      if(detail && !p.socket && (S>=4 || p.engine))(p.socket=new ArmorSocket()).seam(rig,p);
       const tw = p.socket?.pose(rig) ?? (p.mount >= 0 ? rig.turretWorld(p.mount, _v3) : null);
       if (tw) {
         px = tw.x; py = tw.y + 0.08; pz = tw.z;
         if(stage===3 && p===fireAt && detail && !rig.cut && !u.paraSpot && u.slow<=.02){
           const pulse=Math.sin(this.time*23+u.id*3.1)*Math.sin(this.time*7.7+u.id);
-          (rig.plateLight??=new PlateLight()).set(tw,'engine',.97,(.59+.36*pulse)*this.fx.hdr);
+          (rig.plateLight??=new PlateLight()).set(tw,'engine',Math.min(.97,.43*rig.W),(.59+.36*pulse)*this.fx.hdr);
         }
       }
       else { px = x + p.x * ca - p.z * sa; py = (S>=4 ? h+p.y : deck) + 0.05; pz = y + p.x * sa + p.z * ca; }
@@ -4733,7 +4715,7 @@ export class FieldView3D implements BattleView {
         victim.slowSpot?.moduleId===moduleId ? victim.slowSpot : undefined;
       const weapon=MODULE_BY_ID.get(moduleId);
       const def=view.rig.S>=4 || terminal || (view.posed && surveyPlate(view.rig,this.cam.k,true)) ? weapon : undefined;
-      const healing=!!def?.heal;
+      const healing=!!weapon?.heal;
       const onArmor=!weapon?.heal && !intercepted;
       if(onArmor)view.opticalAt=this.time;
       let linked=false;
@@ -4871,9 +4853,9 @@ export class FieldView3D implements BattleView {
       if(front && e.wreck)e.wreck.puncture=front;
       if(v && !plasma && e.damage>0)strikeHull(v,this.time,dx,dz,energy*(cut.graze?.46:1));
       const k=size*scale;
-      if(v && front && rig.S>=4 && !rig.inFormation){
+      if(v && front && !rig.inFormation && (rig.S>=4 || pixels>=56)){
         v.impact={socket:front,time:this.time,radius:Math.min(1.45,.32+.57*size)*scale,ion:plasma};
-        if(e.damage>0){
+        if(e.damage>0 && rig.S>=4){
           const d=v.damage??=new HullDamage(), r=Math.min(.62,.085+.225*size)*scale;
           if(back)d.strike(rig,back,this.rt*DT,r*.68,plasma);
           d.strike(rig,front,this.rt*DT,r,plasma);
@@ -5576,17 +5558,25 @@ export class FieldView3D implements BattleView {
         // Scars are independent of the transient particle budget. A row
         // of rifles can perforate several pieces of armor in one volley.
         const puncture=st.fam==='apc' && plate && round;
-        if (!e.shieldHit && v?.posed && (v.rig.S>=4 || (v.rig.S>=2 && puncture)) && su?.alive && !su.cloaked &&
+        if (!e.shieldHit && v?.posed && (v.rig.S>=4 || plate) && su?.alive && !su.cloaked &&
             !v.rig.inFormation && !SELF_IMPACT.has(st.fam) && st.fam!=='chain' && st.fam!=='melee' &&
-            (plate || this.hitBudget>0) && Math.max(v.rig.L,v.rig.W)*this.cam.k>70) {
+            (plate || this.hitBudget>0) && Math.max(v.rig.L,v.rig.W)*this.cam.k>(v.rig.S>=4 ? 70 : 56)) {
           const hit=v.impact??={socket:new ArmorSocket(),time:0,radius:0};
           hit.ion=st.fam==='plasmaOrb';
           hit.time=this.time;
           hit.radius=Math.min(1.45,.32+.57*s);
           const p=plate ? hit.socket.attach(v.rig,plate) : hit.socket.impact(v.rig,e.x,yh,e.y,tdx,tdz,imp?.slope);
           e={...e,x:p.x,y:p.z}; yh=p.y;
+          // Light direct rounds vibrate the springs without moving the
+          // wheel contact or adding the impulses of every pellet together.
+          if(v.rig.S<4 && !su.flying && !su.stats.isStatic && e.damage>0 && st.energy<100 &&
+             st.def?.projectile==='bullet' && !v.motion && this.time-(hit.tap??-1)>=.12){
+            hit.tap=this.time;
+            v.rig.rock(Math.atan2(tdz,tdx)+Math.PI-su.angle,.012*Math.sqrt(st.energy));
+          }
           const fragment = st.def?.cluster && e.splashRound !== undefined && this.projRec.get(e.splashRound)?.bomblet;
-          const mark = st.def && e.damage > 0 ? projectileScar(st.def, st.s, st.energy, !!fragment) : 0;
+          const mark = st.def && e.damage > 0 && (v.rig.S>=4 || (v.rig.S>=2 && puncture))
+            ? projectileScar(st.def, st.s, st.energy, !!fragment) : 0;
           const burn = st.fam === 'plasmaOrb' || st.fam === 'plasma' || !!st.def?.fireField || !!st.def?.burn;
           if (mark) (v.damage ??= new HullDamage()).strike(v.rig, hit.socket, this.rt * DT, v.rig.S===2 ? mark*.66 : mark, burn);
         }
@@ -5973,10 +5963,7 @@ export class FieldView3D implements BattleView {
         // culled / never-drawn rigs keep a stale (or origin) transform: only units drawn last frame sparkle
         if (v) {
           v.healT = this.time;
-          if (v.rig.S>=4) {
-            v.repairAt=this.time; v.repair=undefined; v.repairPending=true;
-          } else if (v.posed && Math.random()<.5)
-            fx.heal(v.rig.root.position.x,v.rig.root.position.y+v.rig.height*.5,v.rig.root.position.z);
+          v.repairAt=this.time; v.repair=undefined; v.repairPending=true;
         }
         break;
       }

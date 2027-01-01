@@ -3222,7 +3222,7 @@ export class Battle {
     if (fx && !T.hardened && !shielded) {
       // Keep separate contacts. A chain can hit a different side from a
       // concurrent slow ray, and both can outlive their source by seconds.
-      if (t.stats.size >= 4 && (fx.stun || fx.slow || fx.disarm)) {
+      if (fx.stun || fx.slow || fx.disarm) {
         let dx = x - t.x, dy = y - t.y;
         if (dx * dx + dy * dy < .0025) {
           // Centre hits carry the last chain hop, muzzle, or blast origin.
@@ -3328,7 +3328,7 @@ export class Battle {
     // The director still sees incoming fire, even if a plate or shield
     // supplies the light and the rest of the vehicle should stay dark.
     t.localHit = this.dmgKind === 'fire' || !!fx?.burn || moduleId === 'annihilator' || moduleId === 'crush'
-      || (t.stats.size >= 4 && !!(fx?.stun || fx?.slow || fx?.disarm));
+      || !!(fx?.stun || fx?.slow || fx?.disarm);
     T.sinceDamage = 0;
     if (moduleId === 'crush' && srcU) {
       // Contact takes place on the facing rim of the victim's capsule,

@@ -7,9 +7,10 @@ import { UnitLayer } from '../src/client/render3d/units-adapter.ts';
 import { ArmorSocket, StatusPatch } from '../src/client/render3d/statusPatch.ts';
 import { Battle } from '../src/shared/sim/battle.ts';
 import { frameDrive } from '../src/shared/frames.ts';
+import { CHASSIS_BY_ID } from '../src/shared/parts.ts';
 import { installation } from '../scripts/3d/arsenal.ts';
 
-function scene(ctx:TestContext) {
+function scene(ctx:TestContext,chassis='titan') {
   const previous=foundryEnabled(), globals=globalThis as {document?:unknown}, old=globals.document;
   const canvas=new Proxy({},{get:()=>()=>({addColorStop(){}})});
   globals.document??={createElement:()=>({getContext:()=>canvas})};
@@ -20,16 +21,72 @@ function scene(ctx:TestContext) {
     setFoundryEnabled(previous);
     if(old===undefined)delete globals.document;
   });
-  const design={id:'test',name:'Titan',chassis:'titan',mobility:frameDrive('titan'),mounts:[null,null,'cannon','reactive',null]};
+  const design={id:'test',name:chassis,chassis,mobility:frameDrive(chassis),
+    mounts:chassis==='titan' ? [null,null,'cannon','reactive',null] : CHASSIS_BY_ID.get(chassis)!.mounts.map((_,i)=>i===0?'mg':null)};
   const b=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
   b.spawnBlock(0,1,design,1,[{x:25,y:36}]);
   const rig=layer.acquire(design,0),u=b.units[0];
   rig.root.position.set(u.x,0,u.y);
   rig.update(.05);
-  return {u,rig,layer,design};
+  return {u,rig,layer,design,b};
 }
 
 const spot={x:1,y:0,tick:8,moduleId:'stungun',top:false};
+
+test('small and medium hulls keep their paint through a hit, an EMP and a camera cut',ctx=>{
+  const noop=()=>{};
+  for(const chassis of ['scout','crab','warlord']){
+    const {u,rig,b}=scene(ctx,chassis), units=new Map([[u.id,u]]);
+    const arcs:Vector3[]=[];
+    const view=Object.assign(Object.create(FieldView3D.prototype),{
+      battle:b,viewerSide:0,time:1,cam:{k:160},alpha:1,prevU:new Map(),curU:new Map(),bu:new Map(),
+      layer:{submit:noop},hitBudget:0,ruts:{stamp:noop},afterPose:[],projRec:new Map(),shotFrom:new Map(),
+      fx:{lod:1,hdr:1,paraSpark:noop,frost:noop,jam:noop,wisp:noop,damageSpark:noop,smallFire:noop,
+        arcs:(x:number,y:number,z:number)=>arcs.push(new Vector3(x,y,z))},
+      offscreen:()=>false,trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:()=>false,
+    });
+    const actor={rig,posed:true};
+    view.bu.set(u.id,actor);
+    const pose=()=>{
+      view.poseUnit(u,actor,.05,units);
+      for(const update of view.afterPose.splice(0))update();
+      assert.deepEqual([rig.tr,rig.tg,rig.tb],[1,1,1],chassis);
+    };
+    const front=new ArmorSocket();
+    const p=front.impact(rig,u.x,rig.height*.62,u.y,-1,0);
+    assert.ok(front.mesh>=0);
+    view.directImpact=()=>({plate:front,x:p.x,y:p.y,z:p.z,nx:-1,nz:0});
+    const hit={t:'hit',moduleId:'mg',unit:u.id,damage:6,energy:8,shieldHit:false,
+      x:u.x,y:u.y,round:{id:2,src:1,mount:0,angle:Math.PI}};
+    let taps=0;
+    const rock=rig.rock.bind(rig);
+    rig.rock=(a,s)=>{taps++;rock(a,s);};
+    u.hitFlash=1;
+    view.handleEvent(hit,units);
+    view.handleEvent(hit,units);
+    pose();
+    assert.equal(taps,1,'one suspension impulse per burst');
+    assert.ok(rig.plateLight?.code);
+    const radius=()=>((rig.plateLight!.code>>12)&31)/10;
+    assert.ok(radius()<=.43*rig.W+.05);
+    u.localHit=true;
+    u.hp=u.maxHp*.21;
+    u.stun=1; u.para=u.maxHp*1.1; u.paraSpot=spot;
+    u.slow=.6; u.slowSpot={...spot,x:-1,moduleId:'slowbeam'};
+    u.disarm=1; u.disarmSpot={...spot,moduleId:'disarm'};
+    view.farRank=()=>true;
+    pose();
+    const live=view.bu.get(u.id);
+    assert.equal(live.shock.mesh,-1,'distant ranks should skip surface searches');
+    assert.equal(arcs.length,1);
+    assert.equal(rig.plateLight.code,0);
+    view.farRank=()=>false;
+    pose();
+    assert.ok(live.shock.mesh>=0 && live.jam.mesh>=0 && live.frost.mesh>=0);
+    assert.ok(rig.plateLight.code && radius()<=.43*rig.W+.05);
+    assert.ok(live.dmg[0].engine && live.dmg[0].socket.mesh>=0);
+  }
+});
 
 test('a bolt and its residual charge share one struck plate through movement and camera cuts',ctx=>{
   const {rig}=scene(ctx), patch=new StatusPatch();
