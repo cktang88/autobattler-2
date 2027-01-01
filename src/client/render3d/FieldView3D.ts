@@ -2060,11 +2060,14 @@ export class FieldView3D implements BattleView {
           const tx=p.x+(at.x-ax)*lead,tz=p.z+(at.y-az)*lead;
           const diff=normAng(Math.atan2(tz-_pin.z,tx-_pin.x)-bearing);
           const aligned=Math.abs(diff)<.66;
-          if(aligned || (arm && hull==='titan')){
+          // After a low pass the azimuth can take a full second to
+          // catch up. Start raising a belly gun with the receding face
+          // during that traverse, before it can fire off the tail.
+          if(aligned || (arm && hull==='titan') || (rig.jet && drive.elevation && !drive.ventralCeiling)){
             const entry=(v.bearings??=[])[i]??={pin:stationOffsets(u.design,u.stats.size)[i],point:new THREE.Vector3()};
             if(aligned)track=entry.point.set(tx,p.y,tz);
             else {
-              // Match elevation as the torso turns. Lead bearings are
+              // Match elevation as the mount turns. Lead bearings are
               // measured at the waist, secondary bearings at the wrist.
               const waist=i===load?.lead;
               const ox=waist ? x : _pin.x, oz=waist ? y : _pin.z;

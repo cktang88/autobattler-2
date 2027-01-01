@@ -208,6 +208,66 @@ test('banking skimmers and the heavy outboard bearings hold a nearby contact thr
   }
 });
 
+test('ventral bomber guns traverse onto a new plate without snapping during an overpass',ctx=>{
+  const spawn=scene(ctx);
+  for(const rate of [20,40,60,120])for(const [chassis,id] of [['strategic','cannon'],['superfortress','ac40']]){
+    const {rig}=spawn(chassis,[id],0);
+    const dt=1/rate;
+    const near=new Vector3(5,-6,3);
+    rig.trackBearing(0,new Vector3(14,-3,0),1);
+    rig.update(0);
+    let before=rig.muzzleDir(0,new Vector3())!;
+    assert.ok(before.y<-.1,'seek opens on the present sight');
+    const gun=rig.turrets[0]!;
+    for(let n=0;n<rate;n++){
+      const yaw=gun.yaw.rotation.y, pitch=gun.pitch.rotation.z;
+      rig.trackBearing(0,near,dt);
+      rig.update(dt);
+      const after=rig.muzzleDir(0,new Vector3())!;
+      assert.ok(before.angleTo(after)<2.61*dt,rate+' Hz bore jump at '+n);
+      assert.ok(Math.hypot(gun.yaw.rotation.y-yaw,gun.pitch.rotation.z-pitch)<2.61*dt,rate+' Hz joint jump at '+n);
+      before=after;
+    }
+    rig.lay(0,near,0);
+    rig.update(dt);
+    const dir=rig.muzzleDir(0,new Vector3())!;
+    const tip=rig.muzzleWorld(0,new Vector3())!;
+    assert.ok(before.angleTo(dir)<.01);
+    assert.ok(dir.angleTo(near.clone().sub(tip))<1e-5, 'exact on discharge');
+    assert.ok(!rig.blocked(0));
+    const yaw=gun.yaw.rotation.y;
+    rig.aim(0,-1.6,dt);
+    rig.update(dt);
+    assert.ok(gun.yaw.rotation.y>yaw && gun.yaw.rotation.y-yaw<2.61*dt,'return to azimuth');
+  }
+});
+
+test('a bomber raises the ventral gun during the turn onto a receding vehicle',ctx=>{
+  const spawn=scene(ctx);
+  const {u,rig,view,targets,pose}=spawn('strategic',['cannon'],1);
+  const tank=spawn('goliath',['avenger','cannon'],1);
+  pose();
+  const pivot=new Vector3().setFromMatrixPosition(rig.turrets[0]!.pitch.matrixWorld);
+  rig.trackBearing(0,pivot.clone().add(new Vector3(1,-6,0)),1);
+  rig.update(0);
+  const gun=rig.turrets[0]!;
+  const initial=gun.pitch.rotation.z;
+  // The contact is astern, outside the current azimuth window.
+  // While the mounting catches up it already has an elevation order.
+  const target={...tank.u,id:1,x:u.x-11,y:u.y};
+  tank.rig.root.position.set(target.x,0,target.y);
+  tank.rig.update(0);
+  view.bu.set(1,{rig:tank.rig,posed:true});
+  view.cam.k=60;
+  targets.set(1,target);
+  u.mounts[0].target=1;
+  u.mounts[0].angle=0;
+  for(let n=0;n<14;n++)pose();
+  assert.ok(initial< -1);
+  assert.ok(gun.pitch.rotation.z>initial+.32,'starts raising before the azimuth lines up');
+  assert.ok(Math.abs(gun.yaw.rotation.y)<.15,'no instant about-face');
+});
+
 test('a rotary drive shares its speed between yaw and elevation during a ground to air handoff',ctx=>{
   const spawn=scene(ctx);
   for(const rate of [20,40,60,120,240]){

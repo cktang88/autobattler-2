@@ -412,6 +412,9 @@ export class Rig {
     last.toe=t.pitch.rotation.y;
     last.pitch=t.pitch.rotation.z;
   }
+  private bellyTurret(gun:Turret){
+    return this.jet && !!gun.elevation && !gun.ventralCeiling;
+  }
   /** Follow from the live bearing even before release.
    * Peek at the next tube without advancing its feed or checking a shot. */
   trackBearing(i:number, point:THREE.Vector3, dt:number, arc=false) {
@@ -423,11 +426,16 @@ export class Rig {
     this.dirty=true;
     // A rail keeps pace with rapid roll. A free wrist catches a crossing
     // contact faster than a waist carrying the entire upper body.
-    const slew=Math.min(1,dt*(this.jet ? 52 : gun.host===undefined ? 22 : 32));
+    // A belly turret can change its sight by tens of degrees in one
+    // tick passing over a roof. Follow the bearing through the turn.
+    // A launcher still has to keep its store aligned with the rail.
+    const belly=this.bellyTurret(gun);
+    const slew=belly ? -Math.expm1(-32*dt) : Math.min(1,dt*(this.jet ? 52 : gun.host===undefined ? 22 : 32));
     // A newly visible bearing gets the current solution immediately.
     // Once visible, a heavy rotary mount must traverse even when fire
     // control jumps from a ground contact to an aircraft above it.
-    const travel=gun.spin && dt<1 && gun.host===undefined ? 3.2*dt : undefined;
+    const rate=belly ? 2.6 : gun.spin ? 3.2 : 0;
+    const travel=rate && dt<1 && gun.host===undefined ? rate*dt : undefined;
     this.lays.set(gun.yaw,{mount:-1,gun,point,tube:this.peekBarrel(i),arc,slew,travel});
   }
   /** A discharge must leave the tube on the current pose. Queue the solve
@@ -767,7 +775,14 @@ export class Rig {
       return;
     }
     const x0 = tu.yaw.position.x, z0 = tu.yaw.position.z;
-    aimTurret(tu, x0 + Math.cos(localAngle) * distance, z0 + Math.sin(localAngle) * distance, dt, 22);
+    let rate=22;
+    if(dt<1 && this.bellyTurret(tu)){
+      // Passing the nadir can cost a turret its sight for just one
+      // sample. Keep the same motor limit when it returns to azimuth.
+      const error=tu.yaw.rotation.y+localAngle;
+      rate=Math.min(rate,2.6/Math.max(.001,Math.abs(Math.atan2(Math.sin(error),Math.cos(error)))));
+    }
+    aimTurret(tu, x0 + Math.cos(localAngle) * distance, z0 + Math.sin(localAngle) * distance, dt, rate);
   }
   /** a shot from mount i: the barrel assembly slams back by k x the base recoil and runs out again at `rate` /s */
   kick(i: number, k = 1, rate = 9, barrel = 0, energy?: number): void {
@@ -1117,7 +1132,7 @@ export class Rig {
           const delta=gun.sweep ? turn : Math.atan2(Math.sin(turn),Math.cos(turn));
           // Budget motion in both axes together. A discharge, constrained
           // linkage or hard stop still owns its exact mechanical solution.
-          if(rotates && !order.guided && order.travel!==undefined){
+          if(order.travel!==undefined && !order.guided && (rotates || this.bellyTurret(gun))){
             const rise=gun.pitch.rotation.z-pitch;
             const angle=Math.sqrt(delta*delta+rise*rise);
             if(angle*order.slew>order.travel)order.slew=order.travel/angle;
@@ -1128,7 +1143,7 @@ export class Rig {
           gun.yaw.rotation.y=yaw+delta*follow;
           gun.pitch.rotation.y=toe+(gun.pitch.rotation.y-toe)*order.slew;
           gun.pitch.rotation.z=pitch+(gun.pitch.rotation.z-pitch)*order.slew;
-          if (gun.rocker || gun.sweep || gun.clearancePitch) {
+          if (gun.rocker || gun.sweep || gun.clearancePitch || this.bellyTurret(gun)) {
             // The stop follows the intermediate bearing, including when
             // crossing the nose from one traverse limit to the other.
             limitPitch(gun,gun.pitch.rotation.z);
