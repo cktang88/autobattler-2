@@ -192,8 +192,8 @@ export type BattleEvent =
   /** Capture shield interception per ray or hop, even when that pulse drains the field.
    * Energy is emitted damage after weapon modifiers, before mitigation or overkill.
    * Repair and point defence beams have no damage sample. */
-  | { t: 'beam'; target?: number; splitFrom?: number; focus?: number; energy?: number; moduleId: string; x1: number; y1: number; x2: number; y2: number; side: Side; unit?: number; mount?: number; shieldHit?: true }
-  | { t: 'chain'; moduleId: string; points: { x: number; y: number; target?: number; shieldHit?: true; energy?: number }[]; side: Side; unit?: number; mount?: number }
+  | { t: 'beam'; target?: number; splitFrom?: number; focus?: number; energy?: number; moduleId: string; x1: number; y1: number; x2: number; y2: number; side: Side; unit?: number; mount?: number; shieldHit?: true; aimHeight?:number }
+  | { t: 'chain'; moduleId: string; points: { x: number; y: number; target?: number; shieldHit?: true; energy?: number }[]; side: Side; unit?: number; mount?: number; aimHeight?:number }
   /** Only the direct victim owns a fuel parcel. Burn and fallout pulses
    * carry burnTick because neither has an incoming round. */
   | { t: 'hit'; unit: number; damage: number; energy?:number; shieldHit: boolean; x: number; y: number; moduleId: string; burnTick?: true; fuelParcel?: number;

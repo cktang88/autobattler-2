@@ -1935,10 +1935,14 @@ export class Battle {
     // test the route to that same plate, not the masked upper contact.
     const layer=strike>0 ? laneLayer(strike) : t ? this.ints[t.id].aimLayer : laneLayer(.42);
     if (laneOpen(w.lanes,layer,bearing-u.angle,range)) return false;
-    // A close walker can tower above a projector's elevation stop.
-    // Spray its lower armor only through a measured clear lane. Keep
-    // the same recoil margin, traverse limits and minimum standoff.
-    if (w.def.projectile==='flame' && t && !u.flying && !t.flying && !t.leap) {
+    // A tall walker's chest can sit above the elevation stop throughout
+    // the gun's entire effective range. Drop to the highest measured
+    // clear lane on its legs. Keep the same traverse and recoil margin.
+    const kind=w.def.projectile;
+    const direct=kind==='bullet' || kind==='shell' || kind==='orb' || kind==='beam' ||
+      kind==='lightning' || kind==='rail';
+    if (t && !u.flying && !t.flying && !t.leap &&
+        (kind==='flame' || (direct && t.stats.size>=4 && layer>laneLayer(1.56)))) {
       for (let lower=layer-1; lower>=laneLayer(1.56); lower--) {
         if (!laneOpen(w.lanes,lower,bearing-u.angle,range)) continue;
         if (tracking) tracking.aimHeight=laneHeights[lower];
@@ -2520,6 +2524,7 @@ export class Battle {
       this.events.push(beam);
       // void lance: on top of its own damage, a share of the target's max hp (nothing to a scout, a lot to a titan)
       const pct = def.pctHp ? def.pctHp * lm : 0;
+      if (strike>0) beam.aimHeight=strike;
       beam.energy = raw + t.maxHp * pct;
       const hit = this.damage(t, beam.energy, ap, airBonus, u.side, def.id, t.x, t.y, fx, lm, mx, my, cls);
       if (hit?.shieldHit) beam.shieldHit = true;
@@ -2721,7 +2726,7 @@ export class Battle {
       }
       cur = best;
     }
-    this.events.push({ t: 'chain', moduleId: w.def.id, points: pts, side: u.side, unit: u.id, mount: mi });
+    this.events.push({ t: 'chain', moduleId: w.def.id, points: pts, side: u.side, unit: u.id, mount: mi, aimHeight:u.mounts[mi]?.aimHeight });
   }
 
   private rail(u: SimUnit, w: Wpn, aim: number, raw: number, ap: number, airBonus: number, mx: number, my: number, fx: ModuleDef | null, lm: number, mi = -1): void {
@@ -2753,7 +2758,7 @@ export class Battle {
       this.damage(o, raw * k, ap, airBonus, u.side, w.def.id, o.x, o.y, fx, lm, mx, my, w.cls);
       k *= keep;
     }
-    this.events.push({ t: 'beam', moduleId: w.def.id, energy:raw, x1: mx, y1: my, x2: mx+c*visible, y2: my+s*visible, side: u.side, unit: u.id, mount: mi });
+    this.events.push({ t: 'beam', moduleId: w.def.id, energy:raw, x1: mx, y1: my, x2: mx+c*visible, y2: my+s*visible, side: u.side, unit: u.id, mount: mi, aimHeight:u.mounts[mi]?.aimHeight });
   }
 
   private updateHeal(I: Internal, w: Wpn, m: MountState): void {
