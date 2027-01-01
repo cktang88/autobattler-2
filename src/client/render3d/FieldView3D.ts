@@ -5,7 +5,8 @@ import { crushSole, footfallDust, shoeLead } from './shoe-contact.ts';
 import { CutScar, PlateLight } from '../proto3d/foundry/cutScar.ts';
 import { ArmorSocket, StatusPatch } from './statusPatch.ts';
 import { penetrationScale, piercePlate, railCrossing, railRunout, railSight } from './railCrossing.ts';
-import { artilleryPitch, BOMB_FALL, cruiseLoft } from '../../shared/sim/artillery.ts';
+import { artilleryPitch, BOMB_FALL, cruiseLoft, gravity as fieldGravity } from '../../shared/sim/artillery.ts';
+import { makeRng, mixSeed } from '../../shared/rng.ts';
 import { eccentricBore, rocketPitch } from './fireControl.ts';
 import { beamSurface, obstacle, surfaceStop } from './bore-clearance.ts';
 import { BurnPatch } from './burnPatch.ts';
@@ -143,7 +144,7 @@ interface UView {
   /** A moving torso or banking wing carries each trunnion with it. */
   bearings?: {pin:Readonly<{x:number;y:number}>; point:THREE.Vector3}[];
   lx: number; ly: number; seen: boolean;
-  airVX?:number; airVZ?:number;
+  airVX?:number; airVY?:number; airVZ?:number;
   /** heading drawn last frame (gear animation: walkers step round while turning on the spot) */
   la?: number;
   dmgT: number; healT: number; hpLast: number; shLast: number; hpShown: number;
@@ -1920,6 +1921,7 @@ export class FieldView3D implements BattleView {
       if (u.flying) {
         const k=!jump && this.curTick>this.prevTick ? this.tickRate/(this.curTick-this.prevTick) : 0;
         v.airVX=(c.x-pr.x)*k;
+        v.airVY=((c.flightLift??0)-(pr.flightLift??0))*k;
         v.airVZ=(c.y-pr.y)*k;
       }
       ang = lerpAngle(pr.angle, c.angle, a);
@@ -3967,14 +3969,18 @@ export class FieldView3D implements BattleView {
       else fx.warheadHit(p.x, y, p.z, vx, vz, 0.35 + rig.S * 0.15, 'he', true);
     } else fx.explosion(p.x, p.z, 0.45 + rig.S * (lv === 2 ? 0.45 : 0.3), 'fire', y - 0.1, true, lv === 2 ? 1 : 0.7, paint, true);
     if (lv === 2) fx.scatter(p.x, p.z, y, Math.round(4 + rig.S * 2), rig.radius * 1.6 + 0.4, 0.12 + rig.S * 0.06, 0, paint);
-    const R0 = (a: number, b: number) => a + Math.random() * (b - a);
+    // Camera cuts, particle budgets and skipped frames must not decide
+    // which side a destroyed aircraft rolls onto or where it lands.
+    const spin=makeRng(mixSeed(e.unit,mixSeed(Math.round(e.x*64),Math.round(e.y*64))));
+    const R0 = (a: number, b: number) => a + spin() * (b - a);
+    const vy=clamp(v.airVY??0,-3,1.4)+R0(-.31,-.08);
     rig.root.rotation.order = 'YXZ';
     this.fallers.push({
-      rig, x: p.x, y: p.y, z: p.z, vx, vy: heli ? R0(-0.3, 0.3) : R0(0.2, 0.8), vz,
+      rig, x: p.x, y: p.y, z: p.z, vx, vy, vz,
       shell:new AirframeContact(rig), yaw: -rig.root.rotation.y, pitch: 0, roll: 0,
-      wy: heli ? R0(2.5, 4) * (Math.random() < 0.5 ? -1 : 1) : R0(-0.4, 0.4),
-      wp: heli ? R0(-0.3, 0.3) : -R0(0.5, 0.9), wr: heli ? R0(-0.6, 0.6) : R0(1.4, 3.2) * (Math.random() < 0.5 ? -1 : 1),
-      heli, S: rig.S, lv, kind: e.kind, t: 0, g: heli ? 5.5 : 3.6, fire: lv === 0 ? 0.6 : 1, paint,
+      wy: heli ? R0(2.5, 4) * (spin() < 0.5 ? -1 : 1) : R0(-0.4, 0.4),
+      wp: heli ? R0(-0.3, 0.3) : -R0(0.5, 0.9), wr: heli ? R0(-0.6, 0.6) : R0(1.4, 3.2) * (spin() < 0.5 ? -1 : 1),
+      heli, S: rig.S, lv, kind: e.kind, t: 0, g: fieldGravity, fire: lv === 0 ? 0.6 : 1, paint,
     });
   }
 
@@ -3984,14 +3990,22 @@ export class FieldView3D implements BattleView {
     for (let i = this.fallers.length - 1; i >= 0; i--) {
       const f = this.fallers[i], rig = f.rig;
       f.t += dt;
-      // gravity (a jet's wings still give a little lift while it is level), air drag, tumbling
-      const lift = f.heli ? 0 : Math.max(0, Math.cos(f.pitch)) * Math.max(0, 1 - f.t * 0.5) * 0.45;
-      f.vy -= f.g * (1 - lift) * dt;
-      const drag = Math.max(0, 1 - dt * (f.heli ? 0.8 : 0.25));
-      f.vx *= drag; f.vz *= drag;
-      f.x += f.vx * dt; f.y += f.vy * dt; f.z += f.vz * dt;
-      if (f.heli) f.wy *= 1 + dt * 0.9; // autorotating faster and faster
-      f.yaw += f.wy * dt; f.roll += f.wr * dt;
+      // Midpoint wing lift through the stall. A vertical or inverted wing
+      // no longer holds the jet up. Integrate drag over the full interval.
+      const wing=Math.cos(f.pitch+f.wp*dt*.5)*Math.cos(f.roll+f.wr*dt*.5);
+      const lift=f.heli ? 0 : Math.max(0,wing)*Math.max(0,1-(f.t-.5*dt)*.5)*.45;
+      const dv=f.g*(1-lift)*dt, drag=f.heli ? .8 : .25;
+      const loss=-Math.expm1(-drag*dt);
+      f.x+=f.vx*loss/drag; f.z+=f.vz*loss/drag;
+      f.vx*=1-loss; f.vz*=1-loss;
+      f.y+=(f.vy-.5*dv)*dt; f.vy-=dv;
+      // The tail drive fails and the helicopter yaws into the fall.
+      // Bound the spin even after losing a high-altitude crossing.
+      const spinUp=f.heli ? Math.min(dt,Math.max(0,1.3-f.t+dt)) : 0;
+      const increase=Math.expm1(.9*spinUp);
+      f.yaw+=f.wy*(increase/.9+(dt-spinUp)*(1+increase));
+      f.wy*=1+increase;
+      f.roll+=f.wr*dt;
       f.pitch = Math.max(-1.1, f.pitch + f.wp * dt);
       f.fire = Math.min(1, f.fire + dt * 0.8);
       rig.root.position.set(f.x, f.y, f.z);

@@ -5,7 +5,7 @@ type Tube=Pick<ModuleDef,'id'|'projectileSpeed'>;
 /** The rack kicks a store down at 3.5 m/s. Motion in the ground plane
  * comes from the aircraft at release. Nothing here follows a target. */
 const ejection=.7;
-const gravity=9.81/5;
+export const gravity=9.81/5;
 export const DISPENSER_SPLIT=.31;
 /** Playback fallback for a sample without a recorded rack. */
 export const BOMB_FALL=.5;

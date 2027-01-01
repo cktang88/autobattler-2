@@ -355,6 +355,29 @@ test('an inverted aircraft settles on the upper wing instead of flipping upright
   layer.release(rig);
 });
 
+test('aircraft tumble follows the loss through different frame rates and unrelated particle budgets',()=>{
+  for(const d of [
+    {id:'air',name:'Valkyrie',chassis:'heavyheli',mobility:'rotor',mounts:['autocannon','autocannon',null]},
+    {id:'air',name:'Dagger',chassis:'strikejet',mobility:'jet',mounts:['guidedrocket','guidedrocket']},
+  ] satisfies Design[]){
+    const play=(hz:number)=>{
+      const {view,rig}=fatalContact(d,true);
+      const fall=view.fallers[0];
+      const roll=fall.wr;
+      // Keep the turn clear of the floor through the comparison.
+      fall.y=9;
+      for(let i=0;i<hz;i++)view.syncFallers(1/hz);
+      const result={pos:rig.root.position.clone(),q:rig.root.quaternion.clone(),roll};
+      layer.release(rig);
+      return result;
+    };
+    const a=play(20),b=play(120);
+    assert.equal(a.roll,b.roll);
+    assert.ok(a.pos.distanceTo(b.pos)<.002);
+    assert.ok(a.q.angleTo(b.q)<.00001);
+  }
+});
+
 test('a dead gunship carries its fading beam through autorotation using the final position for momentum',()=>{
   const d:Design={id:'air',name:'Valkyrie',chassis:'heavyheli',mobility:'rotor',mounts:['autocannon','autocannon',null]};
   const {view,rig,attached}=fatalContact(d,true);
