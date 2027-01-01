@@ -1,11 +1,18 @@
 // One bounded strip batch. Each axle stamps two ribbons, joined at the previous
 // axle position so tracks follow a turn instead of skating with the vehicle.
 import * as THREE from 'three';
+import type { FieldSurface } from './fieldSurface.ts';
 
 const LIMIT = 3072;
 export interface Axle { x: number; z: number; dx: number; dz: number; distance: number }
 
 export class Ruts {
+  private field: FieldSurface | null = null;
+  get surface() { return this.field; }
+  set surface(surface: FieldSurface | null) {
+    if (surface !== this.field) this.clear();
+    this.field = surface;
+  }
   private geometry = new THREE.BufferGeometry();
   private points = new THREE.BufferAttribute(new Float32Array(LIMIT * 12), 3).setUsage(THREE.DynamicDrawUsage);
   private marks = new THREE.BufferAttribute(new Float32Array(LIMIT * 12), 3).setUsage(THREE.DynamicDrawUsage);
@@ -91,19 +98,38 @@ export class Ruts {
     const next = { x, z, dx, dz, distance: 0 };
     if (!prev || d > width || prev.dx * dx + prev.dz * dz < .72 * width * width) return next;
     next.distance = prev.distance + d / (width * .067);
+    // Bound the travel of the *outer* tread through a tight turn. Long
+    // chords across a crest would cut through it even with both ends seated.
+    const steps = this.field ? Math.ceil((d + .5 * Math.hypot(dx-prev.dx,dz-prev.dz)) / .9) : 1;
+    let from = prev;
+    for (let i = 1; i < steps; i++) {
+      const t = i / steps;
+      const to = {
+        x: prev.x + (x-prev.x)*t, z: prev.z + (z-prev.z)*t,
+        dx: prev.dx + (dx-prev.dx)*t, dz: prev.dz + (dz-prev.dz)*t,
+        distance: prev.distance + (next.distance-prev.distance)*t,
+      };
+      this.strip(from,to,tyres);
+      from = to;
+    }
+    this.strip(from,next,tyres);
+    return next;
+  }
+
+  private strip(prev: Axle, next: Axle, tyres: boolean) {
     const start = this.cursor * 12;
     for (const side of [-1,1]) {
       let vertex = this.cursor++ * 4;
       for (const p of [prev,next]) for (const edge of [-1,1]) {
         const lateral = tyres ? side * .43 + edge * .065 : side * .39 + edge * .105;
-        this.points.setXYZ(vertex, p.x + lateral * p.dx, .012, p.z + lateral * p.dz);
+        const x = p.x + lateral * p.dx, z = p.z + lateral * p.dz;
+        this.points.setXYZ(vertex, x, .012 + (this.field?.height(x,z) ?? 0), z);
         this.marks.setXYZ(vertex++, edge + (tyres ? 4 : 0), p.distance, this.material.uniforms.now!.value);
       }
     }
     this.geometry.drawRange.count = Math.max(this.geometry.drawRange.count, this.cursor * 6);
     this.cursor %= LIMIT;
     for (const a of [this.points,this.marks]) { a.addUpdateRange(start, 24); a.needsUpdate = true; }
-    return next;
   }
   dispose(): void { this.geometry.dispose(); this.material.dispose(); }
 }

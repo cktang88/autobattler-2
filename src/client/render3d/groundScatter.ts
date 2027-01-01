@@ -2,6 +2,7 @@ import * as T from 'three';
 import { impacts } from '../proto3d/impacts.ts';
 import type { Biome } from '../proto3d/landmarks.ts';
 import { uploadPrefix } from './upload.ts';
+import type { FieldSurface } from './fieldSurface.ts';
 
 const TILE = 4, CAP = 1100, GRASS_CAP = 144;
 // Dimensions are in five-metre cells. Neighbouring fragments are from
@@ -14,11 +15,11 @@ const strata = {
 };
 
 interface Chip {
-  x:number; z:number; radius:number; width:number; height:number;
+  x:number; y:number; z:number; radius:number; width:number; height:number;
   cos:number; sin:number; color:T.Color; grass:boolean;
 }
 
-function tile(biome:Biome, tx:number, tz:number, width:number, height:number) {
+function tile(biome:Biome, tx:number, tz:number, width:number, height:number, flip:boolean, surface:FieldSurface | null) {
   const chips:Chip[] = [];
   const style = strata[biome];
   let state = Math.imul(tx+1, 73856093) ^ Math.imul(tz+1, 19349663) ^ style.colors[0];
@@ -53,10 +54,13 @@ function tile(biome:Biome, tx:number, tz:number, width:number, height:number) {
       if (px<.09 || pz<.09 || px>width-.09 || pz>height-.09) continue;
       const radius=j===0?r:r*(.23+rand()*.6)*(1-.46*run);
       const angle=direction+(rand()-.5)*4;
+      // Generate in map coordinates, then cache the actual world-space
+      // root. Both the visibility pass and the mesh use this same height.
+      const wx=flip?width-px:px, wz=flip?height-pz:pz, sign=flip?-1:1;
       chips.push({
         grass:biome==='plains' && !rim && j===0 && (state & 7)<5,
-        x:px,z:pz,radius,width:radius*style.width*(.63+.68*rand()),
-        height:radius*style.height*(.57+rand()),cos:Math.cos(angle),sin:Math.sin(angle),
+        x:wx,y:surface?.height(wx,wz)??0,z:wz,radius,width:radius*style.width*(.63+.68*rand()),
+        height:radius*style.height*(.57+rand()),cos:sign*Math.cos(angle),sin:sign*Math.sin(angle),
         color:base.clone().multiplyScalar(.69+.54*rand()),
       });
     }
@@ -136,6 +140,8 @@ const scaleGLSL = /* glsl */ `
   }`;
 
 export class GroundScatter {
+  surface: FieldSurface | null = null;
+  private cachedSurface: FieldSurface | null = null;
   readonly group = new T.Group();
   private readonly scatter={value:new T.Vector4()};
   private readonly chips=new T.InstancedMesh(shard(),new T.MeshStandardMaterial({
@@ -218,8 +224,9 @@ export class GroundScatter {
     const low=quality===3, threshold=low?42:26;
     if (pixelsPerCell<=threshold) { this.group.visible=false; return; }
     const key=[biome,width,height,viewerSide].join('/');
-    if (this.key!==key) {
+    if (this.key!==key || this.cachedSurface!==this.surface) {
       this.tiles.clear();
+      this.cachedSurface=this.surface;
       this.chips.material.roughness=strata[biome].roughness;
       this.key=key;
       this.focal=0;
@@ -267,10 +274,9 @@ export class GroundScatter {
         if (this.vec.sub(eye).dot(this.forward)>limit+6) continue;
         const id=tz*cols+tx;
         let tileChips=this.tiles.get(id);
-        if (!tileChips) this.tiles.set(id,tileChips=tile(biome,tx,tz,width,height));
+        if (!tileChips) this.tiles.set(id,tileChips=tile(biome,tx,tz,width,height,flip,this.surface));
         for(const chip of tileChips){
-          const px=flip?width-chip.x:chip.x, pz=flip?height-chip.z:chip.z;
-          this.vec.set(px,0,pz);
+          this.vec.set(chip.x,chip.y,chip.z);
           if(this.frustum.planes.some(p=>p.distanceToPoint(this.vec)<-1.3))continue;
           const depth=this.vec.sub(eye).dot(this.forward);
           // A near chip and a large chip each deserve priority. Include a
@@ -288,16 +294,20 @@ export class GroundScatter {
       const bin=this.bins[i];
       if(n+bin.length>budget){ cutoff=1+(i+1)/8; break; }
       for(const chip of bin){
-        const px=flip?width-chip.x:chip.x, pz=flip?height-chip.z:chip.z;
-        const c=flip?-chip.cos:chip.cos, s=flip?-chip.sin:chip.sin;
-        this.matrix.set(c*chip.radius,0,-s*chip.width,px, 0,chip.height,0,0,
-          s*chip.radius,0,c*chip.width,pz, 0,0,0,1);
+        const {x,y,z,cos:c,sin:s,radius:r,width:w}=chip;
+        // Tilt the two footprint axes equally for the rock and its shadow.
+        // The vertical axis stays upright for the wind-driven grass.
+        const field=this.surface;
+        const along=field ? (field.height(x+c*r,z+s*r)-field.height(x-c*r,z-s*r))*.5 : 0;
+        const across=field ? (field.height(x-s*r,z+c*r)-field.height(x+s*r,z-c*r))*.5 : 0;
+        this.matrix.set(c*r,0,-s*w,x, along,chip.height,across*w/r,y, s*r,0,c*w,z, 0,0,0,1);
         this.chips.setMatrixAt(n,this.matrix);
         this.chips.setColorAt(n,chip.color);
         if(chip.grass && plants<GRASS_CAP){
-          // Use the same footprint and distance fade as the host stone.
-          const r=chip.radius;
-          this.matrix.set(c*r,0,-s*r,px, 0,r+chip.height*.46,0,0, s*r,0,c*r,pz, 0,0,0,1);
+          // Sample the second shoot as well. It can be on the other
+          // side of a triangle seam, four radii from the stone.
+          const rise=field ? (field.height(x+r*(3.7*c-1.45*s),z+r*(3.7*s+1.45*c))-y-1.45*across)/3.7 : 0;
+          this.matrix.set(c*r,0,-s*r,x, rise,r+chip.height*.46,across,y, s*r,0,c*r,z, 0,0,0,1);
           this.grass.setMatrixAt(plants++,this.matrix);
         }
         n++;

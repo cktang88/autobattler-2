@@ -3,6 +3,7 @@ import {liftPads} from '../proto3d/foundry/repulsors.ts'
 import type {AirShimmer} from '../proto3d/airShimmer.ts'
 import type {Fx3D} from './fx3d.ts'
 import type {Rig} from './units-adapter.ts'
+import {HeightBinding,surfaceGLSL,type FieldSurface} from './fieldSurface.ts'
 
 // The spill is tied to the aircraft, not a timed particle. At slow speed
 // or on a paused frame, each source still lights the same patch of deck.
@@ -10,6 +11,7 @@ import type {Rig} from './units-adapter.ts'
 const limit=512
 export class RepulsorWake {
   readonly mesh:T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>
+  private ground=new HeightBinding()
   private jets=new T.InstancedBufferAttribute(new Float32Array(limit*4),4)
   private offset=new T.Vector3()
   private shimmer?:AirShimmer
@@ -17,15 +19,18 @@ export class RepulsorWake {
 
   constructor(){
     const g=new T.InstancedBufferGeometry()
-    const plane=new T.PlaneGeometry(2,2).rotateX(-Math.PI/2)
+    // Sample under the nozzle and around each pressure front. A single
+    // plane bridging a crest can disappear right under the lift bell.
+    const plane=new T.PlaneGeometry(2,2,4,4).rotateX(-Math.PI/2)
     g.index=plane.index
     g.setAttribute('position',plane.attributes.position)
     g.setAttribute('pad',this.jets.setUsage(T.DynamicDrawUsage))
     g.instanceCount=0
     const mat=new T.ShaderMaterial({
-      uniforms:{clock:{value:0}},depthWrite:false,transparent:true,
+      uniforms:{...this.ground.uniforms,clock:{value:0}},depthWrite:false,transparent:true,
       blending:T.AdditiveBlending,toneMapped:false,
       vertexShader:/* glsl */`
+        ${surfaceGLSL}
         attribute vec4 pad;
         varying vec2 p;
         varying float thrust;
@@ -33,7 +38,7 @@ export class RepulsorWake {
           p=position.xz*2.72;
           thrust=pad.w;
           vec2 v=pad.xy+p*pad.z;
-          gl_Position=projectionMatrix*viewMatrix*vec4(v.x,.004,v.y,1.);
+          gl_Position=projectionMatrix*viewMatrix*vec4(v.x,groundHeight(v)+.006,v.y,1.);
         }`,
       fragmentShader:/* glsl */`
         varying vec2 p;
@@ -63,6 +68,10 @@ export class RepulsorWake {
     this.mesh.visible=false
     this.mesh.name='lift spill'
     this.mesh.renderOrder=6
+  }
+
+  setSurface(surface:FieldSurface | null){
+    this.ground.setSurface(surface)
   }
 
   begin(time:number,pixelsPerCell:number,shimmer?:AirShimmer){
