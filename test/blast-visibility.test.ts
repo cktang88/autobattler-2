@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PerspectiveCamera, Vector3 } from 'three';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
+import { MODULE_BY_ID } from '../src/shared/parts.ts';
 
 // A horizontal inspection shot framed on the top of a Titan. Use the
 // production frustum test so the road really is outside the picture.
@@ -26,6 +27,27 @@ function closeup(x = 0, cameraY = 11) {
   });
   return { view, at, bursts, rings, losses };
 }
+
+test('upgrades grow one burst per automatic round or Barrage shell without extra fireballs',()=>{
+  for(const moduleId of ['quad20','ac20','twin30','autocannon','ac40','avenger','barrage','cannon']){
+    const {view,rings}=closeup();
+    const def=MODULE_BY_ID.get(moduleId)!;
+    const sizes:number[]=[], charges:number[]=[];
+    view.fx.pop=(_x:number,_y:number,_z:number,r:number)=>sizes.push(r);
+    view.fx.explosion=(_x:number,_z:number,r:number)=>sizes.push(r);
+    view.fx.warheadHit=(_x:number,_y:number,_z:number,_nx:number,_nz:number,w:number)=>charges.push(w);
+    const levels=[.72,1,1.3,1.6,2];
+    for(const k of levels) {
+      view.handleEvent({t:'explode',moduleId,x:0,y:-5,round:21,unit:1,
+        energy:def.damage!*k,radius:def.splash!},new Map());
+    }
+    assert.equal(sizes.length,levels.length,moduleId);
+    assert.equal(charges.length,moduleId==='cannon'?levels.length:0,moduleId);
+    assert.ok(sizes.every((r,i)=>r>0 && (!i || r>sizes[i-1])),moduleId);
+    assert.equal(rings.length,def.targetsAir && !def.targetsGround ? 0 : levels.length,moduleId);
+    assert.ok(rings.every(r=>r[3]===def.splash),moduleId);
+  }
+});
 
 test('a visible rooftop gets the full detonation while its damage ring stays at the simulation footprint', () => {
   for (const moduleId of ['bombs', 'howitzer', 'guidedrocket', 'flak']) {

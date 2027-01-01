@@ -4970,7 +4970,13 @@ export class FieldView3D implements BattleView {
       }
       case 'explode': {
         this.lastBlast = { x: e.x, y: e.y, r: e.radius, moduleId:e.moduleId };
-        const st = poweredStyle(e.moduleId,e.energy), r = burstRadius(e.radius, st.blast);
+        const st = poweredStyle(e.moduleId,e.energy);
+        // A belt or a six-shell salvo delivers a succession of small
+        // charges. Upgrading one must not turn every shot into a second
+        // long-lived HE fireball. Grow the existing burst by its yield.
+        const rapid=AUTOMATIC.has(st.fam) || e.moduleId==='barrage';
+        const stock=rapid ? styleOf(e.moduleId) : st;
+        const r=burstRadius(e.radius,stock.blast)*(rapid ? payloadScale(st.energy,stock.energy) : 1);
         // a cluster shell that comes down on a hull splits on its roof (its bomblets fall from there), not under the model
         const cargo = st.fam === 'cluster' && e.radius >= 1.1;
         const direct=e.round!==undefined && e.unit!==undefined ?
@@ -5023,7 +5029,7 @@ export class FieldView3D implements BattleView {
             flakCurtain(fx,at.x,at.y,at.z,burstRadius(e.radius,stock.blast)*payloadScale(st.energy,stock.energy));
           } else if (e.moduleId==='missilebattery') salvoHit(fx,at.x,at.y,at.z,true,true,payloadScale(st.energy,st.def?.damage),direct);
           else if (st.fam === 'flak') fx.flakBurst(at.x, at.y, at.z, r, (st.def?.caliber ?? 0.5) >= 0.8);
-          else if (e.radius < 0.6) fx.pop(at.x, at.y, at.z, r * 0.8, RAMPS.fire, false);
+          else if (rapid || e.radius < 0.6) fx.pop(at.x, at.y, at.z, r * 0.8, RAMPS.fire, false);
           else fx.explosion(at.x, at.z, r * 0.8, st.fam === 'plasmaOrb' || st.fam === 'plasma' ? 'plasma' : st.fam === 'empOrb' || st.fam === 'chain' ? 'emp' : 'fire', at.y - 0.1 - r * 0.25, false, 0.7, undefined, true);
           break;
         }
@@ -5070,10 +5076,10 @@ export class FieldView3D implements BattleView {
           break;
         }
         if (imp) {
-          // The flash and chips of a light autocannon shell already come
-          // from pop + impact. Reserve a second plate burst for heavy rounds.
-          const w = plateCharge(st.energy, st.blast);
-          if (w >= .32) fx.warheadHit(imp.x, imp.y, imp.z, imp.nx, imp.nz, w, st.fam === 'plasmaOrb' ? 'plasma' : st.fam === 'empOrb' || (st.fam === 'bomb' && st.def?.stun) ? 'emp' : 'he',imp.y>Math.max(.62,r));
+          if (!rapid && EXPLOSIVE.has(st.fam)) {
+            const kind=st.fam==='plasmaOrb' ? 'plasma' : st.fam==='empOrb' ? 'emp' : 'he';
+            fx.warheadHit(imp.x,imp.y,imp.z,imp.nx,imp.nz,plateCharge(st.energy,st.blast),kind,imp.y>Math.max(.62,r));
+          }
           ex = imp.x; ez = imp.z;
           ey = Math.max(0, imp.y - 0.1 - (imp.top ? 0 : 0.3 * r));
         }
