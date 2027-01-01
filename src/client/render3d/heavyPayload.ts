@@ -66,8 +66,8 @@ export function payloadWake(fx: Fx3D, rec: Wake, x: number, y: number, z: number
   const d = Math.hypot(dx,dy,dz);
   if (d > 3) { rec.ex=x; rec.ey=y; rec.ez=z; return; }
   const strategic = kind==='booster', battery = kind==='salvo', fuse = kind==='fuse';
-  const jet = strategic || battery;
-  const pitch = (strategic ? .164 : battery ? .132 : fuse ? .09 : .187) / Math.max(.72,fx.lod);
+  const jet = strategic || battery, shell=kind==='incendiary';
+  const pitch = (strategic ? .164 : battery ? .132 : fuse ? .09 : shell ? .21 : .187) / Math.max(.72,fx.lod);
   const n = Math.min(10, Math.floor(d/pitch));
   if (!n) return;
   const step = n===10 ? d/n : pitch;
@@ -75,18 +75,21 @@ export function payloadWake(fx: Fx3D, rec: Wake, x: number, y: number, z: number
   // to the type of exhaust, with only a mild increase for heavier loads.
   const limit=strategic ? .61 : battery ? .39 : fuse ? .18 : .41;
   const width=Math.min(limit,Math.max(strategic ? .49 : .16, step*(jet ? 2.66 : 2.27))) * (.5+.5*expansion);
+  // The shorter residue behind an unpowered round needs less overlap.
+  const tangent=step/d*(shell ? .61 : 1);
   const { alpha, windX, windZ } = fx.emitters;
   for (let i=0; i<n; i++) {
-    const f = (i+1)*step/d;
+    // The shell's hot heel stays clear of the drifting, elongated wake.
+    const f = (shell ? i : i+1)*step/d;
     const a=rec.ex+dx*f, b=rec.ey+dy*f, c=rec.ez+dz*f;
     const phase = rec.seed + 2.3*a + 1.87*b + 2.11*c;
     const swirl=Math.sin(phase), bend=Math.cos(phase);
     const life = (strategic ? 2.04 : battery ? .54 : fuse ? .192 : .68) * (1+.18*bend);
     const drag = (strategic ? .16 : .066) * swirl;
-    alpha.emit(a,b,c,windX*.7+drag, .07+.082*bend, windZ*.7-drag,life,width*.93,
-      width*(strategic ? 2.65 : battery ? 1.47 : 1.36),swirl,.55,.12,jet ? 11 : 1+(i&1),
-      strategic ? motorSmoke : jet ? RAMPS.motorVapor : kind==='incendiary' ? RAMPS.powder : RAMPS.vapor,
-      1,dx*step/d,dy*step/d,dz*step/d);
+    alpha.emit(a,b,c,windX*.7+drag, .07+.082*bend, windZ*.7-drag,life,width*(shell ? .72 : .93),
+      width*(strategic ? 2.65 : battery ? 1.47 : 1.36),swirl,.55,.12,jet || shell ? 11 : 1+(i&1),
+      strategic ? motorSmoke : jet ? RAMPS.motorVapor : shell ? RAMPS.powder : RAMPS.vapor,
+      1,dx*tangent,dy*tangent,dz*tangent);
   }
   const k=n*step/d;
   rec.ex+=dx*k; rec.ey+=dy*k; rec.ez+=dz*k;
@@ -138,20 +141,75 @@ export function rocketMotor(fx: Fx3D, rec: Wake, motor: Booster, strategic: bool
   payloadWake(fx,rec,tx,ty,tz,strategic?'booster':'salvo',expansion);
 }
 
-/** The first incandescent jet is rooted at the muzzle. Powder leaves
- * via the two ports, expands sideways and rolls into the slipstream. */
-export function breechBlast(fx: Fx3D, large: boolean, x: number, y: number, z: number, dir: Vector3, bore: number, load=large?4:1.74) {
+// Front-to-back window centres in twinHowitzer's long brake, measured
+// from the crown. The shot runs at 84% of the .063672 liner diameter.
+const brakeWindows=[.04,.095,.1555];
+const propellant=[.81,.57,.28,.25, .26,.25,.24,.46, .41,.42,.44,0];
+const brakeSmoke=[.68,.53,.34,.09, .37,.35,.32,.26, .44,.44,.46,0];
+const brakeFlame=[4.86,1.15,.094,.74, 3.9,.54,.014,.64, 1.44,.108,.004,0];
+
+/** Doomsday vents its charge through the brake, leaving a short flash
+ * at the lip and a clear path for the relatively slow incendiary shell. */
+export function doomsdayBlast(fx: Fx3D, x:number,y:number,z:number, dir:Vector3, bore:number,tube:number, flash:number,load:number) {
+  const {alpha,add,tongue,spill,lights,lodN,windX,windZ}=fx.emitters;
+  const {x:dx,y:dy,z:dz}=dir, flat=Math.hypot(dx,dz);
+  const sx=flat ? -dz/flat : 1, sz=flat ? dx/flat : 0;
+  const ux=-sz*dy, uz=sx*dy;
+  const scale=bore/(.063672*.84), pressure=gasScale(load,4);
+  const reach=Math.min(1.82,9.2*bore)*pressure, hotGas=gasScale(flash,4), h=fx.hdr*hotGas;
+  const lead=1.1*bore, ax=x+dx*lead, ay=y+dy*lead, az=z+dz*lead;
+  tongue(x,y,z,dx,dy,dz,3.65*bore*hotGas,2.3,.054,hot,h);
+  add.emit(ax,ay,az,dx,dy,dz,.054,7.2*bore,2.5*bore,0,2.5,0,10,RAMPS.ignition,h);
+  spill(ax,ay,az,8*hotGas,.19,RAMPS.blastSpill,h*.39,0);
+  lights.pulse(fx.eye,ax,ay,az,14*hotGas,.16,0xff5011,.64*h);
+  const n=lodN(9);
+  for(let side=-1;side<=1;side+=2){
+    // The inner flow turns up through the gap between the barrels.
+    // Cant the outer fan back from the normal to the posed bore.
+    const inner=side===(tube ? -1 : 1);
+    const offset=side*scale*(inner ? .088 : .061);
+    const px=x+sx*offset, pz=z+sz*offset;
+    const vx=inner ? ux : sx*side, vy=inner ? flat : 0, vz=inner ? uz : sz*side;
+    const length=reach*(inner ? 1.08 : 1.36);
+    for(const window of brakeWindows){
+      const back=window*scale;
+      const cant=window*2.3;
+      tongue(px-dx*back,y-dy*back,pz-dz*back,vx-dx*cant,vy-dy*cant,vz-dz*cant,
+        length*random(.85,1.12),2.84,.104,brakeFlame,h*.79);
+    }
+    for(let i=0;i<n;i++){
+      const back=brakeWindows[i%3]*scale, a=px-dx*back,b=y-dy*back,c=pz-dz*back;
+      const phase=(i+Math.random())*TAU/n, pitch=.34*Math.cos(phase), cant=.14+.23*Math.sin(phase);
+      const rx=vx-dx*cant+(inner ? sx : ux)*pitch, ry=vy-dy*cant+(inner ? 0 : flat)*pitch;
+      const rz=vz-dz*cant+(inner ? sz : uz)*pitch;
+      // Short, turbulent sheets thin out along each flow. A few slower
+      // curls carry powder up after the flash has collapsed.
+      const curl=i%3===2;
+      const speed=length*random(4.4,9.6)*(curl ? .76 : 1), drift=length*.22;
+      alpha.emit(a,b,c,rx*speed+windX,ry*speed+.33,rz*speed+windZ,
+        random(.62,1.04),reach*.23,reach*(curl ? 1.56+.28*pitch : 1.25),side*2.96,5.3,1.21,
+        curl ? 1+(i&1) : 11,curl ? brakeSmoke : propellant,1,rx*drift,ry*drift,rz*drift);
+      if(i%3===1)alpha.emit(a,b,c,rx*length*15,ry*length*15,rz*length*15,
+        random(.10,.145),reach*.21,reach*.68,side*2.61,6,.5,11,brakeFlame,h*.82,rx*drift,ry*drift,rz*drift);
+      if(i%3===0)add.emit(a,b,c,rx*speed*1.45,ry*speed*1.45,rz*speed*1.45,
+        random(.13,.23),reach*.062,.009,0,3.1,-6,3,RAMPS.spark,h);
+    }
+  }
+}
+
+/** The short cargo brake supplements the regular howitzer charge. */
+export function breechBlast(fx: Fx3D, x: number, y: number, z: number, dir: Vector3, bore: number, load:number) {
   const { alpha, add, tongue, windX, windZ, lodN, lights } = fx.emitters;
   const k = Math.hypot(dir.x,dir.z) || 1;
   const sx=-dir.z/k, sz=dir.x/k;
-  const jet = gasScale(load,large?4:1.74);
-  const size = Math.min(large ? 1.28 : .72, bore*6)*jet;
+  const jet = gasScale(load,1.74);
+  const size = Math.min(.72,bore*6)*jet;
   const h = fx.hdr*jet;
-  lights.pulse(fx.eye,x,y,z,(large?5.8:3.1)*jet,large?.21:.14,0xffc27a,h*(large?1.04:.67));
-  const n = lodN(large?8:4);
+  lights.pulse(fx.eye,x,y,z,3.1*jet,.14,0xffc27a,h*.67);
+  const n = lodN(4);
   for (let side=-1; side<=1; side+=2) {
     const vx=sx*side-dir.x*.12, vy=-dir.y*.12, vz=sz*side-dir.z*.12;
-    tongue(x,y,z,vx,vy,vz,size*(large?1.19:1.05),3.35,.076,large?afterburn:hot,h*.73);
+    tongue(x,y,z,vx,vy,vz,size*1.05,3.35,.076,hot,h*.73);
     for(let i=0;i<n;i++){
       const phase = (i+Math.random())*TAU/n;
       const spread = .24*Math.sin(phase);

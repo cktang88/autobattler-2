@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { Raycaster, Vector3 } from 'three';
+import { buildGun } from '../src/client/proto3d/foundry/guns.ts';
 import { Booster } from '../src/client/render3d/booster.ts';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 import { BlastExposure } from '../src/client/render3d/combatTiming.ts';
-import { batteryLane, lightMotor, rocketMotor, spreadSalvo } from '../src/client/render3d/heavyPayload.ts';
+import { batteryLane, doomsdayBlast, lightMotor, payloadWake, rocketMotor, spreadSalvo } from '../src/client/render3d/heavyPayload.ts';
 import { Fx3D } from '../src/client/render3d/fx3d.ts';
 
 test('the sixteen battery paths separate after the tube and meet at the actual target', () => {
@@ -37,12 +38,64 @@ function recorder() {
     launch:noop,shockwave:noop,shadow:noop,explosion:noop,dirtGeyser:noop,
     emitters:{
       alpha:{emit:(...data:number[])=>samples.push(data)},add:{emit:noop},fire:{emit:(...data:number[])=>flames.push(data)},
+      tongue:(...data:number[])=>jets.push(data),
       lights:{pulse:noop},debris:{add:noop},heat:new BlastExposure(),lodN:Math.round,windX:0,windZ:0,
       spill:(...data:number[])=>stains.push(data),later:(_:number,fn:()=>void)=>stages.push(fn),
     },
   } as unknown as Fx3D;
   return {fx,samples,flames,stains,jets,bands,stages};
 }
+
+test('Doomsday vents through the open brake windows and clears the neighboring tube',()=>{
+  const gun=buildGun('doomsday',0,false);
+  gun.updateMatrixWorld(true);
+  const tips=gun.getObjectsByProperty('name','muzzle').map(m=>m.getWorldPosition(new Vector3()));
+  const axis=new Vector3(1,0,0), diameter=gun.userData.boreDiameter*.84;
+  for(const tube of [0,1]){
+    const tip=tips[tube], {fx,jets,samples,flames}=recorder();
+    doomsdayBlast(fx,tip.x,tip.y,tip.z,axis,diameter,tube,4,4);
+    assert.equal(jets.length,7);
+    assert.equal(flames.length,0,'no detached fireball ahead of the shot');
+    assert.ok(samples.length<=24);
+    const [axial,...vents]=jets;
+    assert.ok(new Vector3().fromArray(axial).equals(tip));
+    assert.ok(new Vector3().fromArray(axial,3).normalize().equals(axis));
+    assert.ok(axial[6]<4.4*diameter,'axial flash fits within one shell length');
+    for(const vent of vents){
+      const origin=new Vector3().fromArray(vent);
+      const dir=new Vector3().fromArray(vent,3).normalize();
+      const lateral=Math.sign(origin.z-tip.z);
+      assert.ok(dir.x<0 && origin.x<tip.x);
+      // A ray from the liner to the jet root must clear every brake
+      // vane. From there its full bright axis must also miss the gun.
+      const slot=new Raycaster(new Vector3(origin.x,tip.y,tip.z),new Vector3(0,0,lateral),0,Math.abs(origin.z-tip.z));
+      assert.equal(slot.intersectObject(gun).length,0);
+      assert.equal(new Raycaster(origin,dir,0,vent[6]*1.2).intersectObject(gun).length,0);
+      if(lateral===Math.sign(tip.z))assert.ok(dir.z*lateral>.9);
+      else assert.ok(dir.y>.9);
+    }
+    const hot=recorder();
+    doomsdayBlast(hot.fx,tip.x,tip.y,tip.z,axis,diameter,tube,6,6);
+    assert.ok(hot.jets[0][6]>axial[6]);
+    assert.deepEqual(hot.jets[1].slice(0,3),vents[0].slice(0,3));
+  }
+});
+
+test('Doomsday leaves wind-driven vapor behind the heel and no wake across a camera cut',()=>{
+  const {fx,samples}=recorder();
+  const wake={ex:0,ey:2,ez:0,dx:.6,dy:0,dz:.8,seed:1};
+  payloadWake(fx,wake,.6,2,.8,'incendiary');
+  assert.ok(samples.length>2);
+  for(const row of samples){
+    assert.equal(row[12],11);
+    const tangent=new Vector3().fromArray(row,15).normalize();
+    assert.ok(tangent.dot(new Vector3(.6,0,.8))>.999);
+    assert.ok(Math.hypot(row[0],row[2])<1);
+  }
+  samples.length=0;
+  payloadWake(fx,wake,8,2,14,'incendiary');
+  assert.equal(samples.length,0);
+});
 
 test('cold ejection scales with pressure and bore without a hot particle on the rail', () => {
   const gas=(load:number,diameter:number)=>{

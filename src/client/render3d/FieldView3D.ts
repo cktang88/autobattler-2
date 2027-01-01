@@ -14,7 +14,7 @@ import { fitToolStroke, seatTool, toolPlate } from './toolReach.ts';
 import { flakCurtain, flakStandoff, graze, pressureWake, spall, ventGas } from './kinetic.ts';
 import { Booster } from './booster.ts';
 import { MotorApproach, TerminalRun, approachGap, motorStep, steerMotor } from './motorApproach.ts';
-import { batteryLane, breechBlast, incendiaryHit, lightMotor, nuclearHit, payloadScale, payloadWake, purgeLauncher, rocketMotor, salvoHit, splitCarrier, spreadSalvo } from './heavyPayload.ts';
+import { batteryLane, breechBlast, doomsdayBlast, incendiaryHit, lightMotor, nuclearHit, payloadScale, payloadWake, purgeLauncher, rocketMotor, salvoHit, splitCarrier, spreadSalvo } from './heavyPayload.ts';
 import { barrageFlash, barrageTube } from './barrage.ts';
 import { GravityRelease, dispenserCell, dropSurface, dropSocket } from './gravity-release.ts';
 import { gravityRoll, STORE_FINISH, vaneDeployment } from './gravityBody.ts';
@@ -1554,11 +1554,13 @@ export class FieldView3D implements BattleView {
       const lead=(bore||st.rw)*(siege?7:flak?4:0);
       if (e.moduleId === 'barrage' && rig && m)
         barrageFlash(this.fx, rig, e.mount, bore || st.rw, st.s * st.flash);
+      else if (e.moduleId==='doomsday' && direction)
+        doomsdayBlast(this.fx,x,y,z,direction,bore||st.rw,barrel,st.s*st.flash,st.s*st.plume);
       else this.fx.muzzleFx(x, y, z, ca, sa, st.s * st.flash * (flak?.56:1), st.muzzle, spin, direction, lead, bore);
       if (direction && (flak || siege || e.moduleId==='avenger'))
         ventGas(this.fx,e.moduleId,x,y,z,direction,bore||st.rw,spin,st.s*st.plume);
-      if (direction && (e.moduleId==='doomsday' || e.moduleId==='clusterhow'))
-        breechBlast(this.fx,e.moduleId==='doomsday',x,y,z,direction,bore||st.rw,st.s*st.plume);
+      if (direction && e.moduleId==='clusterhow')
+        breechBlast(this.fx,x,y,z,direction,bore||st.rw,st.s*st.plume);
       // Blast washes across the ground even from an elevated barbette.
       // Attenuate with height so airborne cannons cannot kick up a full wake.
       const reach = st.s * st.plume;
