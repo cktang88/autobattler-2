@@ -46,3 +46,18 @@ test('deployed aircraft keep their first battle altitude and ignore a dragged ob
   preview.update([drone,{...giant,x:76}],{},3,42);
   assert.equal(preview.liftAt(0),0);
 });
+
+test('showing the enemy roster first keeps each friendly drone in its own flight level',()=>{
+  const preview=new Deployment(0);
+  const design=STARTER_DESIGNS.find(d=>d.id==='starter-hornet')!;
+  const leader={design,level:1,x:38,y:FIELD_H-7,side:0 as const};
+  const wing={...leader,x:39};
+  const enemy={...leader,y:7,side:1 as const};
+  preview.update([leader,wing,enemy],{},1,42);
+  const opening=[preview.liftAt(0),preview.liftAt(1)];
+  assert.ok(opening[1]>opening[0]);
+  preview.update([enemy,leader,wing],{},2,42);
+  assert.deepEqual([preview.liftAt(1),preview.liftAt(2)],opening);
+  preview.update([{...enemy,side:0},leader,wing],{},3,42);
+  assert.deepEqual([preview.liftAt(1),preview.liftAt(2)],opening.slice().reverse());
+});

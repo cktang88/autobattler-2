@@ -136,14 +136,14 @@ export class Deployment {
   private arrange(units:BoardUnit[]) {
     if(units.length===this.lineup.length && units.every((u,i)=>{
       const p=this.lineup[i];
-      return p.design===u.design && p.x===u.x && p.y===u.y && p.alive===!u.ghost;
+      return p.design===u.design && p.side===u.side && p.x===u.x && p.y===u.y && p.alive===!u.ghost;
     }))return;
     const path=new Overflight();
-    this.lineup=units.map(({x,y,design,ghost})=>{
+    this.lineup=units.map(({x,y,side,design,ghost})=>{
       const c=CHASSIS_BY_ID.get(design.chassis)!;
       const size=c.size, [fw,fh]=c.footprint??[size,size];
       const flying=MOBILITY_BY_ID.get(design.mobility)?.kind==='air';
-      const unit={x,y,design,alive:!ghost,flying,stats:{size,fw,fh}};
+      const unit={x,y,side,design,alive:!ghost,flying,stats:{size,fw,fh}};
       path.add(unit);
       return unit;
     });

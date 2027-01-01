@@ -26,22 +26,39 @@ const bellies: Record<string, readonly [drop:number,radius:number]> = {
   carrier:[2.6,4.3], dreadnought:[3.05,4.8], bomberhull:[1.5,2.1],
 };
 
+// Swept solids around the flight origin, including bank and stores.
+// Air-to-air spacing needs both surfaces of the wing. The larger
+// allowance for terrain under a low patrol is already in its cruise.
+const profiles: Record<string, readonly [radius:number,top:number,bottom:number]> = {
+  drone:[.36,.245,.36], gunship:[1.4,.85,.98], heavyheli:[2.1,1.9,1.45],
+  carrier:[4,2,2.4], dreadnought:[4.5,2.6,2.85], bomberhull:[1.9,.95,1.4],
+  interceptor:[.82,.48,.33], strikejet:[1.43,1.03,.61],
+  deltawing:[1.5,.92,.55], stratobomber:[2.35,1.4,1.04],
+  strategic:[3.45,2.21,1.5], superfortress:[4.65,3.42,2.55],
+};
+
 // Deployment uses the opening pose without constructing a battle or
 // advancing a weapon, so these are the only fields the airspace needs.
-export type FlightUnit = Pick<SimUnit,'design'|'x'|'y'|'alive'|'flying'|'flightLift'> & {
+export type FlightUnit = Pick<SimUnit,'design'|'side'|'x'|'y'|'alive'|'flying'|'flightLift'> & {
   stats:Pick<SimUnit['stats'],'size'|'fw'|'fh'>;
 };
 type Roof = { unit:FlightUnit; height:number; radius:number };
-type Aircraft = { unit:FlightUnit; floor:number; radius:number; cruise:number };
+type Aircraft = {
+  unit:FlightUnit; floor:number; radius:number; cruise:number;
+  wing:number; crown:number; keel:number; lead:number; climb:number; margin:number; velocity:number;
+};
 const cell=16, cols=Math.floor(MAX_FIELD_W/cell)+1, rows=Math.floor(MAX_FIELD_H/cell)+1;
+const lane=6, lanesX=Math.floor(MAX_FIELD_W/lane)+1, lanesY=Math.floor(MAX_FIELD_H/lane)+1;
 
 /** Aircraft keep the horizontal pass, including its release point.
  * Index silhouettes on either side. Each samples a smooth
  * climb and descent around the highest overlapping obstacle. */
 export class Overflight {
   private readonly obstacles:Roof[]=[];
-  private readonly aircraft:Aircraft[]=[];
+  private readonly aircraft:Aircraft[][]=[];
+  private readonly traffic:Aircraft[][]=[];
   private readonly grid:Roof[][]=[];
+  private readonly drones=[0,0];
   private reach=0;
   private lowest=Infinity;
 
@@ -52,10 +69,20 @@ export class Overflight {
       const [drop,radius]=bellies[unit.design.chassis] ?? [.24+.12*size+.27*fw,.55*Math.max(fw,fh)];
       // Low patrols need clearance over the crest of any map. Keep
       // altitude in the sim so both guns and incoming shots track it.
-      const gap=flyHeight(size,jet)+.4-drop-(jet ? 0 : .78);
+      const base=flyHeight(size,jet)+.4;
+      const gap=base-drop-(jet ? 0 : .78);
       const cruise=Math.max(0,-gap), floor=Math.max(0,gap);
       if(cruise)unit.flightLift=cruise;
-      this.aircraft.push({unit,floor,radius,cruise});
+      if(!unit.alive)return; // a preview ghost must not reorder the formation
+      // Rotorcraft hold the lower route. Resolve jets above them,
+      // then break ties by registration order for the whole pass.
+      // Stagger alternate drones so a long file shares two flight levels.
+      const [wing,top,bottom]=profiles[unit.design.chassis] ?? [radius,drop,drop];
+      const rank=jet ? size+5 : size===1 ? this.drones[unit.side]++%2 : size;
+      const lead=jet ? 3 : size===1 ? .3 : 1.25;
+      const margin=jet ? 8.2 : size===1 ? 2.8 : 6.4;
+      (this.aircraft[rank]??=[]).push({unit,floor,radius,cruise,wing,lead,margin,
+        crown:base+top,keel:base-bottom,climb:jet ? 7.5 : 3.2,velocity:-5});
       this.lowest=Math.min(this.lowest,floor);
     } else {
       const roof=roofs[unit.design.mobility==='anchor' ? 'anchor' : unit.design.chassis];
@@ -66,8 +93,39 @@ export class Overflight {
     }
   }
 
+  /** Each neighbour is already at its final height for this tick.
+   * Start the pull-up a little before the wings meet, allowing both
+   * aircraft's travel. Reserve .1 cell for their opposing suspension. */
+  private crossing(craft:Aircraft, ground:number, reach:number) {
+    const {unit,wing,keel,lead}=craft;
+    let extra=0;
+    const x0=Math.max(0,Math.floor((unit.x-reach)/lane)), x1=Math.min(lanesX-1,Math.floor((unit.x+reach)/lane));
+    const y0=Math.max(0,Math.floor((unit.y-reach)/lane)), y1=Math.min(lanesY-1,Math.floor((unit.y+reach)/lane));
+    for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+      const nearby=this.traffic[y*lanesX+x];
+      if(!nearby)continue;
+      for(const other of nearby){
+        const width=lead+other.lead, outer=wing+other.wing+width;
+        const d2=(unit.x-other.unit.x)**2+(unit.y-other.unit.y)**2;
+        if(d2>=outer*outer)continue;
+        const distance=Math.sqrt(d2);
+        // strafeMove already turns jets around the sides of capital
+        // ships. Follow the raised deck on a clear tangent to keep it
+        // in the sights. Only climb over it on actual wing overlap.
+        const steered=unit.design.mobility==='jet' && other.unit.design.mobility==='gravlift' && other.unit.stats.size>=4;
+        const overlap=steered ? Math.min(1,Math.max(0,wing+other.wing-distance)) : 1;
+        const rise=(other.unit.flightLift??0)-ground+(other.crown+.1-keel)*overlap*overlap*(3-2*overlap);
+        if(rise<=extra)continue;
+        const t=Math.min(1,(outer-distance)/(steered ? width*.5 : width));
+        extra=Math.max(extra,rise*t*t*(3-2*t));
+      }
+    }
+    return extra;
+  }
+
   update(elapsed=DT) {
-    if(!this.aircraft.length || !this.obstacles.length)return;
+    if(!this.aircraft.length)return;
+    for(const bucket of this.traffic)if(bucket)bucket.length=0;
     for(const bucket of this.grid)if(bucket)bucket.length=0;
     for(const roof of this.obstacles){
       const u=roof.unit;
@@ -75,7 +133,9 @@ export class Overflight {
       const k=Math.floor(u.x/cell)+cols*Math.floor(u.y/cell);
       (this.grid[k]??=[]).push(roof);
     }
-    for(const {unit,floor,radius,cruise} of this.aircraft){
+    let span=0;
+    for(const group of this.aircraft)if(group)for(const craft of group){
+      const {unit,floor,radius,cruise}=craft;
       if(!unit.alive)continue;
       const r=this.reach+radius;
       const x0=Math.max(0,Math.floor((unit.x-r)/cell)), x1=Math.min(cols-1,Math.floor((unit.x+r)/cell));
@@ -94,8 +154,26 @@ export class Overflight {
           lift=Math.max(lift,rise*t*t*(3-2*t));
         }
       }
-      // Hold through a gap in the line and glide down if a tower dies.
-      if(lift || unit.flightLift)unit.flightLift=Math.max(lift+cruise,(unit.flightLift??0)-5*elapsed);
+      // Bound even a long chain of neighbours relative to this craft's
+      // own terrain solution. A climb limit must never lower that floor.
+      const ground=lift+cruise, extent=craft.wing+craft.lead;
+      const extra=span ? this.crossing(craft,ground,span+extent) : 0;
+      let level=ground+Math.min(extra,craft.margin);
+      const previous=unit.flightLift??0;
+      if(elapsed>0){
+        // Round off the crest of a crossing. A jet still pulling up
+        // cannot reverse its climb in one tick as the other turns away.
+        // Once clear, restore the ordinary five-cell-per-second glide.
+        const turning=craft.velocity>-5 || extra>0;
+        const down=Math.max(-5,craft.velocity-44*elapsed);
+        const up=Math.min(craft.climb,Math.max(2,craft.velocity+44*elapsed));
+        level=Math.max(ground,Math.min(level,previous+up*elapsed),previous+down*elapsed);
+        craft.velocity=turning && level>ground ? Math.min(craft.climb,(level-previous)/elapsed) : -5;
+      }
+      if(level || previous)unit.flightLift=elapsed ? level : Math.max(level,previous);
+      const k=Math.floor(unit.y/lane)*lanesX+Math.floor(unit.x/lane);
+      (this.traffic[k]??=[]).push(craft);
+      span=Math.max(span,extent);
     }
   }
 }
