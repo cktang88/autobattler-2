@@ -4629,7 +4629,8 @@ export class FieldView3D implements BattleView {
               }
               if(mesh<0)return;
               if (vis === 'prod' || vis === 'blade') fx.hotContact(px,py,pz,angle,s,vis === 'prod');
-              else fx.grind(px,py,pz,s,angle+(tool.mount%2 ? 1 : -1)*Math.PI/2,angle,vis==='claw');
+              else fx.grind(px,py,pz,s,angle+(tool.mount%2 ? 1 : -1)*Math.PI/2,angle,
+                vis==='claw' || vis==='drill' ? vis : undefined);
             };
             const striker = this.bu.get(tool.unit)?.rig;
             const wrist = striker?.turrets?.[tool.mount];

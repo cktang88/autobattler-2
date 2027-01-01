@@ -58,12 +58,12 @@ test('a braking Scout can wedge the raised face of its anvil under a walker shoe
 function contact(moduleId:string,steel:boolean,energy?:number,splash=false,crop?:'torso'|'all') {
   const {rig,pose}=target();
   rig.tpl.walks=true;
-  const hot:number[][]=[],rings:number[][]=[],dust:number[][]=[];
+  const hot:number[][]=[],rings:number[][]=[],dust:number[][]=[],lights:number[][]=[];
   let braced=0;
   rig.braceImpact=()=>{braced++;};
   const noop=()=>{};
   const fx=Object.assign(Object.create(Fx3D.prototype),{
-    proj:{hdr:1},heat:{at:()=>0},lights:{pulse:noop},debris:{add:noop},
+    proj:{hdr:1},heat:{at:()=>0},lights:{pulse:(_eye:unknown,...args:number[])=>lights.push(args)},debris:{add:noop},
     lod:1,time:0,lightning:noop,bolts:[],add:{emit:(...a:number[])=>hot.push(a)},
     puff:(...a:number[])=>dust.push(a),dustPuff:noop,rings:{add:(...a:number[])=>rings.push(a)},
   });
@@ -87,10 +87,30 @@ function contact(moduleId:string,steel:boolean,energy?:number,splash=false,crop?
   for(const action of view.afterPose)action();
   const marks=view.bu.get(1).damage?.marks??[];
   const width=Math.max(0,...hot.map(a=>a[7]));
-  return {hot,rings,dust,marks,width,budget:view.hitBudget,braced};
+  return {hot,rings,dust,lights,marks,width,budget:view.hitBudget,braced};
 }
 
 const tools=['ram','hammer','drill','chainsaw','buzzsaw','claw','shockprod','plasmablade'];
+test('Crab chips clear either side of the cut without moving the hot edge or splitting the saw plume',()=>{
+  for(const id of ['drill','claw','buzzsaw','chainsaw']){
+    const strike=contact(id,true), split=id==='drill'||id==='claw';
+    const chips=strike.hot.filter(p=>p[12]===3);
+    assert.ok(chips.length>=2,id);
+    assert.equal(chips.some(p=>p[5]>0),split,id);
+    assert.ok(chips.some(p=>p[5]<0),id);
+    assert.equal(strike.lights.length,1,id);
+    assert.equal(contact(id,false).lights.length,0,id);
+    if(!split)continue;
+    for(const [x,y,z,vx,vy] of chips){
+      assert.deepEqual([x,y,z],[2,.31,0]);
+      assert.ok(vx<0 && vy>0,id);
+    }
+    const boosted=contact(id,true,MODULE_BY_ID.get(id)!.damage!*1.6);
+    assert.ok(boosted.lights[0][3]>strike.lights[0][3],id);
+    assert.ok(boosted.lights[0][3]<contact('ram',true).lights[0][3],id);
+  }
+});
+
 test('only steel contact sheds hot fragments or leaves a local wound',()=>{
   for(const id of tools){
     const miss=contact(id,false), hit=contact(id,true);

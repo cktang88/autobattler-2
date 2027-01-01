@@ -2848,23 +2848,40 @@ export class Fx3D {
     }
   }
 
-  /** melee grinding: a fountain of sparks */
-  grind(x: number, y: number, z: number, s: number, direction:number, angle:number, claw=false): void {
+  /** A saw throws a sheet of filings along its tangent. The Crab's
+   * auger and closing jaws force chips out on both sides of the cut. */
+  grind(x: number, y: number, z: number, s: number, direction:number, angle:number, head?:'claw'|'drill'): void {
     const h = this.hdr/(1+this.heat.at(x,z)*.09), scale=Math.min(1.25,.49+.76*s);
     const n = this.lodN(4 + Math.round(s * 4));
-    // An abrasive wheel sheds a sheet of hot filings along its tangent.
     const tangent = direction + Math.sin(this.time * 9) * 0.19;
     const dx=Math.cos(angle),dz=Math.sin(angle);
-    for (let i = 0; i < n; i++) {
+    if(head){
+      const claw=head==='claw';
+      for(let i=0;i<n;i++){
+        // A fast pair clears the lip of the glacis. Shorter curls fall
+        // back along the screw or peel away from the closing dies.
+        const side=(i&1 ? -1 : 1)*scale*(i<2 ? R(3.8,5.5) : R(3.2,7.6));
+        const up=scale*(i<2 ? R(6.4,7.9) : R(2.8,5.6));
+        const back=scale*(i<2 ? R(5.6,7.2) : claw ? R(.5,1.7) : R(1.3,3.4));
+        this.add.emit(x,y,z,-dx*back-dz*side,up,-dz*back+dx*side,
+          R(.115,claw?.25:.19),scale*(claw?.074:.059),.009,0,3.7,-21,3,i%3 ? RAMPS.spark : RAMPS.molten,h*1.26);
+      }
+      // Incandescent fines follow the first pair up the face of the
+      // tool. Drag stops this glint before it can clear the spindle.
+      const v=(claw ? 6.4 : 5.65)*scale;
+      this.add.emit(x-dx*.106,y+.11,z-dz*.106,-dx*v,v,-dz*v,.09,
+        .44*scale,.14,0,23,-14,9,RAMPS.molten,h*.94);
+    }else for (let i = 0; i < n; i++) {
       const a = tangent + R(-0.16, 0.16), v = R(2, 6.7)*scale, back=R(.65,2.2);
       this.add.emit(x, y, z, Math.cos(a) * v-dx*back, R(1.3, 4.7)*scale, Math.sin(a) * v-dz*back,
         R(.13,.32), .059*scale, .009, 0, 1.8, -16, 3, i & 1 ? RAMPS.spark : RAMPS.molten, h);
     }
     this.add.emit(x-dx*.064,y+.069,z-dz*.064,0,.22,0,.077,.415*scale,.074,0,0,0,0,RAMPS.flash,h*1.73);
-    // A drill can disappear under the lip of a glacis. Let the swarf
-    // briefly warm the surrounding steel even when it masks the point.
-    this.lights.pulse(this.eye,x-dx*.11,y+.113,z-dz*.11,.73*scale,.085,0xff9a4c,.35*h);
-    if(claw)this.add.emit(x-dx*.064,y+.043,z-dz*.064,0,.3,0,.136,.44*scale,.067,0,0,0,0,RAMPS.jam,h);
+    // Reflect the flash off the upper lands of the bit even when the
+    // contact itself is hidden behind the shoe or the turret cheeks.
+    if(head)this.lights.pulse(this.eye,x-dx*.21,y+.243,z-dz*.21,1.04*scale,.137,0xff933f,.75*h);
+    else this.lights.pulse(this.eye,x-dx*.11,y+.113,z-dz*.11,.73*scale,.085,0xff9a4c,.35*h);
+    if(head==='claw')this.add.emit(x-dx*.064,y+.043,z-dz*.064,0,.3,0,.136,.44*scale,.067,0,0,0,0,RAMPS.jam,h);
   }
 
   /** blunt impact / knockback: dust shoved out along the ground and a pale shock ring */
