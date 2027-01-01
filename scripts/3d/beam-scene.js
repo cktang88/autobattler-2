@@ -83,8 +83,10 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
   // first strike without drawing to GL, then lead into it on the same
   // lens. No edits to the battle, the weapon or a projectile in flight.
   let lead;
-  if(!probe && take==='impact' && plan.timing==='hit' && Math.min(...frames)<offset){
-    lead=await window.record(id,plan,[0],yaw,scale,take,quality,fixedSpan,true);
+  if(!probe && take==='impact' && plan.timing==='hit'){
+    // A narrow lens aimed at a Titan's hips can cull the roof before
+    // the bomb arrives. Acquire the contact with the whole rig in view.
+    lead=await window.record(id,plan,[0],yaw,1,take,quality,34,true);
     resetTake();
   }
   const canvas=view.renderer.domElement, render=view.render;
@@ -106,6 +108,18 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
   view.focusOn(subject.x,subject.y,Math.min(zoom,5),true);
   const tip=new Vector3(),center=new Vector3(),dir=new Vector3(),contact=new Vector3(),stats=[];
   let capture=false, entry;
+  // Area fire needn't leave a scar on the principal victim. Observe the
+  // resolved burst before the view releases this tick's flight records.
+  const handle=view.handleEvent, bursts=new Map();
+  if(impact)view.handleEvent=function(e,...args){
+    const result=handle.call(view,e,...args);
+    if(e.t==='explode' && e.moduleId===id){
+      const key=e.splashRound??e.round;
+      const spot=view.detonations?.get(key);
+      if(key!==undefined && spot)bursts.set(key,new Vector3(spot.x,spot.y,spot.z));
+    }
+    return result;
+  };
   // Follow the moving muzzle, including recoil and any alternation
   // between tubes. The game still computes every intervening pose.
   view.render=function(count){
@@ -134,7 +148,12 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
         contact.copy(receiver.damage.marks[0].socket.pose(receiver.rig));
       else if(!contact.lengthSq() && receiver){
         const event=battle.events.find(e=>e.t==='hit'&&e.moduleId===id&&e.unit===target.id);
-        if(event)contact.set(event.x,receiver.rig.root.position.y+receiver.rig.midY,event.y);
+        if(event){
+          const at=bursts.get(event.splashRound??event.round?.id);
+          if(at)contact.copy(at);
+          else if(lead)contact.copy(lead).add(receiver.rig.root.position);
+          else contact.set(event.x,receiver.rig.root.position.y+receiver.rig.midY,event.y);
+        }
       }
       if(lead && battle.tick<first+offset/sub)center.copy(lead).add(receiver?.rig.root.position??tip.set(target.x,0,target.y));
       else if(contact.lengthSq())center.copy(contact);
@@ -194,5 +213,5 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
     }
     if(probe)return center.sub(view.bu.get(target.id)?.rig.root.position??tip.set(target.x,0,target.y));
     return stats;
-  } finally {view.render=render;}
+  } finally {view.render=render;view.handleEvent=handle;}
 };

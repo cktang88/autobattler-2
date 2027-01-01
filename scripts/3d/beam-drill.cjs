@@ -65,9 +65,12 @@ async function main(){
       const plan=await page.evaluate(args=>window.lineup(...args),[id,seed,setup]);
       await page.waitForFunction(()=>window.ready(),null,{timeout:180000});
       if(id===ids[0])await page.waitForLoadState('networkidle');
-      const frames=await page.evaluate(args=>window.record(...args),[id,plan,samples,yaw,scale,take,quality,span]);
+      // The ram approaches the outside of the far foot. A gun-side lens
+      // shoots through the opposite ankle and hides the entire Scout.
+      const angle=id==='ram'&&take==='muzzle'&&!env.YAW?1.17:yaw;
+      const frames=await page.evaluate(args=>window.record(...args),[id,plan,samples,angle,scale,take,quality,span]);
       if(errors.length)throw Error(errors.join('\n'));
-      fs.writeFileSync(path.join(out,id,'stats.json'),JSON.stringify({id,seed,width,yaw,scale,span,take,quality,...plan,frames},null,2));
+      fs.writeFileSync(path.join(out,id,'stats.json'),JSON.stringify({id,seed,width,yaw:angle,scale,span,take,quality,...plan,frames},null,2));
       console.log(id,plan.chassis,'tick',plan.first,'frames',frames.map(f=>f.f).join(', '));
     }
   } finally {await browser.close();}
