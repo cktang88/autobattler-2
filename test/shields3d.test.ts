@@ -1,9 +1,35 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { InstancedBufferGeometry, Mesh, Vector3 } from 'three';
+import { shieldNormal } from '../src/client/render3d/shields.ts';
+import { Fx3D } from '../src/client/render3d/fx3d.ts';
 import { ShieldPool, clipShield, onShield, shieldEntry, shieldHeight, shieldRadius, shieldCenter, shieldSection, shieldStrike } from '../src/client/render3d/shields.ts';
 
 const tractor={L:3*.83,W:2.6*.83,height:1.34,midY:.67,flying:false};
+
+test('a shield sheds light along its true ellipsoid tangent independent of the lens',()=>{
+  for(const slope of [0,.51,1]){
+    const x=shieldRadius(tractor)*Math.sqrt(1-slope*slope);
+    const y=shieldCenter(tractor)+shieldHeight(tractor)*slope;
+    const up=shieldNormal(tractor,x,y,0,new Vector3());
+    const tangent=new Vector3(-slope*shieldRadius(tractor),shieldHeight(tractor)*Math.sqrt(1-slope*slope),0);
+    assert.ok(Math.abs(up.dot(tangent))<1e-6);
+    const emit=(eye:Vector3)=>{
+      const particles:Vector3[]=[];
+      const fx={shieldHit:Fx3D.prototype.shieldHit,eye,hdr:1,lodN:Math.floor,
+        add:{emit:(_x:number,_y:number,_z:number,vx:number,vy:number,vz:number)=>{
+          particles.push(new Vector3(vx,vy,vz));
+        }},
+      };
+      fx.shieldHit(x,y,0,1,up);
+      const spray=particles.slice(1);
+      assert.equal(spray.length,6);
+      for(const v of spray)assert.ok(v.dot(up)>0 && v.dot(up)<v.length()*.25);
+      return spray;
+    };
+    assert.deepEqual(emit(new Vector3(0,200,0)),emit(new Vector3(-3,.3,-2)));
+  }
+});
 
 test('shield flashes stay on the forward ray for both outside and point-blank discharges',()=>{
   const origin=new Vector3(48,2,40), armor=origin.clone();

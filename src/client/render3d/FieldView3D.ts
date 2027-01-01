@@ -75,7 +75,7 @@ import { burstRadius, contactPower, opticalScar, plateCharge, projectileScar } f
 import { fuelFlight, fuelImpact, onNozzle, plasmaFlight, plasmaImpact, boltFlight, boltRelease, boltHue, pulseFlight, pulseHue } from './thermalJets.ts';
 import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
 import { Overlay, rgb } from './ui3d.ts';
-import { ShieldPool, clipShield, onShield, shieldEntry, shieldStrike, shieldSection } from './shields.ts';
+import { ShieldPool, clipShield, onShield, shieldEntry, shieldNormal, shieldStrike, shieldSection } from './shields.ts';
 import { arcShield, approachPhase, curveAt, type ArcPath, type Intercept } from './arcShield.ts';
 import { UnitOutline } from './outline3d.ts';
 import { excludeFromAO } from './occlusion.ts';
@@ -2600,8 +2600,13 @@ export class FieldView3D implements BattleView {
     if(v?.posed)this.shieldWave(v,x,y,z,st);
     if(this.hitBudget>0 && !this.offscreen(x,z,2,y)){
       this.hitBudget--;
-      this.fx.shieldHit(x,y,z,st.blast);
+      this.fieldFlash(v,x,y,z,st.blast);
     }
+  }
+
+  private fieldFlash(v:UView|undefined,x:number,y:number,z:number,blast:number){
+    const c=v?.posed && v.rig.root.position;
+    this.fx.shieldHit(x,y,z,blast,c ? shieldNormal(v.rig,x-c.x,y-c.y,z-c.z,_v3) : undefined);
   }
 
   private drawShield(u: SimUnit, v: UView, x: number, h: number, y: number): void {
@@ -4265,6 +4270,7 @@ export class FieldView3D implements BattleView {
       if(!hit || hit.height<=(best?.y??0))continue;
       const d=Math.hypot(c.x-x,c.z-z)||1;
       best={x,y:hit.height,z,unit:u.id,top:true,nx:(c.x-x)/d,nz:(c.z-z)/d,
+        shield:hit.mesh<0 ? true : undefined,
         plate:landed ? dropSocket(rig,hit.mesh,x,hit.height,z) : undefined};
     }
     return best;
@@ -5491,7 +5497,7 @@ export class FieldView3D implements BattleView {
             }else flights.push({round,record,st,x:e.x,y:yh,z:e.y});
           }else if(st.def.pierce)live.crossing={x:e.x,y:yh,z:e.y};
         }
-        if (e.shieldHit) { fx.shieldHit(e.x, yh, e.y, st.blast); break; }
+        if (e.shieldHit) { this.fieldFlash(v,e.x,yh,e.y,st.blast); break; }
         // knockback weapons shove the hull: dust kicked up under it
         if (st.fam !== 'melee' && st.def?.impulse && st.def.impulse > 0 && su && !su.flying && v && Math.random() < 0.7) fx.dustPuff(e.x, e.y, 0.3 + v.rig.S * 0.12);
         // A pressure shell generates one coherent wave even when it
@@ -5588,6 +5594,7 @@ export class FieldView3D implements BattleView {
         const cargo = st.fam === 'cluster' && e.radius >= 1.1;
         const direct=e.round!==undefined && e.unit!==undefined ?
           this.directImpact(e.round,e.unit,!!e.shieldHit,e.x,e.y,e.moduleId,byId) : null;
+        if(direct && e.shieldHit)direct.shield=true;
         if(direct)(this.detonations??=new Map()).set(e.round!,direct);
         const arrival=e.splashRound!==undefined ? this.detonations?.get(e.splashRound) : undefined;
         const roof = cargo ? arrival ?? this.impactFor(e.x, e.y, e.moduleId, byId,-1,e.splashRound) : null;
@@ -5631,8 +5638,8 @@ export class FieldView3D implements BattleView {
           const stock = styleOf(e.moduleId);
           const size = burstRadius(e.radius, stock.blast) * payloadScale(st.energy, stock.energy) * (air ? .8 : 1);
           const face = e.shieldHit ? undefined : direct ?? undefined;
-          fx.explosion(x, z, size, 'fire', Math.max(bed, y - .1 - .3 * size), !air, air ? .7 : 1, undefined,
-            air || !!direct || !!e.shieldHit, face);
+          fx.explosion(x, z, size, 'fire', Math.max(bed, y - .1 - .3 * size), !air && !e.shieldHit, air ? .7 : 1, undefined,
+            air || !!direct || !!e.shieldHit, direct??undefined);
           if (!air) fx.aoeRing(e.x, 0, e.y, e.radius);
           if (st.fam === 'incend') {
             if (face) fuelImpact(fx, x, y, z, -face.nx, -face.nz, true);
@@ -5711,8 +5718,8 @@ export class FieldView3D implements BattleView {
           // siege shell peels metal. Twin HE carries a pressure front.
           const face=e.shieldHit ? undefined : direct??undefined;
           const height=Math.max(bed,y-.1-.3*r);
-          fx.explosion(x,z,r*(siege ? 1.34 : 1.02),'fire',height,true,siege ? .88 : .78,
-            undefined,!!e.shieldHit || y-bed>Math.max(.62,r),face);
+          fx.explosion(x,z,r*(siege ? 1.34 : 1.02),'fire',height,!e.shieldHit,siege ? .88 : .78,
+            undefined,!!e.shieldHit || y-bed>Math.max(.62,r),direct??undefined);
           if(!siege)fx.shockwave(e.x,e.y,r*1.1);
           else if(face)spall(fx,x,y,z,face.nx,face.nz,false,payloadScale(st.energy,st.def?.damage));
           else if(!direct && !e.shieldHit)fx.dirtGeyser(x,z,r*.71);

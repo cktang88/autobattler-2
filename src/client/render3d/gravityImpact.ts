@@ -4,7 +4,7 @@ import type { ModuleDef } from '../../shared/types.ts';
 import { RAMPS, type Fx3D } from './fx3d.ts';
 
 type Burst = Extract<BattleEvent,{ t:'explode' }>;
-type Contact = { x:number; y:number; z:number; nx:number; nz:number; top:boolean };
+type Contact = { x:number; y:number; z:number; nx:number; nz:number; top:boolean; shield?:true };
 export type DropCue = 'lead' | 'edge' | 'inside';
 
 /** The fixed fall time brings all of a dispenser's charges down together.
@@ -54,7 +54,7 @@ export function gravityImpact(fx:Fx3D,e:Burst,def:ModuleDef,r:number,charge:numb
     // shield from soil. Keep the full blast and its gameplay footprint.
     if(plate)fx.warheadHit(x,y,z,plate.nx,plate.nz,charge,'he',true);
     fx.aoeRing(e.x,0,e.y,e.radius);
-    if(plate)fx.explosion(x,z,r,'fire',Math.max(0,y-.1),true,1,undefined,true,plate);
+    if(plate)fx.explosion(x,z,r,'fire',Math.max(0,y-.1),!plate.shield,1,undefined,true,plate);
     else{
       fx.explosion(x,z,r);
       fx.dirtGeyser(x,z,r*.7);

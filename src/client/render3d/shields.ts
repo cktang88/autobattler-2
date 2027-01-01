@@ -14,6 +14,13 @@ export function shieldSection(r:ShieldFit, height:number) {
   return shieldRadius(r)*Math.sqrt(Math.max(0,1-y*y));
 }
 
+/** Normal to the actual ellipsoid, in world space. A radial vector
+ * only gives the right tangent on a spherical field. */
+export function shieldNormal(r:ShieldFit,dx:number,dy:number,dz:number,out:T.Vector3){
+  const stretch=shieldRadius(r)/shieldHeight(r);
+  return out.set(dx,(dy-shieldCenter(r))*stretch*stretch,dz).normalize();
+}
+
 /** First entry along a unit-length firing ray, measured from the muzzle.
  * A weapon already under the dome must never snap back to the near wall
  * or throw its stream through the vehicle to the far wall. */
@@ -105,15 +112,21 @@ const fragmentShader = /* glsl */ `
       float angle=acos(clamp(dot(p,hit.xyz)/reach,-1.,1.))/reach;
       float life=(1.-hit.w)*sqrt(reach);
       float d=angle-(.056+2.64*hit.w*(1.43-.43*hit.w));
-      float flash=gaussian(angle*5.)*gaussian(hit.w*5.);
-      float fan=gaussian(d*5.2);
-      float front=gaussian(d*15.);
+      float flash=gaussian(angle*6.1)*gaussian(hit.w*7.);
       #ifndef DISTANT_FIELD
-      float ripple=gaussian((d+.15)*24.)+gaussian((d+.27)*31.)*.46;
-      float sharp=gaussian(d/(.021+min(px,.044)));
-      radiance+=vec3(.37,.77,1.2)*(ripple*.23+sharp*.92)*life*life;
+      // Vary the delay across the wavefront. The pulse moves over
+      // the curved field, leaving a pair of narrow refracted crests.
+      float shear=sin(p.y*27.+p.x*19.+phase)*sin(p.z*28.-p.y*13.-hit.w*7.);
+      d+=shear*.027*smoothstep(.05,.33,angle);
       #endif
-      radiance+=(vec3(.08,.41,1.13)*(fan*.34+front*.93)+vec3(2.1,2.3,2.52)*flash)*life*life;
+      float fan=gaussian(d*5.2);
+      float front=gaussian(d*18.);
+      #ifndef DISTANT_FIELD
+      float ripple=gaussian((d+.099+shear*.013)*38.)+gaussian((d+.218)*37.)*.46;
+      float sharp=gaussian(d/(.012+min(px,.044)));
+      radiance+=vec3(.26,.67,1.24)*(ripple*.37+sharp*1.24)*life*life*(1.+shear*.29);
+      #endif
+      radiance+=(vec3(.065,.37,1.09)*(fan*.21+front*.76)+vec3(1.35,1.8,2.28)*flash)*life*life;
     }
     gl_FragColor=vec4(radiance*fade*(gl_FrontFacing?1.:.24),1.);
   }`;

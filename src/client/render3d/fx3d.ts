@@ -2335,16 +2335,20 @@ export class Fx3D {
     if (big > 0.28) this.puff(x, y + 0.06, z, -Math.cos(angle), 0.6, -Math.sin(angle), 0.9, 0.34, 0.86, R(-1, 1), 2.4, 0, 1, y - (this.surface?.height(x,z) ?? 0) < .25 ? this.dust : RAMPS.oilSmoke);
   }
 
-  /** shield hit: a cyan flare */
-  shieldHit(x: number, y: number, z: number, blast = 1): void {
-    // A six-lobed refraction ripple lies tangent to the camera-facing shield.
-    const h = this.hdr, angle = Math.atan2(this.eye.x - x, this.eye.z - z);
-    this.add.emit(x, y, z, 0, 0, 0, 0.15, 0.68 * blast, 0.2 * blast, 0, 0, 0, 4, RAMPS.shield, h);
-    const n = this.lodN(6 * Math.min(1, blast));
+  /** An ionized spray skims the field. Give it a small positive normal
+   * velocity so the light never trails back through the protected hull. */
+  shieldHit(x:number,y:number,z:number,blast=1,normal?:THREE.Vector3):void{
+    const h=this.hdr, seed=x*14.38+y*22.4-z*9.21;
+    this.add.emit(x,y,z,0,0,0,.092,.52*blast,.14*blast,0,0,0,4,RAMPS.shield,h*.87);
+    if(!normal || normal.lengthSq()<.5)return;
+    const n=this.lodN(6*Math.min(1,blast));
+    const nx=normal.x,ny=normal.y,nz=normal.z;
+    const flat=Math.hypot(nx,nz), c=flat>1e-5 ? nx/flat : 1, s=flat>1e-5 ? nz/flat : 0;
     for (let i = 0; i < n; i++) {
-      const a = 2 * Math.PI * i / n, d = Math.cos(a) * 4 * blast;
-      this.add.emit(x, y, z, d * Math.cos(angle), Math.sin(a) * 4 * blast, -d * Math.sin(angle), 0.19,
-        0.086, 0.02, 0, 5, 0, 3, RAMPS.shield, h);
+      const a=seed+2.4*i, k=Math.sin(seed*3.15+i*15.71), speed=(5.6+2.3*k)*blast;
+      const u=Math.cos(a)*speed,v=Math.sin(a)*speed,w=.18*speed;
+      this.add.emit(x,y,z,-s*u-c*ny*v+nx*w,flat*v+ny*w,c*u-s*ny*v+nz*w,.152+k*.048,
+        .063,.011,0,3.4,0,3,RAMPS.shield,h);
     }
   }
 
@@ -3872,10 +3876,12 @@ export class Fx3D {
    *  or scorch on the ground */
   explosion(x: number, z: number, r: number, style: 'fire' | 'plasma' | 'emp' = 'fire', y = 0, debris = true, q = 1,
     paint?: readonly [number, number, number], air = false,
-    entry?: { y: number; nx: number; nz: number; top: boolean; internal?: boolean }, scorch = true): void {
+    entry?: { y: number; nx: number; nz: number; top: boolean; internal?: boolean; shield?:boolean }, scorch = true): void {
     // A detonation high on a walker or its shield cannot leave a crater
     // on the road below. Keep surface interaction for a low ground burst.
     const internal=entry?.internal;
+    const field=entry?.shield;
+    if(field){air=true;debris=false;}
     const ground = this.surface?.height(x,z) ?? 0;
     // Height arguments are world-space. A missing/zero base denotes
     // a ground burst even on the raised shoulder of a ridge.
@@ -3896,12 +3902,12 @@ export class Fx3D {
     const red = (style === 'fire' ? 1 : style === 'emp' ? 0.16 : 0.64) * h;
     const green = (style === 'fire' ? 0.39 : style === 'emp' ? 0.68 : 0.28) * h;
     const blue = (style === 'fire' ? 0.09 : 1) * h;
-    this.add.emit(x, cy, z, 0, 0, 0, 0.14, r * (internal ? 1.68 : 2.45), r * 0.84, 0, 0, 0, style === 'fire' ? 10 : 4, style === 'fire' ? RAMPS.ignition : fire, h);
+    this.add.emit(x, cy, z, 0, 0, 0, field ? .081 : .14, r * (field ? 1.48 : internal ? 1.68 : 2.45), r * .84, 0, 0, 0, style === 'fire' ? 10 : 4, style === 'fire' ? RAMPS.ignition : fire, h);
     this.spill(x, cy, z, Math.min(11, 1.4 + 4.4 * r), 0.42 + r * 0.06,
       style === 'fire' ? RAMPS.blastSpill : style === 'emp' ? RAMPS.ionSpill : RAMPS.violetSpill, h * q * 0.82);
     // The pressure front outruns the rising flame and leaves a hot pocket inside the smoke.
     this.add.emit(x, cy, z, 0, r * 1.5, 0, 0.19, r * 1.24, r * 0.34, 0, 2, 0, 0,
-      style === 'fire' ? RAMPS.jet : fire, h * 1.15);
+      style === 'fire' ? RAMPS.jet : fire, h * (field ? .57 : 1.15));
     this.add.emit(x, cy, z, 0, 0.3, 0, 0.42, r * 1.3, r * 1.9, 0, 0, 0, 0, style === 'fire' ? RAMPS.fire : fire, h * 0.18);
     if (!air) {
       this.pools.add(x, z, GROUND_SPILL_Y, r, r * 2.3, 0.42, red, green, blue);
