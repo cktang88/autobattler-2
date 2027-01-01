@@ -5,6 +5,7 @@ import { CHASSIS, MODULES } from '../../src/shared/parts.ts';
 import { frameDrive } from '../../src/shared/frames.ts';
 import { serviceFits } from './service-fits.ts';
 import { STARTER_DESIGNS } from '../../src/shared/starters.ts';
+import { limitPitch } from '../../src/client/proto3d/pitchStops.ts';
 import { cast } from '../../src/client/proto3d/foundry/metal.ts';
 import { equipment } from '../../src/client/proto3d/foundry/equipment.ts';
 import { buildGun } from '../../src/client/proto3d/foundry/guns.ts';
@@ -86,23 +87,53 @@ function assembly(m){
   return root;
 }
 
+// Camera elevation and azimuth, turret traverse and gun elevation, in radians.
+// On a 55 px card the guns disappear against the roof. Show the Scouts'
+// barrels in profile, separate paired weapons and elevate the AA batteries.
+const starterPoses={
+  'starter-buzzsaw':     [ .38,  .56,  1.08,  .13],
+  'starter-torchbug':    [ .27,  .43,   .24,  .08],
+  'starter-bulwark':     [ .28,  .79,   .53,  .13],
+  'starter-skyguard':    [ .26,  .38,   .40,  .76],
+  'starter-lancer':      [ .40,  .57,   .29,  .08],
+  'starter-hunter':      [ .36,  .89,  -.05,  .32],
+  'starter-riot':        [ .54,  .60,  -.54,  .27],
+  'starter-skywall':     [ .27,  .34,   .77,  .73],
+  'starter-dynamo':      [ .47,  .70,   .90,  .19],
+  'starter-quake':       [ .37,  .41,   .65,  .04],
+  'starter-rotary':      [ .41,  .43,   .91,  .12],
+  'starter-darts':       [ .55,  .51,   .24,  .09],
+  'starter-barrage':     [ .43,  .49,  1.17,  .45],
+  'starter-firestorm':   [ .27,  .61,  -.23,  .71],
+  'starter-stormcaller': [ .53,  .32,   .36,  .08],
+  'starter-ironclad':    [ .53,  .32,   .36,  .08],
+  'starter-aegiswall':   [ .35,  .85,   .44,  .16],
+  'starter-mastiff':     [ .26,  .37,   .24,  .02],
+  'starter-specter':     [ .49,  .81,   .37,  .07],
+};
+
 function starter(d){
   const shadow=new T.Mesh();
   const unit=buildFoundryUnit(d,0,false,()=>shadow);
   shadow.removeFromParent();
   unit.animate(0,0,0);
   const {root}=unit;
-  // Look along the leading quarter. The open top of the weapon stays
-  // readable between the far track and the nearer shoulder.
-  if (d.chassis==='riot') {
-    // Separate the two booms in projection. Pointing down the nose
-    // hides both muzzles inside the outline of the glacis.
-    root.rotation.set(.65,-.56,0);
+  const pose=starterPoses[d.id];
+  if (pose) {
+    const [tilt,quarter,train,elevation]=pose;
+    root.rotation.set(tilt,-quarter,0);
     for (const gun of unit.turrets) {
-      if (gun.host===undefined) gun.yaw.rotation.y=1.28;
-      gun.pitch.rotation.z=.19;
+      if (!gun.muzzles.length) continue;
+      // The second gun already follows the common race. Use the firing
+      // joint so the Riot's receivers rise with their rocker arms.
+      if (gun.host===undefined) gun.yaw.rotation.y=train;
+      limitPitch(gun,elevation,true);
+      const yaw=gun.yaw.rotation.y;
+      if (gun.atStop || (gun.sweep && (yaw<gun.sweep[0] || yaw>gun.sweep[1])))
+        throw Error('Portrait exceeds mount stops for '+d.id);
     }
-  } else root.rotation.set(.55,-.69,0);
+  } else if (d.chassis==='riot') root.rotation.set(.65,-.56,0); // empty frame
+  else root.rotation.set(.55,-.69,0);
   return root;
 }
 
