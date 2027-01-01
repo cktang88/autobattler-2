@@ -119,6 +119,7 @@ interface UView {
   /** A moving torso or banking wing carries each trunnion with it. */
   bearings?: {pin:Readonly<{x:number;y:number}>; point:THREE.Vector3}[];
   lx: number; ly: number; seen: boolean;
+  airVX?:number; airVZ?:number;
   /** heading drawn last frame (gear animation: walkers step round while turning on the spot) */
   la?: number;
   dmgT: number; healT: number; hpLast: number; shLast: number; hpShown: number;
@@ -128,6 +129,7 @@ interface UView {
   hits: number;
   strikeAngle?: number;
   sever?:THREE.Vector3;
+  opticalAt?:number;
   burn?: BurnPatch;
   burnHit?: Impact;
   burns?: HullFires;
@@ -164,6 +166,9 @@ interface Wreck {
   lv: WreckLevel; smoke0: number; ang: number;
   /** battle time (s) it was left at, for wreckLife; y0: its resting height once it starts sinking */
   born: number; y0?: number;
+}
+function wreckDeck(rig:Rig) {
+  return Math.max(.1,rig.height*(rig.tpl.walks?.57:.51)+rig.root.position.y);
 }
 interface ProjRec {
   release?:Release;
@@ -646,6 +651,8 @@ export class FieldView3D implements BattleView {
   private bu = new Map<number, UView>();
   private aimCells?: {tick:number; cells:Map<number,SimUnit[]>};
   private wrecks: Wreck[] = [];
+  /** A cooling contact may outlive a combatant, but never its actual body. */
+  private opticalBodies?: WeakMap<Rig,number>;
   private wreckHardware = new WreckHardware();
   // battle state
   private battle: Battle | null = null;
@@ -1252,6 +1259,7 @@ export class FieldView3D implements BattleView {
     this.aimCells=undefined;
     for (const w of this.wrecks) if (w.rig) this.layer.release(w.rig);
     this.wrecks = [];
+    this.opticalBodies=undefined;
     this.wreckHardware.reset();
     for (const f of this.fallers) this.layer.release(f.rig);
     this.fallers = [];
@@ -1620,7 +1628,13 @@ export class FieldView3D implements BattleView {
 
     if (c && pr) {
       x = lerp(pr.x, c.x, a); y = lerp(pr.y, c.y, a);
-      if (Math.hypot(c.x - pr.x, c.y - pr.y) > 3) { x = c.x; y = c.y; }
+      const jump=Math.hypot(c.x - pr.x, c.y - pr.y) > 3;
+      if (jump) { x = c.x; y = c.y; }
+      if (u.flying) {
+        const k=!jump && this.curTick>this.prevTick ? this.tickRate/(this.curTick-this.prevTick) : 0;
+        v.airVX=(c.x-pr.x)*k;
+        v.airVZ=(c.y-pr.y)*k;
+      }
       ang = lerpAngle(pr.angle, c.angle, a);
     }
     const ext = u as SimUnit & { cloaked?: boolean };
@@ -3300,7 +3314,14 @@ export class FieldView3D implements BattleView {
       this.wrecks = this.wrecks.filter((w) => {
         const left = this.wreckLife_ - (now - w.born);
         if (left > WRECK_SINK) return true;
-        if (left <= 0) { if (w.rig) this.layer.release(w.rig); w.smoke = w.fire = 0; return false; }
+        if (left <= 0) {
+          if (w.rig) {
+            this.opticalBodies?.delete(w.rig);
+            this.layer.release(w.rig);
+          }
+          w.smoke = w.fire = 0;
+          return false;
+        }
         if (w.rig) {
           const r = w.rig;
           w.y0 ??= r.root.position.y;
@@ -3313,7 +3334,11 @@ export class FieldView3D implements BattleView {
     }
     for (const w of this.wrecks) {
       const d = w.damage;
-      if (w.rig && d) updateWreck(w.rig, d, dt);
+      if (w.rig && d) {
+        const falling=d.collapse;
+        updateWreck(w.rig,d,dt);
+        if(falling)w.deck=wreckDeck(w.rig);
+      }
       if (w.fire > 0) w.fire -= dt;
       if (w.smoke > 0) w.smoke -= dt;
       if (this.offscreen(w.x, w.z, (w.rig?.radius ?? w.S) + 3)) continue;
@@ -3367,10 +3392,11 @@ export class FieldView3D implements BattleView {
     const p = rig.root.position;
     const heli = du ? du.design.mobility !== 'jet' : true;
     const paint = du ? this.paintOf(du.side) : undefined;
-    // momentum: the drawn motion over the last snapshot pair, in cells per real second
-    const c = this.curU.get(e.unit), pr = this.prevU.get(e.unit);
-    let vx = 0, vz = 0;
-    if (c && pr && this.curTick > this.prevTick) {
+    // A kill can precede the aircraft's turn to move. Carry the last
+    // measured velocity then, otherwise use its final partial flight.
+    const c = this.curU.get(e.unit) ?? e, pr = this.prevU.get(e.unit);
+    let vx = v.airVX ?? 0, vz = v.airVZ ?? 0;
+    if (pr && this.curTick > this.prevTick && (c.x!==pr.x || c.y!==pr.y) && Math.hypot(c.x-pr.x,c.y-pr.y)<=3) {
       const k = this.tickRate / (this.curTick - this.prevTick);
       vx = (c.x - pr.x) * k; vz = (c.y - pr.y) * k;
     }
@@ -3816,12 +3842,34 @@ export class FieldView3D implements BattleView {
       const jam=victim.disarmSpot?.moduleId===moduleId;
       const spot=shock ? victim.paraSpot : jam ? victim.disarmSpot :
         victim.slowSpot?.moduleId===moduleId ? victim.slowSpot : undefined;
-      const def=view.rig.S>=4 ? MODULE_BY_ID.get(moduleId) : undefined;
+      const weapon=MODULE_BY_ID.get(moduleId);
+      const def=view.rig.S>=4 ? weapon : undefined;
       const healing=!!def?.heal;
+      const onArmor=!weapon?.heal && !intercepted;
+      if(onArmor)view.opticalAt=this.time;
       let linked=false;
+      let remnant:ArmorSocket|undefined;
       const point = new THREE.Vector3();
       let depth=0, sampled=-1;
       return from => {
+        if(!victim.alive && onArmor && this.opticalBodies?.get(view.rig)===target) {
+          // Take a private copy. The shooter's next acquisition may reuse
+          // its plate lock while this contact is still cooling on the wreck.
+          const body=view.rig;
+          if(!remnant) {
+            remnant=new ArmorSocket();
+            if(terminal) {
+              terminal.pose(body);
+              remnant.attach(body,terminal);
+            } else {
+              const pos=body.root.position;
+              point.set(pos.x+offsetX,pos.y+offsetY,pos.z+offsetZ);
+              const far=body.inFormation || Math.max(body.L,body.W)*this.cam.k<16;
+              remnant.ray(body,from,point,far ? 0 : Math.min(body.L,body.W)*.58);
+            }
+          }
+          return point.copy(remnant.pose(body));
+        }
         const rig = this.posedRig(target);
         if (!rig) {
           // The contact can leave the frame while the ray is still
@@ -4578,6 +4626,10 @@ export class FieldView3D implements BattleView {
         // the hull's team paint: its debris and scrap show it
         const du = byId.get(e.unit);
         const paint = du ? this.paintOf(du.side) : undefined;
+        // An intact wreck or a tumbling aircraft retains this very rig.
+        // Vaporized and culled targets have no plate to sample.
+        if (v?.posed && lv<3 && (!e.flying || vis) && v.opticalAt!==undefined && this.time-v.opticalAt<1)
+          (this.opticalBodies??=new WeakMap()).set(v.rig,e.unit);
         // aircraft not blown to bits catch fire and fall out of the sky (syncFallers flies them down)
         if (e.flying && v && lv < 3 && vis && v.posed) {
           this.bu.delete(e.unit);
@@ -4652,8 +4704,9 @@ export class FieldView3D implements BattleView {
       this.wrecks.push({ rig: null, x, z: y, smoke, S, fire: 0, seed: 0, hx, hz, deck: 0.1, lv, smoke0: smoke, ang: angle, born: this.rt * DT });
       return;
     }
-    const damage = cripple(rig, id, x, y, angle, lv, kind, incoming, nose, catchUp);
-    const deck = Math.max(.1, rig.height * (rig.tpl.walks ? .57 : .51) + rig.root.position.y);
+    const settle=this.opticalBodies?.get(rig)===id && (rig.S>=4 || Math.max(rig.L,rig.W)*this.cam.k>=24);
+    const damage = cripple(rig, id, x, y, angle, lv, kind, incoming, nose, catchUp, settle);
+    const deck = wreckDeck(rig);
     this.fx.scorchMark(damage.x, damage.z, Math.max(.18, damage.radius * 1.9));
     this.wrecks.push({ rig, x, z: y, smoke, S, fire, damage, seed: damage.seed, hx, hz, deck, lv, smoke0: smoke, ang: angle, born: this.rt * DT });
   }

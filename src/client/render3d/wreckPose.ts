@@ -3,12 +3,14 @@ import type { Rig } from './units-adapter.ts';
 import type { DeathKind, WreckLevel } from '../../shared/sim/types.ts';
 import { breachData } from './wreckMetal.ts';
 
-interface Lift {
+interface Travel {
   node: T.Group;
   from: T.Vector3;
   to: T.Vector3;
   start: T.Quaternion;
   end: T.Quaternion;
+}
+interface Lift extends Travel {
   up: T.Vector3;
 }
 
@@ -24,6 +26,7 @@ export interface WreckDamage {
   side: number;
   data: ReturnType<typeof breachData>;
   lifts: Lift[];
+  collapse?: Travel[];
   opening?: T.Matrix4;
   tread?: T.Matrix4;
 }
@@ -74,7 +77,7 @@ function seatGun(rig:Rig, i:number, lift:Lift) {
 }
 
 export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,level:WreckLevel,
-                        kind:DeathKind, incoming:number|undefined, nose:number, cold:boolean) {
+                        kind:DeathKind, incoming:number|undefined, nose:number, cold:boolean, settle=false) {
   const seed=variation(id,x,z);
   const direction=incoming??(heading+Math.PI*(.65+.7*seed));
   const local=direction-heading, along=Math.cos(local), across=Math.sin(local);
@@ -97,6 +100,15 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
     lifts:[],
   };
   rig.look='wreck'; rig.dirty=true; rig.frozen=false;
+  // Keep the struck plate under the light as the supports give way. Save
+  // only the joints that this wreck pose is about to change. Replays
+  // seeking to a cold wreck go straight to the same settled transforms.
+  const collapse = settle && melt && !cold && !rig.flying ? new Array<Travel>() : undefined;
+  const hold = (node:T.Group) => collapse?.push({
+    node, from:node.position.clone(), start:node.quaternion.clone(),
+    to:new T.Vector3(), end:new T.Quaternion(),
+  });
+  hold(rig.root);
   const walker=rig.tpl.walks;
   // Slump into the failed corner. Heavy walkers sink to knee height while
   // ground vehicles retain their full deck height and armour proportions.
@@ -140,6 +152,7 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
       seatGun(rig,i,lift);
       damage.lifts.push(lift);
     } else {
+      hold(t.yaw); hold(t.pitch);
       t.yaw.rotation.y+=side*(.23+.71*seed);
       t.yaw.rotation.x+=side*(torso?.44:.064)*(1+level*.4);
       t.pitch.rotation.z=-(.1+.16*seed+.055*level);
@@ -156,17 +169,48 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
     origin.x+=x; origin.z+=z;
     damage.tread=new T.Matrix4().compose(origin,new T.Quaternion().setFromAxisAngle(vec,side>0?-heading:Math.PI-heading),new T.Vector3(run,size,rig.W));
   }
+  if(collapse) {
+    damage.collapse=collapse;
+    for (const joint of collapse) {
+      joint.to.copy(joint.node.position);
+      joint.end.copy(joint.node.quaternion);
+      joint.node.position.copy(joint.from);
+      joint.node.quaternion.copy(joint.start);
+      joint.node.updateMatrix();
+    }
+  }
   rig.update(0);
   rig.frozen=true;
   if (cold) damage.lifts.length=0;
   return damage;
 }
 
-/** Detached mounts travel on one short arc, then settle permanently. */
+/** Buckling supports and detached mounts settle permanently. */
 export function updateWreck(rig:Rig,w:WreckDamage,dt:number) {
   // A settled hulk never costs another transform or instance-color write.
   if (w.age>=w.life && !w.lifts.length && rig.tb===w.data.material) return 0;
   w.age+=dt;
+  if(w.collapse) {
+    // The cutter releases its lock in 45 ms. Roll into the failed side
+    // before the heavier waist falls through the rest of its travel.
+    const t=Math.min(1,(w.age-.05)/(.19+.076*rig.S));
+    if(t>0) {
+      const slide=t*t*(2-t);
+      for (const joint of w.collapse) {
+        const node=joint.node;
+        if(t===1) {
+          node.position.copy(joint.to);
+          node.quaternion.copy(joint.end);
+        } else {
+          node.position.lerpVectors(joint.from,joint.to,slide);
+          node.quaternion.slerpQuaternions(joint.start,joint.end,t);
+        }
+        node.updateMatrix();
+      }
+      rig.frozen=false;rig.update(0);rig.frozen=true;
+      if(t===1)w.collapse=undefined;
+    }
+  }
   if (w.lifts.length) {
     const t=Math.min(1,w.age/(.52+.07*rig.S));
     // One small secondary impact after the high launch arc.

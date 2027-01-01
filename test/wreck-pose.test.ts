@@ -19,6 +19,9 @@ import type { Design } from '../src/shared/types.ts';
 import { setFoundryEnabled } from '../src/client/foundry-mode.ts';
 import { cripple, updateWreck } from '../src/client/render3d/wreckPose.ts';
 import { WreckHardware } from '../src/client/render3d/wreckHardware.ts';
+import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
+import { exposedPlate } from '../src/client/render3d/plateTarget.ts';
+import { nearestPlate } from '../src/client/render3d/bore-clearance.ts';
 
 setFoundryEnabled(true);
 const layer = new UnitLayer();
@@ -100,4 +103,80 @@ test('the Warlord keeps its torso and coupled shoulder weapons on the collapsed 
   assert.ok(walker.root.position.y < -.25 * walker.height);
   assert.ok(Math.abs(walker.all[0].yaw.rotation.x) > .4);
   layer.release(walker);
+});
+
+function fatalContact(design:Design, flying:boolean, early=false) {
+  const rig=layer.acquire(design,1);
+  rig.root.position.set(48,flying?2:0,31);
+  rig.update(0);
+  const victim={id:1,x:48,y:31,angle:0,side:1,design,alive:false};
+  const byId=new Map([[1,victim]]);
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    bu:new Map([[1,{rig,posed:true,airVX:-3,airVZ:0}]]), prevU:new Map([[1,{x:48,y:early?31:30.9}]]), curU:new Map(),
+    prevTick:1,curTick:2,rt:2,tickRate:20,time:1,alpha:1,fallers:[],wrecks:[],
+    cam:{k:70},offscreen:()=>false,paintOf:()=>[1,1,1],
+    fx:{lod:0,cutThrough(){},warheadHit(){},scorchMark(){}},
+    layer:{submit(){},release:(r:typeof rig)=>layer.release(r)},
+    wreckHardware:{reset(){},end(){}},
+  });
+  const from=new THREE.Vector3(46,rig.height*.85,45);
+  const plate=flying?undefined:exposedPlate(rig,from);
+  const contact=view.armorContact({x:48,y:32,target:1},byId,'annihilator',undefined,plate);
+  const intercepted=view.armorContact({x:48,y:32,target:1},byId,'laser',undefined,undefined,true);
+  const initial=plate?.point.clone();
+  view.handleEvent({t:'death',unit:1,x:48,y:31,size:rig.S,flying,moduleId:'annihilator',kind:'energy',wreck:0},byId);
+  assert.equal(intercepted(from),null);
+  const hit=()=>contact(from)?.clone();
+  const attached=()=>{
+    const point=hit(), closest=new THREE.Vector3();
+    assert.ok(point);
+    assert.ok(nearestPlate(rig.tpl.solids,rig,point,closest)>=0);
+    assert.ok(closest.distanceTo(point)<1e-4);
+    return point;
+  };
+  return {rig,view,hit,attached,initial};
+}
+
+test('a lethal cutter stays on the collapsing plate and lets go before pooled reuse',()=>{
+  const design:Design={id:'w',name:'Warlord',chassis:'warlord',mobility:'titanlegs',mounts:['cannon','cannon']};
+  const {rig,view,hit,attached,initial}=fatalContact(design,false);
+  const damage=view.wrecks[0].damage;
+  assert.ok(damage.collapse);
+  updateWreck(rig,damage,.04);
+  assert.ok(initial && attached().distanceTo(initial)<1e-5);
+  updateWreck(rig,damage,.28);
+  const intermediate=attached();
+  assert.ok(initial.distanceTo(intermediate)>.1);
+  updateWreck(rig,damage,.8);
+  assert.ok(intermediate.distanceTo(attached())>.1);
+  assert.equal(damage.collapse,undefined);
+  const cold=layer.acquire(design,1);
+  cold.root.position.set(48,0,31);
+  cold.update(0);
+  cripple(cold,1,48,31,0,0,'energy',undefined,0,true);
+  assert.deepEqual(rig.root.matrix.elements,cold.root.matrix.elements);
+  assert.deepEqual(rig.all[0].yaw.matrixWorld.elements,cold.all[0].yaw.matrixWorld.elements);
+  layer.release(cold);
+  view.wreckLife_=0;
+  view.syncWrecks(.02);
+  const next=layer.acquire(design,1);
+  assert.equal(next,rig);
+  assert.equal(hit(),undefined);
+  layer.release(next);
+});
+
+test('a dead gunship carries its fading beam through autorotation using the final position for momentum',()=>{
+  const d:Design={id:'air',name:'Valkyrie',chassis:'heavyheli',mobility:'rotor',mounts:['autocannon','autocannon',null]};
+  const {view,rig,attached}=fatalContact(d,true);
+  const initial=attached();
+  assert.ok(Math.abs(view.fallers[0].vz-1.2)<1e-6);
+  for(let i=0;i<20;i++)view.syncFallers(1/60);
+  assert.ok(rig.root.position.z>31.2);
+  assert.ok(initial.distanceTo(attached())>.1);
+  layer.release(rig);
+  // A fatal hit can land before this unit's own movement turn.
+  const early=fatalContact(d,true,true);
+  assert.ok(Math.abs(early.view.fallers[0].vx+1.8)<1e-6);
+  assert.equal(early.view.fallers[0].vz,0);
+  layer.release(early.rig);
 });
