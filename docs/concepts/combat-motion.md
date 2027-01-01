@@ -87,4 +87,4 @@ The final run reached 2× overhead. The close view still took 755 ms per frame a
 - [x] Compare all three views at matched simulation ticks and preserve the raw timings.
 - [x] Build the client and standalone viewer and check TypeScript.
 - [x] Check gun support across chassis and mobility combinations. Rerun the affected animation suite after correcting the shared tint stream.
-- [ ] Sustain twice the original frame rate in overhead and close gameplay on a hardware GPU.
+The [graphics priorities](../wip/README.md#priorities) track the remaining hardware measurements.

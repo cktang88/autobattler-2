@@ -8,6 +8,14 @@ Build a fighting force from purpose-built vehicles, weapons and equipment in thi
 
 [Original concept](docs/screenshots/jack-concept.png) · [Battlefield close-up](docs/screenshots/jack-field.jpg) · [Directly overhead](docs/screenshots/jack-top.jpg)
 
+## First contact
+
+[![A burning aircraft falls over the front line on Frost Steppe](docs/screenshots/breakwater.jpg)](docs/screenshots/breakwater.mp4)
+
+[Watch the battle film](docs/screenshots/breakwater.mp4) · [Inspect the Titan collapse](docs/research/field-survey.md#first-contact) · [Compare the four battlefields](docs/research/field-survey.md#light-weather-and-ground)
+
+Follow a falling aircraft over a 546-unit battle on Frost Steppe. On Sea Bastion, watch five Lances bring down a Titan in a 12-unit firing drill. Both shots were recorded offline in the game renderer at 60 samples per battle second.
+
 ## Titan versus Warlord
 
 [![A Titan tracks a walking Warlord with its Annihilator Beam. The beam broadens and the target buckles from the chest down.](docs/screenshots/annihilator-lock.gif)](docs/screenshots/annihilator-lock.mp4)
@@ -125,6 +133,10 @@ Select an [installed weapon](docs/screenshots/kronos-mounts.jpg) to compare comp
 The rows show **Frost Steppe**, **Verdant Plains**, **Dust Basin** and **Sea Bastion**. Follow the ejected snow and soil behind moving tracks. On the wet deck, look for light from the gun reflecting between passing feet.
 
 [Field study and camera settings](docs/research/field-survey.md) · [Earlier surface comparisons](docs/concepts/ground/README.md) · [546 units on Sea Bastion at tactical zoom, close up and on Action Cam](docs/screenshots/action-cam-546.jpg)
+
+[![Three Action Cam sequences showing artillery, a bomber formation and a heavy strike on the front line](docs/screenshots/action-cam-sequence.jpg)](docs/research/field-survey.md#action-cam)
+
+**Action Cam** follows a shell from the gun to the front line. On a bombing run it picks up the aircraft before release, descends with the bombs and stays for the response. In the closing exchange it tries to keep the last defender and the attacker in frame together.
 
 In matches and **Playground**, select the camera beside the zoom buttons to follow the fighting. In **Tug of War**, choose **Action Cam** in the upper left. Pan or zoom to take control again.
 

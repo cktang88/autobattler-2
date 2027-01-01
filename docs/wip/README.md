@@ -2,13 +2,39 @@
 
 Start with the [firing review](../research/weapon-response.md) and [the 45 test loadouts](roster.txt). Leave Thunderhead (`longarm:howitzer`) and the [README firing clip](../screenshots/jack.gif) unchanged. Follow the [unit review instructions](../../AGENTS.md) before editing or judging art.
 
-## Camera and fire checks · 2027-01-01
+## Priorities
 
-- [x] **Action Cam** holds each automatic shot for at least three playback seconds and pans and zooms between exchanges. Check the camera button in a match or Playground. In Tug of War, switch between Adaptive and Action Cam. Two local multiplayer clients independently switched views, then returned to deployment. Manual input still interrupts a shot immediately.
-- [x] **Hangar** cuts away the roof as the camera rises out of the building. Inspected Specter, Warlord and Hornet at three zooms each and checked the roof reappears on descent.
-- [x] **Flamers**. [Compare before and after](../screenshots/torchbug-titan.jpg) and [watch the knee through a stride](../screenshots/torchbug-titan.mp4). Giants and Titans can hold ten local burn sites. Direct streams attach to the struck part, and a change of target leaves the older patches to cool on their own clocks. The strongest active burn sets damage. Adding visible sites does not multiply it. A shield intercepts the visible jet at its surface. When a close target's torso is out of reach, a ground projector can use a lower, clear firing lane. The suppression and contact cases live in [burn-contact.test.ts](../../test/burn-contact.test.ts).
-- [x] **Ground fire** follows the live simulation including silent top-ups, pauses and expiry. A fuel spill no longer digs a crater. The wide dark ring in the clip is painted into Sea Bastion. Check the lighter flame against that ring as the Titan steps away.
-- [x] **Crowded battle**. Captured 546 units on Sea Bastion, seed 5, starting at tick 290, at tactical and close zoom and with Action Cam. The test environment uses software rendering. Measure GPU frame times separately before claiming an FPS improvement.
+Updated 2027-01-01. Start here on the next pass. All current gameplay and camera changes are on the default branch.
+
+1. **Final exchanges.** Recheck `ARMIES='buzzsaw*3,riot*3/skyguard*2'` on Sea Bastion with seeds 5 and 77. In the closing camera study, four of 96 projections missed the last casualty, all in this matchup. Check both player perspectives and portrait framing through the switch from a downed scout to the remaining AA vehicle. Keep the three-second minimum and cloak rules. Watch for a wingman overlapping the blast in dense bomber formations.
+2. **Live performance.** Check the 546-unit battle on a phone and a discrete GPU at native resolution after warmup. Log simulation, submission and GPU times separately at overhead and close zoom. The twice-original FPS goal still needs hardware evidence. Run the full suite after the camera changes. The full run preceded them, followed by 71 focused checks.
+3. **Finish the films.** The [battle clips and camera study](../research/field-survey.md#first-contact) are published. The continuous 45-chassis reel and full-length automatic artillery and bomber takes were stopped during capture. Record fresh frames with the commands below. Keep the older published gallery until the new video is verified.
+
+## Current build
+
+- [Action Cam](../research/field-survey.md#action-cam) follows a discharge into the opposing line, anticipates loaded bombers, watches the impact or interception, and frames the last defenders with the shooter. Replay resets tracking IDs.
+- [Simulation and display time](../research/field-survey.md#simulation-and-display-time) covers the fixed 20 Hz clock, display interpolation, pause and catch-up limits.
+- The mixed Titan loadout and production mount reviews are in the [weapon study](../research/weapon-response.md). Repeat a close rear shot and inspect the whole breech after any wrist or mount change.
+
+### Record the paired reel
+
+Run from the repository root with Node 24, Playwright Chromium and FFmpeg. The pose check covered 11,880 samples, 366 triggers and 342 projectile launches. It does not replace review of the rendered frames.
+
+```sh
+export OUT=/tmp/field-reel
+node scripts/3d/field-reel.mjs capture
+node scripts/3d/field-reel.mjs check
+node scripts/3d/field-reel.mjs encode
+unset OUT
+```
+
+## Verified camera and fire checks
+
+- **Action Cam** holds each automatic shot for at least three playback seconds and pans and zooms between exchanges. Check the camera button in a match or Playground. In Tug of War, switch between Adaptive and Action Cam. Two local multiplayer clients independently switched views, then returned to deployment. Manual input still interrupts a shot immediately.
+- **Hangar** cuts away the roof as the camera rises out of the building. Inspected Specter, Warlord and Hornet at three zooms each and checked the roof reappears on descent.
+- **Flamers**. [Compare before and after](../screenshots/torchbug-titan.jpg) and [watch the knee through a stride](../screenshots/torchbug-titan.mp4). Giants and Titans can hold ten local burn sites. Direct streams attach to the struck part, and a change of target leaves the older patches to cool on their own clocks. The strongest active burn sets damage. Adding visible sites does not multiply it. A shield intercepts the visible jet at its surface. When a close target's torso is out of reach, a ground projector can use a lower, clear firing lane. The suppression and contact cases live in [burn-contact.test.ts](../../test/burn-contact.test.ts).
+- **Ground fire** follows the live simulation including silent top-ups, pauses and expiry. A fuel spill no longer digs a crater. The wide dark ring in the clip is painted into Sea Bastion. Check the lighter flame against that ring as the Titan steps away.
+- **Crowded battle**. Captured 546 units on Sea Bastion, seed 5, starting at tick 290, at tactical and close zoom and with Action Cam. The test environment uses software rendering. Measure GPU frame times separately before claiming an FPS improvement.
 
 ## Status effects on Giants and Titans
 
@@ -49,18 +75,12 @@ The [crossfire comparison](../screenshots/crossfire.mp4) uses the [previous rend
 
 ## Mounts and motion
 
-- [x] **Viper, Drone and Striker**. [The production mounts](https://github.com/cktang88/autobattler-2/commit/8588d086) supersede the archived [Drone](drone.patch) and [Striker](striker.patch) drafts. Keep those for historical comparison only. Use `test/viper-mount.test.ts`, `test/flight-yokes.test.ts` and `test/light-forks.test.ts` for the working yokes, feeds and braces.
-- [x] **Scout and Raider**. Recheck muzzle alignment and the warm base of each round with `TAKE=muzzle` and `TAKE=exchange`. Compare `mg`, `ac20` and `ac40` at the same span.
-- [x] **Aegis, Warden, Colossus and Bastion**. Updated the radar bed, exposed running gear, paired gun mounts and the collar around the Bastion twin 120s.
-- [x] **Warlord, Titan, Lance and Monolith**. The loaded arm, waist and elevation pin share the recoil. Compare an empty side with a paired installation using `node scripts/3d/mech-load.ts --all`. The tool estimates mass distribution from model geometry. Torque and the frame's mass contribution are tuning values.
-- [x] **Hangar**. Checked the Primary and Pair labels, replacement in occupied slots, top views and cooldown in the Annihilator preview. The work lights stay fixed over the rotating table.
-- [x] **Firing line**. Reviewed 81 active weapons at launch and impact, and close and overhead gameplay for all 45 chassis. See [the discharge and contact guide](../research/weapon-response.md) for camera settings, reference films and the capture log format.
-
-## Follow-up checks
-
-- [ ] Measure the 546-unit scene on a discrete GPU and a phone. Repeat at native resolution after shaders warm up. Keep simulation CPU time, render submission and GPU frame time separate. The cloud runs used software rasterization.
-- [ ] During further mount work, review the full motion of the secondary gun in a mixed Titan loadout. A clear muzzle ray alone cannot catch a clipping breech. Include a close rear target and an enemy directly under the weapon.
-- [ ] For each new effect, replay the same fit at tactical and close zoom with bloom on and off. Check the weakest phase and include a seek into the middle of a shot. Rebuild the weapon and starter cutouts after changing visible geometry.
+- **Viper, Drone and Striker**. [The production mounts](https://github.com/cktang88/autobattler-2/commit/8588d086) replace the old Drone and Striker drafts. Their history is in commit `3077ce56`. Use `test/viper-mount.test.ts`, `test/flight-yokes.test.ts` and `test/light-forks.test.ts` for the working yokes, feeds and braces.
+- **Scout and Raider**. Recheck muzzle alignment and the warm base of each round with `TAKE=muzzle` and `TAKE=exchange`. Compare `mg`, `ac20` and `ac40` at the same span.
+- **Aegis, Warden, Colossus and Bastion**. Updated the radar bed, exposed running gear, paired gun mounts and the collar around the Bastion twin 120s.
+- **Warlord, Titan, Lance and Monolith**. The loaded arm, waist and elevation pin share the recoil. Compare an empty side with a paired installation using `node scripts/3d/mech-load.ts --all`. The tool estimates mass distribution from model geometry. Torque and the frame's mass contribution are tuning values.
+- **Hangar**. Checked the Primary and Pair labels, replacement in occupied slots, top views and cooldown in the Annihilator preview. The work lights stay fixed over the rotating table.
+- **Firing line**. Reviewed 81 active weapons at launch and impact, and close and overhead gameplay for all 45 chassis. See [the discharge and contact guide](../research/weapon-response.md) for camera settings, reference films and the capture log format.
 
 ## Reproduce and verify
 

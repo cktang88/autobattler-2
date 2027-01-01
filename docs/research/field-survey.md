@@ -12,6 +12,82 @@ A clear shot starts with **where the weight goes**. On the tactical camera, foll
 | 4. Fire control | A low drone could fly through a turret and a bearing could jump from a retreating target straight to the next one. | Watch an aircraft cross the ground column. Both sides compensate for its climb. The firing barrel holds its solution through release, then slews toward the next contact. |
 | 5. Camera | Tight tracking sometimes lost the top of a walker or let the landscape hide the action. | Automatic shots last at least three playback seconds. The view moves through the engagement, keeping clearance for the lens and the subject. Manual input still takes over immediately. |
 
+## First contact
+
+[![A Titan takes the first hit, folds at the knees and burns on Sea Bastion](../screenshots/titan-collapse.gif)](../screenshots/breakwater.mp4)
+
+[Watch both shots](../screenshots/breakwater.mp4) at 1536 × 864. One simulation tick lasts 50 ms. The recording samples each tick three times and plays at battle speed. It was rendered offline in Chromium.
+
+| Start | Source | What to watch |
+| --- | --- | --- |
+| 0.00 s | Frost Steppe, seed 5, 546 deployed | A low pan looks along the line of advance. Follow the falling aircraft, its smoke trail and the flash at ground level. |
+| 3.00 s | Sea Bastion, seed 13, 12 deployed | Five Lances fire on a Titan. Watch the stagger between the breach, the knee strike and the later ammunition fire. |
+
+Count from zero in the final take. At frame 24 the Titan's health reaches zero. Its hip drops under gravity until the knees load up at frame 122. The delayed blast starts at frame 135. The impact and the landing each move the lens. The trace in `buckling/stats.json` records both the wreck age and the camera offset. Different legs, slopes and resting gun angles produce different contact times.
+
+To record the source shots, set `CHROMIUM` to a WebGL 2 browser and run these commands from the repository root. `DPR` controls output resolution independently of the field of view.
+
+```sh
+export SUBFRAMES=3
+OUT=summit WIDTH=1024 DPR=1.5 QUALITY=1 VIEWS=valley TICK=261 PREROLL=24 FRAMES=60 node scripts/3d/battle.cjs steppe
+OUT=buckling WIDTH=1152 DPR=1.33333333333 QUALITY=0 FRAMES=72 node scripts/3d/battle.cjs --status collapse
+ffmpeg -framerate 60 -i summit/%04d.jpg -framerate 60 -i buckling/%04d.jpg \
+  -filter_complex '[0:v]trim=end_frame=180,format=yuv420p,setsar=1[a];[1:v]trim=end_frame=216,format=yuv420p,setsar=1[b];[a][b]concat=n=2:v=1:a=0[out]' \
+  -map '[out]' -an -c:v libx264 -crf 22 -preset veryfast -pix_fmt yuv420p -movflags +faststart breakwater.mp4
+unset SUBFRAMES
+```
+
+## Action Cam
+
+[![Artillery, a bombing run, and an attack on the escorts of a heavy vehicle](../screenshots/action-cam-sequence.jpg)](../screenshots/action-cam-sequence.jpg)
+
+Read each row from left to right. The first follows the actual round past a second battery. The next follows a Nightfall as its bombs fall between aircraft. The last shows a Thunderbird in the 546-unit battle, its first releases and the response of the shielded column. These samples span camera iterations. The side of approach can change as the director weighs nearby obstacles.
+
+```sh
+export WIDTH=896 QUALITY=1 SEED=5 VIEWS=director SUBFRAMES=3
+ARMIES='thunderhead*3,firestorm*3,skyguard*2/hunter*4,torchbug*3,skyguard*2' TICK=60 PREROLL=60 FRAMES=128 OUT=/tmp/gun node scripts/3d/battle.cjs bastion
+ARMIES='nightfall*3,thunderbird/bulwark*3,skyguard*2,juggernaut' TICK=61 PREROLL=61 FRAMES=142 OUT=/tmp/wing node scripts/3d/battle.cjs bastion
+TICK=55 PREROLL=55 FRAMES=380 OUT=/tmp/column node scripts/3d/battle.cjs bastion
+unset WIDTH QUALITY SEED VIEWS SUBFRAMES
+```
+
+The camera can anticipate a pass from closing speed, payload and bay height. The first visible release supplies the actual projectile ID. A burst from point defence ends the move at the interception. In `stats.json`, `take.attack.ndc` gives the rendered round’s normalized screen coordinates. The center is at zero and the edges are at ±1 on each axis.
+
+## Simulation and display time
+
+The [battle clock](../../src/client/battleClock.ts) schedules 20 fixed updates per battle second. Drawing interpolates between states. In a Chromium timing check, 120 ticks of the 546-unit replay produced 3,633 shots, 2,655 impacts and 386 survivors with no draws and with a 5 Hz consumer. A 747 ms stall caught up to the same outcome.
+
+Both clocks share the browser main thread. A long stall can still delay updates. The timer repays missed ticks in bounded batches, while the renderer drops stale flashes. Hidden local battles suspend. Network Tug follows the server’s confirmed orders. The timing check measures simulation consistency and says nothing about native GPU throughput.
+
+```sh
+node --test test/{battle-clock,battleQueue,terminal-fire,director-attacks,incoming-run}.test.ts
+```
+
+## Tracking through a formation
+
+Start with **Slow Beam** against seven Scouts. Watch the barrel as it leaves the first contact. In the 60 Hz capture the first strike is at frame 3. At frames 6–14 the light travels between the hulls. At frame 15 the next Scout takes the hit. The first four pulses reach four different Scouts over 0.6 seconds. Seeking during the move restores the moving light without replaying a hit.
+
+| Weapon | When the muzzle moves | What can deal damage |
+| --- | --- | --- |
+| Suppressor MG, Slow Beam | Once a light vehicle is pinned, look for an unpinned neighbour in the same squad. | A bullet needs a physical hit. A short illuminated beam traverse spends no extra damage pulse. |
+| Flamethrower, Napalm Projector | After ignition, sweep onto nearby untreated armour. | Fuel already travelling can still light a different hull. |
+| Rotary and belt-fed guns | Start laying the next shot as rounds in flight are expected to finish the first target. Keep the drive spinning across short, clear transfers. | A crossing round leaves along the actual barrel bearing. It can miss and never reserves a kill on the intended target. |
+| Annihilator, Focus Laser | Stay on the same receiver while the path is clear. Keep the ramp through the intervals between damage samples. | Power starts over on a new receiver. A predicted kill cannot take the lock away. |
+
+Reproduce the close and overhead passes with the same seed. `stats.json` records each step’s target, actual discharge, live lock and number of suppressed or burning receivers. Repeated frames of a single simulation tick share its event list.
+
+```sh
+for gun in suppress burn-line rotary-line focus-line ramp-line
+do
+  for view in 0 1
+  do
+    OUT="/tmp/stream/$gun-$view" TOP="$view" WIDTH=960 QUALITY=1 FRAMES=64 SUBFRAMES=3 \
+      node scripts/3d/battle.cjs --status "$gun"
+  done
+done
+node --test test/{sustained-traverse,heavy-tracks,live-optics,beam-channels}.test.ts
+```
+
 ### Light, weather and ground
 
 [![Twelve camera views in four environments](../screenshots/field-weather.jpg)](../screenshots/field-weather.jpg)
@@ -87,7 +163,7 @@ node scripts/3d/peer-aim.ts > /tmp/approach.json
 node scripts/3d/peer-aim.ts --contact > /tmp/close.json
 ```
 
-The static survey uses 33 grounded fits, 155 ordered pairings of different hulls within the height band, and 32 bearings per weapon. The band runs from 82% to 125% of the target’s height. The second run shifts the firing pin to near-contact distance on the level and at ±7% grade. A contact below 46% of a walker or 26% of a vehicle is flagged for inspection.
+The static survey pairs 33 grounded fits against their own silhouettes and adds 155 ordered pairings of different hulls within the height band. Each weapon gets 32 bearings. The band runs from 82% to 125% of the target’s height. The second run shifts the firing pin to near-contact distance on the level and at ±7% grade. A contact below 46% of a walker or 26% of a vehicle is flagged for inspection.
 
 | Sight survey | Poses | Missing | Low | Screened by nearer armor |
 | --- | ---: | ---: | ---: | ---: |
