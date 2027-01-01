@@ -230,10 +230,10 @@ export function finish(m:T.MeshStandardMaterial) {
       // Broad grazing reflection from the sky. Restrict it to exposed
       // stock so the shadow inside a vent or a muzzle stays properly dark.
       float skyEdge=1.-clamp(dot(normal,geometryViewDir),0.,1.);
-      #ifndef FIELD_COAT
+      #if !defined(FIELD_COAT) && !defined(WRECK_METAL)
       if(objective) {
         // Behind the convex glass the reflected sky moves across the
-        // objective. A second, dimmer glint falls on the opposite coating.
+        // objective. A scorched lens keeps only its matte PBR reflection.
         vec2 uv=coating+vec2(0.,2.);
         float radius=length(uv);
         vec3 env=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);

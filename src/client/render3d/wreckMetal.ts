@@ -52,6 +52,7 @@ export const CHAR_VERTEX = /* glsl */ `
 `;
 
 export const CHAR_FRAG_DECL = /* glsl */ `
+  #define WRECK_METAL
   varying vec3 vChP, vChN;
   flat varying vec4 vChData;
   uniform sampler2D chNoise;
