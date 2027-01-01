@@ -144,6 +144,8 @@ export class SunShadow {
     // A constant 0.04-cell depth gap detached tyres from
     // their shadows at grazing angles. Scale both offsets with the texel.
     const texel = Math.max(b.texelX, b.texelY);
+    // The finer dimension sets the error budget for solid casters.
+    c.userData.casterTexel = Math.min(b.texelX,b.texelY);
     s.bias = -THREE.MathUtils.clamp(texel * .38, .002, .018) / Math.max(1, b.far - b.near);
     s.normalBias = THREE.MathUtils.clamp(texel * .85, .005, .035);
     // An offscreen edge can still contribute a PCF tap to a visible pixel.

@@ -127,3 +127,33 @@ test('sun pass skips only faces culled on every instance and preserves vertex or
     assert.equal(draw(im,depth,camera),full);
   }
 });
+
+test('a sun caster keeps its shape at texel precision and restores the full paint and near shadows',()=>{
+  const shell=new T.BoxGeometry(2,1,.5,7,7,7);
+  shell.setAttribute('alloy',new T.Float32BufferAttribute(new Float32Array(shell.attributes.position.count*3),3));
+  const im=new T.InstancedMesh(shell,new T.MeshStandardMaterial(),2);
+  const light=new T.OrthographicCamera(),depth=new T.MeshDepthMaterial({side:T.DoubleSide});
+  im.count=1;
+  indexBatch(im,()=>{im.count=2},()=>{im.count=1});
+  const paint=draw(im),full=draw(im,depth,light);
+  light.userData.casterTexel=.027;
+  assert.equal(draw(im,depth,light),full,'separately indexed material groups must be preserved');
+  shell.clearGroups();
+  const reduced=draw(im,depth,light);
+  assert.ok(reduced.count<full.count*.5);
+  assert.equal(draw(im),paint);
+  assert.equal(draw(im,depth,light),reduced);
+  for(const [x,y,z] of [[1,.5,.25],[-1,-.5,-.25],[1,-.5,.25],[-1,.5,-.25]]){
+    const p=new T.Vector3(x,y,z);
+    assert.ok(reduced.array.some(i=>new T.Vector3().fromBufferAttribute(shell.attributes.position,i).distanceTo(p)<1e-6));
+  }
+  // A second caster outside the camera may be larger than the first.
+  im.setMatrixAt(1,new T.Matrix4().makeScale(1,12,1));
+  assert.equal(draw(im,depth,light),full);
+  assert.equal(im.count,1);
+  im.setMatrixAt(1,new T.Matrix4());
+  assert.equal(draw(im,depth,light),reduced);
+  light.userData.casterTexel=.002;
+  assert.equal(draw(im,depth,light),full);
+  assert.equal(draw(im),paint);
+});

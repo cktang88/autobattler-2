@@ -1,4 +1,4 @@
-import { BufferAttribute, MeshDepthMaterial, type BufferGeometry, type InstancedMesh } from 'three';
+import { BufferAttribute, Matrix4, MeshDepthMaterial, type BufferGeometry, type InstancedMesh } from 'three';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import { cameraFaces, shadowFaces } from './shadowFaces.ts';
 
@@ -52,6 +52,40 @@ function reindex(g: BufferGeometry, source: BufferAttribute): Streams | null {
   return { paint: new BufferAttribute(color, 1), depth: new BufferAttribute(depth, 1) };
 }
 
+// The depth pass needs the silhouette, including shadow-only casters
+// outside the view. Limit reduction error to two thirds of one texel
+// on the largest instance. Cache three precision bands per depth stream.
+const instance = new Matrix4();
+const casters = new WeakMap<BufferAttribute, Map<number, BufferAttribute>>();
+function casterIndex(im: InstancedMesh, depth: BufferAttribute, texel: number) {
+  const g = im.geometry;
+  if (!im.count || depth.count < 540 || g.groups.length || g.drawRange.start || g.drawRange.count !== Infinity)
+    return depth;
+  if (!g.boundingBox) g.computeBoundingBox();
+  const { min, max } = g.boundingBox!;
+  let scale = 0;
+  for (let i = 0; i < im.count; i++) {
+    im.getMatrixAt(i, instance);
+    scale = Math.max(scale, instance.getMaxScaleOnAxis());
+  }
+  const extent = Math.max(max.x-min.x, max.y-min.y, max.z-min.z);
+  const pixels = extent * scale * im.matrixWorld.getMaxScaleOnAxis() / texel;
+  const precision = pixels <= 40 ? .016 : pixels <= 110 ? .006 : pixels <= 330 ? .002 : 0;
+  if (!precision) return depth;
+  let variants = casters.get(depth);
+  if (!variants) casters.set(depth, variants = new Map());
+  const cached = variants.get(precision);
+  if (cached) return cached;
+  const [index] = MeshoptSimplifier.simplify(
+    Uint32Array.from(depth.array), g.attributes.position.array as Float32Array, 3,
+    3 * Math.max(28, Math.floor(depth.count / 12)), precision, ['Permissive', 'Prune'],
+  );
+  const result = !index.length || index.length > depth.count * .88 ? depth :
+    new BufferAttribute(depth.array instanceof Uint16Array ? new Uint16Array(index) : index, 1);
+  variants.set(precision, result);
+  return result;
+}
+
 // Switch only during a draw. The template index must stay intact for the
 // next simplification step, barrel clearance tests and changes of zoom.
 export function indexBatch(im: InstancedMesh, beginShadow: () => void, endShadow: () => void) {
@@ -78,7 +112,11 @@ export function indexBatch(im: InstancedMesh, beginShadow: () => void, endShadow
     if (!im.customDepthMaterial && depth instanceof MeshDepthMaterial && !depth.alphaTest &&
         !depth.alphaHash && !depth.displacementMap && !depth.alphaMap && !depth.map) {
       before('depth');
-      if (im.geometry.index !== source && !depth.wireframe) shadowFaces(im, lightCamera, depth.side);
+      if (im.geometry.index !== source && !depth.wireframe) {
+        const texel = lightCamera?.userData?.casterTexel;
+        if (texel > 0) im.geometry.index = casterIndex(im, im.geometry.index!, texel);
+        shadowFaces(im, lightCamera, depth.side);
+      }
     } else source = im.geometry.index;
   };
   im.onAfterShadow = () => { after(); endShadow(); };
