@@ -122,9 +122,10 @@ const tri = new T.Triangle(a,b,c), bounds = new T.Box3();
 /** Ground pools and splashes can land between legs. Find the nearest
  * solid plate using the same cached triangle groups as the bore tests.
  * Compare in world units because articulated parts have different scales. */
-export function nearestPlate(parts:Solids,pose:Pose,point:T.Vector3,out:T.Vector3) {
+export function nearestPlate(parts:Solids,pose:Pose,point:T.Vector3,out:T.Vector3,owner?:number) {
   let best=Infinity, index=-1;
   for(let i=0;i<parts.meshes.length;i++){
+    if(owner!==undefined && parts.owner[i]!==owner)continue;
     const m=parts.meshes[i], mat=m.material as T.Material, geo=m.geometry;
     if(mat.transparent || mat.alphaTest>0 || !geo.attributes.position)continue;
     pose.meshMatrix(i,world);

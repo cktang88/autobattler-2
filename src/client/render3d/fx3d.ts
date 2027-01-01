@@ -2177,10 +2177,19 @@ export class Fx3D {
   }
 
   /** short crackle of arcs crawling over a stunned hull */
-  arcs(x: number, y: number, z: number, hx: number, hz: number): void {
+  arcs(x: number, y: number, z: number, hx: number, hz: number, socket?:THREE.Vector3): void {
     if (this.bolts.length > 380) return;
     const a = Math.random() * 6.283, b = a + R(0.8, 2.4);
     const col = _col.set('#9fd0ff');
+    if(socket){
+      // Both ends follow the sparking joint, even on a fast airframe.
+      const offset=new THREE.Vector3(Math.cos(a)*hx,R(-.23,.4),Math.sin(a)*hz);
+      const tip=offset.clone().add(socket);
+      this.lightning(x,y,z,tip.x,tip.y,tip.z,col,.013,.115,.12,{
+        emitter:()=>socket,contact:()=>tip.addVectors(socket,offset),
+      });
+      return;
+    }
     this.lightning(x + Math.cos(a) * hx, y + R(-0.1, 0.25), z + Math.sin(a) * hz, x + Math.cos(b) * hx, y + R(-0.1, 0.25), z + Math.sin(b) * hz, col, .007, .1, .075);
   }
 
