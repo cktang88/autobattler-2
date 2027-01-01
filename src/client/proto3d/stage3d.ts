@@ -246,6 +246,21 @@ export function setupPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, cam
     gtao.output = GTAOPass.OUTPUT.Default;
     gtao.blendIntensity = 0.78;
     gtao.updateGtaoMaterial({ radius: 0.34, distanceExponent: 1.6, thickness: 1.2, scale: 1.0, samples: 12 });
+    if (o.battle && scene.fog instanceof THREE.Fog) {
+      // The main pass already faded distant machines into the atmosphere.
+      // GTAO runs later. Leave the same haze in front of contact shadows
+      // so a distant vehicle cannot reappear as floating black fragments.
+      const mat=gtao.gtaoMaterial, fog=scene.fog;
+      mat.uniforms.fogNear={ get value(){return fog.near;} };
+      mat.uniforms.fogFar={ get value(){return fog.far;} };
+      mat.fragmentShader='uniform float fogNear, fogFar;\n'+mat.fragmentShader
+        .replace('vec3 viewNormal = getViewNormal(vUv);', `
+          if (-viewPos.z>=fogFar) discard;
+          vec3 viewNormal = getViewNormal(vUv);`)
+        .replace('gl_FragColor = FRAGMENT_OUTPUT;', `
+          ao=mix(ao,1.,smoothstep(fogNear,fogFar,-viewPos.z));
+          gl_FragColor = FRAGMENT_OUTPUT;`);
+    }
     composer.addPass(gtao);
   }
   if (o.bloom !== false) {
