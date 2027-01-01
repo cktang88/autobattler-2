@@ -723,6 +723,7 @@ export class FieldView3D implements BattleView {
   private fxRoot = new THREE.Group();
   // live instances
   private deployUsed: Rig[] = [];
+  private deployed: BoardUnit[] = [];
   private bu = new Map<number, UView>();
   private aimCells?: {tick:number; cells:Map<number,SimUnit[]>};
   private wrecks: Wreck[] = [];
@@ -1074,11 +1075,33 @@ export class FieldView3D implements BattleView {
     const v = this.v3.set(x, this.surface?.height(x,y) ?? 0, y).project(this.camera);
     return { x: (v.x + 1) * 0.5 * this.cssW, y: (1 - v.y) * 0.5 * this.cssH };
   }
-  screenToWorld(px: number, py: number, height = 0): { x: number; y: number } {
+  private screenRay(px:number,py:number) {
     this.placeCamera();
     this.ndc.set((px / Math.max(1, this.cssW)) * 2 - 1, 1 - (py / Math.max(1, this.cssH)) * 2);
     this.ray.setFromCamera(this.ndc, this.camera);
-    const o = this.ray.ray.origin, d = this.ray.ray.direction;
+    return this.ray.ray;
+  }
+  /** Pick the first solid on a sightline. Test the actual turret or
+   * aircraft before falling back to the painted squad area in the UI. */
+  pickBoard(px:number,py:number) {
+    if(!this.deployUsed.length)return;
+    const ray=this.screenRay(px,py);
+    const start=ray.at(this.camera.near,_v3);
+    const end=ray.at(this.camera.far,_v3b);
+    let picked:BoardUnit|undefined;
+    for(let i=0;i<this.deployUsed.length;i++){
+      const unit=this.deployed[i];
+      if(unit.ghost || unit.uid===undefined)continue;
+      const rig=this.deployUsed[i];
+      // Reject distant squads before touching their triangle bounds.
+      const reach=Math.max(rig.radius,rig.height,rig.L,rig.W)+.25;
+      if(ray.distanceSqToPoint(rig.root.position)>reach*reach)continue;
+      if(surfaceStop(rig.tpl.solids,rig,start,end,false)>=0)picked=unit;
+    }
+    return picked;
+  }
+  screenToWorld(px: number, py: number, height = 0): { x: number; y: number } {
+    const {origin:o,direction:d}=this.screenRay(px,py);
     // A low lens can be below a jet. Accept only forward intersections.
     const distance = Math.abs(d.y) > 1e-6 ? (height-o.y) / d.y : Infinity;
     const t = this.surface && height === 0 ? this.surface.pick(o,d,this.camera.far)
@@ -1396,7 +1419,8 @@ export class FieldView3D implements BattleView {
   }
   private releaseBoard(): void {
     for (const r of this.deployUsed) this.layer.release(r);
-    this.deployUsed = [];
+    this.deployUsed.length = 0;
+    this.deployed = [];
   }
 
   /* ---------------------------------------------------------------------------------------------- board */
@@ -1418,6 +1442,7 @@ export class FieldView3D implements BattleView {
     this.fx.flashA = Math.max(0, this.fx.flashA - dt * 3);
     this.deployment.update(units, overlay, time, this.cam.k);
     this.releaseBoard();
+    this.deployed=units;
     this.syncCamera();
     this.ui.begin(this.camera, this.cam.k);
     this.shields.begin();

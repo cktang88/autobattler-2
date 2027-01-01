@@ -177,6 +177,23 @@ test('the overhead camera sees the interpolated hull and hit box while the conta
   assert.ok(box.y0>12 && box.y1>h);
   const point=new Vector3(u.x,h,u.y).project(camera);
   assert.ok(Math.max(Math.abs(point.x),Math.abs(point.y),Math.abs(point.z))<1);
+  // At deployment this aircraft projects away from its ground mark.
+  // A click on the fuselage must hit the nearest solid, through any
+  // placement ghost and independent of the draw order of the squads.
+  const other=layer.acquire(u.design,1);
+  other.root.position.copy(rig.root.position).lerp(camera.position,-.2);
+  other.update(0);
+  const jet={uid:15,pending:true,ghost:false}, hidden={uid:19};
+  Object.assign(view,{deployUsed:[rig,other],deployed:[jet,hidden],ndc:new Vector2(),ray:new Raycaster(),v3:new Vector3()});
+  const px=320*(1+point.x), py=180*(1-point.y);
+  assert.equal(view.pickBoard(px,py),jet);
+  view.deployed.reverse();
+  view.deployUsed.reverse();
+  assert.equal(view.pickBoard(px,py),jet);
+  jet.ghost=true;
+  assert.equal(view.pickBoard(px,py),hidden);
+  assert.equal(view.pickBoard(10,350),undefined);
+  layer.release(other);
   layer.setShadowTier(Infinity);
   layer.submit(rig,'normal');
   layer.flush(camera);

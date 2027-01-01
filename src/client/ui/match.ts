@@ -1189,10 +1189,12 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
   };
 
   function unitAt(px: number, py: number): Sel {
-    const hit = unitAtGround(px, py);
-    // tilted view: units stand off the ground, so a click on a hull's raised top also selects it
-    if (hit || !view.tilted) return hit;
-    return unitAtGround(px, py + 0.28 * view.cam.k);
+    const body=view.pickBoard?.(px,py);
+    if(body?.uid!==undefined){
+      const board=body.pending ? place : boardOf(body.side);
+      if(board.some(p=>p.uid===body.uid))return {side:body.side,uid:body.uid,pending:!!body.pending};
+    }
+    return unitAtGround(px,py);
   }
   function unitAtGround(px: number, py: number): Sel {
     let w: { x: number; y: number };
@@ -1640,12 +1642,12 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
     const add = (s: Side, p: Placement, extra: Partial<BoardUnit> = {}) => {
       const d = designOf(s, p.designId);
       if (!d) return;
-      for (const c of placementUnitCenters(s, p, shapeOf(d))) out.push({ side: s, design: d, x: c.x, y: c.y, level: p.level, ...extra });
+      for (const c of placementUnitCenters(s, p, shapeOf(d))) out.push({ side: s, uid:p.uid, design: d, x: c.x, y: c.y, level: p.level, ...extra });
     };
     for (const p of foe().board) add(opp, p, { selected: sel?.side === opp && sel.uid === p.uid });
     for (const p of myBoard()) add(side, p, { level: Math.min(MAX_LEVEL, p.level + pendingUps(p.uid)), selected: (sel?.side === side && !sel.pending && sel.uid === p.uid) || inMulti(side, p.uid, false) });
     if (phase === 'deploy') {
-      for (const p of place) add(side, p, { selected: (!!sel?.pending && sel.uid === p.uid) || inMulti(side, p.uid, true) });
+      for (const p of place) add(side, p, { pending:true, selected: (!!sel?.pending && sel.uid === p.uid) || inMulti(side, p.uid, true) });
       const d = deck()[selCard];
       if (hover && d) {
         for (const c of placementUnitCenters(side, { x: hover.x, y: hover.y, spacing: hover.spacing, rot: hover.rot }, hover.shape)) {

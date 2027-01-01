@@ -922,19 +922,18 @@ export function playgroundScreen(app: App): Screen {
     return { px: e.clientX - r.left, py: y, rawY: y };
   };
   function blockAt(px: number, py: number): Sel {
-    const at = (yy: number): Sel => {
-      let w: { x: number; y: number };
-      try { w = view.screenToWorld(px, yy); } catch { return null; }
-      for (const sd of [0, 1] as Side[]) {
-        for (const p of boards[sd]) {
-          const r = blockWorldRect(sd, p, shapeOf(byId.get(p.designId)));
-          if (w.x >= r.col && w.x <= r.col + r.w && w.y >= r.row && w.y <= r.row + r.h) return { side: sd, uid: p.uid };
-        }
+    const body=view.pickBoard?.(px,py);
+    if(body?.uid!==undefined && boards[body.side].some(p=>p.uid===body.uid))
+      return {side:body.side,uid:body.uid};
+    let w: { x: number; y: number };
+    try { w = view.screenToWorld(px, py); } catch { return null; }
+    for (const sd of [0, 1] as Side[]) {
+      for (const p of boards[sd]) {
+        const r = blockWorldRect(sd, p, shapeOf(byId.get(p.designId)));
+        if (w.x >= r.col && w.x <= r.col + r.w && w.y >= r.row && w.y <= r.row + r.h) return { side: sd, uid: p.uid };
       }
-      return null;
-    };
-    // tilted view: units stand off the ground, so a click on a hull's raised top also selects it
-    return at(py) ?? (view.tilted ? at(py + 0.28 * view.cam.k) : null);
+    }
+    return null;
   }
 
   /** Shift / Box-select / mouse drag off a block: rubber-band selection of blocks (canvas CSS px) */
@@ -1281,7 +1280,7 @@ export function playgroundScreen(app: App): Screen {
         if (!d) continue;
         const selected = (!!sel && sel.side === sd && sel.uid === p.uid) || inMulti(sd, p.uid);
         const bad = !!moveDrag?.started && moveDrag.s.side === sd && moveDrag.s.uid === p.uid && !!moveDrag.reason;
-        for (const c of placementUnitCenters(sd, p, shapeOf(d))) out.push({ side: sd, design: d, x: c.x, y: c.y, level: p.level, selected, ...(bad ? { ghost: true, invalid: true } : {}) });
+        for (const c of placementUnitCenters(sd, p, shapeOf(d))) out.push({ side: sd, uid:p.uid, design: d, x: c.x, y: c.y, level: p.level, selected, ...(bad ? { ghost: true, invalid: true } : {}) });
       }
     }
     const d = designs[selCard];

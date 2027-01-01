@@ -6,6 +6,9 @@ export { drawUnitPreview, drawPartIcon, moduleCategoryColor, type PartKind, type
 export interface BoardUnit {
   side: Side;
   design: Design;
+  /** The placement owns every visible member of a squad. */
+  uid?: number;
+  pending?: boolean;
   /** world center (cells) */
   x: number;
   y: number;
