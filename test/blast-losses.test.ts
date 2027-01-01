@@ -26,7 +26,7 @@ test('one shell destroying a squad gets a full detonation, local breakups and de
     const bursts: number[] = [];
     let shells = 0, cookoffs = 0, scrap = 0;
     const view = Object.assign(Object.create(FieldView3D.prototype), {
-      bu: new Map(), offscreen: () => false, impactFor: () => null,
+      bu: new Map(), projRec: new Map(), offscreen: () => false, impactFor: () => null,
       fx: {
         trauma: 0, aoeRing() {}, dirtGeyser() {},
         explosion: () => shells++, bigExplosion: () => cookoffs++, scatter: () => scrap++,

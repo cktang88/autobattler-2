@@ -3371,7 +3371,9 @@ export class Fx3D {
    *  deaths, nukes) adds a rising fire column and a slow wide dust wave. style picks the palette. */
   /** air: it went off in the air (a round striking an aircraft, an aircraft blowing up): no light pool, dust, shock ring
    *  or scorch on the ground */
-  explosion(x: number, z: number, r: number, style: 'fire' | 'plasma' | 'emp' = 'fire', y = 0, debris = true, q = 1, paint?: readonly [number, number, number], air = false): void {
+  explosion(x: number, z: number, r: number, style: 'fire' | 'plasma' | 'emp' = 'fire', y = 0, debris = true, q = 1,
+    paint?: readonly [number, number, number], air = false,
+    entry?: { y: number; nx: number; nz: number; top: boolean }): void {
     // A detonation high on a walker or its shield cannot leave a crater
     // on the road below. Keep surface interaction for a low ground burst.
     if (y > Math.max(.48, r * .75)) air = true;
@@ -3382,7 +3384,11 @@ export class Fx3D {
     this.heat.add(x, z, q);
     const lodN = (n: number) => this.lodN(n * q * (0.55 + 0.45 * kq));
     const fire = style === 'plasma' ? RAMPS.plasma : style === 'emp' ? RAMPS.emp : RAMPS.fireball;
-    const cy = y + 0.1 + r * 0.3, phase = R(0, 6.283);
+    // The trajectory runs into the plate. A side hit vents back out
+    // of it. A deck hit can spread around the entire upper hemisphere.
+    const wall = entry && !entry.top && Math.hypot(entry.nx, entry.nz) > .05 ? entry : undefined;
+    const face = wall ? Math.atan2(-wall.nz, -wall.nx) : undefined;
+    const cy = entry ? entry.y + (entry.top ? .055 : 0) : y + 0.1 + r * 0.3, phase = R(0, 6.283);
     const red = (style === 'fire' ? 1 : style === 'emp' ? 0.16 : 0.64) * h;
     const green = (style === 'fire' ? 0.39 : style === 'emp' ? 0.68 : 0.28) * h;
     const blue = (style === 'fire' ? 0.09 : 1) * h;
@@ -3416,7 +3422,12 @@ export class Fx3D {
       const duration = clamp(0.44 + 0.18 * r, 0.48, 1.24);
       this.fire.emit(x, cy, z, 0, 1.1 + r * 0.6, 0, duration, r * 0.66, r * 1.86, 0.35, 1, 0.82, 1, fire, h);
       for (let i = 0; i < jets; i++) {
-        const a = phase + i * 6.283 / jets + R(-0.34, 0.34), e = i === 0 ? R(0.91, 1.42) : R(0.12, 0.89);
+        // Centre the hottest jet on the breach and alternate vents to
+        // either side. The weaker lobes rise as they lose pressure.
+        const lane = (i & 1 ? 1 : -1) * Math.ceil(i * .5);
+        const a = face === undefined ? phase + i * 6.283 / jets + R(-0.34, 0.34)
+          : face + (lane + R(-.18, .18)) * 2.53 / jets;
+        const e = i === 0 ? (face === undefined ? R(.91, 1.42) : R(.15, .62)) : R(.12, .89);
         const u = Math.cos(a) * Math.cos(e), v = Math.sin(a) * Math.cos(e), w = Math.sin(e);
         const sp = r * (i === 0 ? R(4.1, 5.2) : R(1.6, 3.8)), d = r * 0.18;
         const curl = i & 1 ? -1 : 1;
@@ -3428,10 +3439,15 @@ export class Fx3D {
           R(1.6, 2.85), r * 0.22, r * R(1.32, 2.19), curl * R(0.23, 0.57), 1, 0.47, 1 + (i & 1), RAMPS.blastSmoke);
         for (let j = 0; j < 5; j++) {
           const speed = (j === 0 ? 16 : R(5, 12)) + r * 1.65;
-          this.add.emit(x, cy, z, u*speed + R(-2, 2), w*speed, v*speed + R(-2, 2), R(0.26, 0.87), 0.068 + r * 0.016, 0.021, 0, 1.2, -14, 3, RAMPS.spark, h);
+          // Scatter tangent to the plate so a grazing spark cannot
+          // disappear into the hull behind its parent flame.
+          const side = R(-2, 2);
+          const dx = wall ? -wall.nz * side : side;
+          const dz = wall ? wall.nx * side : R(-2, 2);
+          this.add.emit(x, cy, z, u*speed + dx, w*speed, v*speed + dz, R(0.26, 0.87), 0.068 + r * 0.016, 0.021, 0, 1.2, -14, 3, RAMPS.spark, h);
         }
       }
-      if (q >= 0.7) this.firebrands(x, cy, z, Math.min(9, lodN(2 + r * 2)), r);
+      if (q >= 0.7) this.firebrands(x, cy, z, Math.min(9, lodN(2 + r * 2)), r, face);
       if (!air) for (let i = 0, n = lodN(5 + r * 2); i < n; i++) {
         const a = phase + i * 6.283 / n, sp = r * R(3, 5);
         this.puff(x, 0.14, z, Math.cos(a) * sp, R(0, 0.55), Math.sin(a) * sp, R(0.72, 1.28), r * 0.34, r * 1.12, R(-0.5, 0.5), 3, 0, 1 + (i & 1), this.dust);
@@ -3440,7 +3456,7 @@ export class Fx3D {
     if (debris) {
       const nc = lodN(3 + Math.round(r * 2));
       for (let i = 0; i < nc; i++) {
-        const a = Math.random() * 6.283, sp = R(1.5, 4.5) + r * 1.2;
+        const a = face === undefined ? Math.random() * 6.283 : face + R(-1.37, 1.37), sp = R(1.5, 4.5) + r * 1.2;
         this.debris.add(x, cy, z, Math.cos(a) * sp, R(4, 9) + r * 0.7, Math.sin(a) * sp, R(0.08, 0.18) * (0.7 + r * 0.3), paintChip(paint, this.dirtRgb), Math.random() < 0.6 ? R(0.5, 1) : 0);
       }
     }
@@ -3475,9 +3491,9 @@ export class Fx3D {
   }
 
   /** n burning chunks flung out of a blast of radius r: they arc, bounce once or twice and burn out (see update) */
-  private firebrands(x: number, y: number, z: number, n: number, r: number): void {
+  private firebrands(x: number, y: number, z: number, n: number, r: number, face?: number): void {
     for (let i = 0; i < n && this.brands.length < 160; i++) {
-      const a = Math.random() * 6.283, sp = R(2.5, 6.5) + r * 1.4;
+      const a = face === undefined ? Math.random() * 6.283 : face + R(-1.37, 1.37), sp = R(2.5, 6.5) + r * 1.4;
       const life = R(0.7, 1.5);
       this.brands.push([x, y, z, Math.cos(a) * sp, R(2.5, 6.5) + r * 0.8, Math.sin(a) * sp, life, life, (0.1 + r * 0.05) * R(0.7, 1.3), Math.random()]);
     }

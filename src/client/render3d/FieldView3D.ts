@@ -436,6 +436,12 @@ function warheadOf(def: ModuleDef | undefined): number {
 }
 /** explosive families: their hits blow up on the hull */
 const EXPLOSIVE = new Set<Fam>(['ac', 'apc', 'he', 'rocket', 'incend', 'missile', 'bigMissile', 'grenade', 'mortar', 'howitzer', 'cluster', 'bomb', 'flak', 'firebomb', 'plasmaOrb', 'empOrb']);
+
+/** Penetrators without splash, battery salvos and nuclear strikes use their own contact effects. */
+function motorCharge(def?: ModuleDef) {
+  return !!def?.splash && (def.projectile === 'rocket' || def.projectile === 'missile') &&
+    def.id !== 'missilebattery' && def.id !== 'tactnuke';
+}
 /** tracer every Nth round, by fire rate (fast guns: most rounds are dim ball ammo between the tracers) */
 function tracerEvery(def: ModuleDef | undefined): number {
   const cd = def?.cooldown ?? 0.3, br = Math.max(1, def?.barrels ?? 1);
@@ -4589,7 +4595,8 @@ export class FieldView3D implements BattleView {
         if (st.fam !== 'melee' && st.def?.impulse && st.def.impulse > 0 && su && !su.flying && v && Math.random() < 0.7) fx.dustPuff(e.x, e.y, 0.3 + v.rig.S * 0.12);
         // A pressure shell generates one coherent wave even when it
         // hits a whole squad. The hit events carry health and shield state.
-        if (e.moduleId==='concussion' || st.fam==='grenade' || SELF_IMPACT.has(st.fam)) break;
+        if (e.moduleId==='concussion' || st.fam==='grenade' || SELF_IMPACT.has(st.fam) ||
+            (round && motorCharge(st.def))) break;
         // explosive rounds without a blast radius (AT missiles) burst on the plate they hit; AP shells punch in with a
         // penetrator flash. (Rounds with a splash radius get theirs in 'explode', placed on the hull they struck.)
         if (EXPLOSIVE.has(st.fam) && !(st.def?.splash && st.def.splash > 0) && su) {
@@ -4675,6 +4682,24 @@ export class FieldView3D implements BattleView {
         if (cargo) this.clusterPts.push({ x:e.x, y:e.y, t:this.time, h:roof ? roof.y : .58+.25*r,
           ex:roof?.x ?? e.x, ez:roof?.z ?? e.y });
         if (this.offscreen(e.x, e.y, e.radius + 4)) { fx.trauma = Math.min(1, fx.trauma + 0.02); break; }
+        if (motorCharge(st.def)) {
+          // One detonation per casing. A near miss has no entry face,
+          // even if its splash also struck a nearby aircraft.
+          const stock = styleOf(e.moduleId);
+          const air = !!e.air || !!(st.def?.targetsAir && !st.def.targetsGround);
+          const size = burstRadius(e.radius, stock.blast) * payloadScale(st.energy, stock.energy) * (air ? .8 : 1);
+          const x = direct?.x ?? e.x, z = direct?.z ?? e.y;
+          const y = direct?.y ?? (air ? this.airBurstAt(e.x, e.y, e.radius, e.moduleId, byId).y : 0);
+          const face = e.shieldHit ? undefined : direct ?? undefined;
+          fx.explosion(x, z, size, 'fire', Math.max(0, y - .1 - .3 * size), !air, air ? .7 : 1, undefined,
+            air || y > Math.max(.62, size), face);
+          if (!air) fx.aoeRing(e.x, 0, e.y, e.radius);
+          if (st.fam === 'incend') {
+            if (face) fuelImpact(fx, x, y, z, -face.nx, -face.nz, true);
+            else if (!direct && !air) fx.fireSplash(x, z, size * .8);
+          }
+          break;
+        }
         // an air burst (a round fired at aircraft: a flak shell's proximity burst, an AA missile striking a flyer) goes
         // off at the aircraft's altitude on the hull it caught, and nothing of it reaches the ground: no damage ring,
         // scorch, dust or shock ring under it
@@ -4759,7 +4784,6 @@ export class FieldView3D implements BattleView {
           case 'mortar': case 'howitzer': case 'bomb':
             fx.explosion(ex, ez, r, 'fire', ey); if (!ey) fx.dirtGeyser(e.x, e.y, r * 0.7); break;
           case 'firebomb': fx.pop(ex, ey, ez, r * 0.8, RAMPS.ember); break; // the burning patch ('fireField') follows
-          case 'incend': fx.explosion(ex, ez, r, 'fire', ey); fx.fireSplash(e.x, e.y, r * 0.8); break;
           case 'flak': { const at = this.airBurstAt(e.x, e.y, e.radius, e.moduleId, byId); fx.flakBurst(at.x, at.y, at.z, r, (st.def?.caliber ?? 0.5) >= 0.8); break; }
           case 'plasmaOrb': case 'plasma': fx.explosion(ex, ez, r, 'plasma', ey); break;
           case 'empOrb': case 'chain': {
