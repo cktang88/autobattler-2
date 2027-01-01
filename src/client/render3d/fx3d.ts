@@ -1418,6 +1418,7 @@ float shX = vLoc.x, shA = atan(vLoc.z, vLoc.y);
 int shPat = int(vBand.w + 0.5);
 float shFin = step(0.5, vPart);
 float shPixel = max(0.001, fwidth(shX));
+vec2 shRadial = fwidth(vLoc.yz);
 // A negative heat value clips only the casing still inside the tube.
 // Keep a true profile through emergence instead of stretching the mesh.
 if (vGlow.w < 0.0 && shX < -vGlow.w - 0.5) discard;
@@ -1455,7 +1456,7 @@ diffuseColor.rgb = mix(diffuseColor.rgb, vBand.rgb, shM) * (1.0 - 0.9 * shDark);
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 if (shPat == 1) roughnessFactor = mix(.39, .25, shM);
 if (shStoreSteel >= 0.0) roughnessFactor = mix(.417, .25, shStoreSteel);
-if (shPat == ${MOTOR_PAINT.guided}) roughnessFactor = mix(mix(.44,.297,shCeramic),.19,shLens);`)
+if (shPat == ${MOTOR_PAINT.guided}) roughnessFactor = mix(mix(roughnessFactor,.321,shCeramic),.18,shLens);`)
       .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
 if (shPat == 1) metalnessFactor = mix(.65, .84, shM);
 if (shStoreSteel >= 0.0) metalnessFactor = mix(.155, .74, shStoreSteel);
