@@ -1,0 +1,106 @@
+// Inspect a legal, fitted weapon through the same spawn, event and render
+// paths as a match. Only the lens and the choice of recorded frames change.
+import { Vector3 } from 'three';
+import { MODULE_BY_ID } from '../../src/shared/parts.ts';
+import { frameErrors } from '../../src/shared/frames.ts';
+import { DT } from '../../src/shared/sim/types.ts';
+import { battle, subject, view } from './battle-scene.js';
+
+// Width of the close-up in cells. Some optics are much smaller than the
+// ordinary play camera can resolve. Keep their exit planes in the frame.
+const mounts = {
+  annihilator:['titan',5.7], laser:['scout',1.7], heatray:['arachnid',2.1],
+  voidlance:['monitor',2.6], plasma:['warlord',2.5], twinlaser:['arachnid',2.1],
+  prism:['saucer',2.1], leech:['arachnid',2.1], entropy:['scorpion',2.5],
+  slowbeam:['aegis',2.1], disarm:['aegis',2.1], gravity:['saucer',2.1],
+  arclance:['monitor',2.6], tesla:['warden',2.2], stungun:['petrel',1.6],
+  stormtower:['monolith',5], stormcore:['titan',5.7], massdriver:['lance',5.5],
+  lightrail:['hunter',2.2], railgun:['colossus',2.5],
+};
+window.weapons=Object.keys(mounts);
+const triggered=id=>battle.events.some(e=>e.t==='fire' && e.unit===subject.id && e.moduleId===id);
+const sub=3;
+
+window.lineup=(id,seed)=>{
+  const [chassis]=mounts[id], gun=MODULE_BY_ID.get(id);
+  const status={target:0,groups:[
+    {side:0,chassis,mounts:chassis==='warlord'?[null,id]:[id],x:48,y:52},
+    {side:1,chassis:'titan',mounts:[null,null,null,'reactive'],x:48,y:52-gun.range-5},
+  ]};
+  const prepare=()=>window.prepare('bastion',seed,0,false,{status,quality:1});
+  prepare();
+  for(const u of battle.units){
+    const errors=frameErrors(u.design);
+    if(errors.length)throw Error(id+' '+errors.join(', '));
+  }
+  // Find the actual releases, including traverse and range time. Rebuild
+  // for the take so every pre-ignition sample has a real simulation pose.
+  let first,second;
+  while(!battle.done && battle.tick<(first?first+10:300)){
+    battle.step();
+    if(!triggered(id))continue;
+    if(first){second=battle.tick;break;}
+    first=battle.tick;
+  }
+  if(!first)throw Error(id+' never fired');
+  prepare();
+  return {first,second,chassis};
+};
+
+window.record=async(id,{first,second},samples,yaw,scale)=>{
+  const mount=subject.design.mounts.indexOf(id);
+  const frames=samples??[-1,0,3,second?(second-first)*sub:30];
+  const end=Math.max(...frames);
+  if(Math.min(...frames)<(1-first)*sub)throw Error('First available sample for '+id+' is '+(1-first)*sub);
+  const canvas=view.renderer.domElement, render=view.render;
+  const span=mounts[id][1]/scale, k=canvas.clientWidth/span, zoom=k/view.cam.minK;
+  view.reset(battle);
+  view.time=0;
+  view.cam.maxK=Math.max(k,view.cam.maxK);
+  view.cam.yaw=view.cam.tyaw=yaw;
+  // The previous lens may be above a Titan. Acquire the next gun in
+  // a wide view before following its rendered matrix at macro scale.
+  view.lensHeight=0;
+  view.focusOn(subject.x,subject.y,Math.min(zoom,5),true);
+  const tip=new Vector3(),center=new Vector3(),dir=new Vector3(),stats=[];
+  let capture=false;
+  // Follow the moving muzzle, including recoil and any alternation
+  // between tubes. The game still computes every intervening pose.
+  view.render=function(count){
+    const unit=view.bu.get(subject.id), rig=unit?.rig, n=rig?.muzzleCount(mount);
+    if(!unit?.posed||!n)throw Error(id+' missing live muzzle at tick '+battle.tick);
+    center.set(0,0,0);
+    for(let i=0;i<n;i++)center.add(rig.muzzleWorld(mount,tip,i));
+    center.divideScalar(n);
+    view.lensHeight=center.y;
+    view.focusOn(center.x,center.z,zoom,true);
+    if(capture)render.call(view,count);
+    else {view.syncCamera();view.layer.flush(view.camera);}
+  };
+  try{
+    for(let f=(1-first)*sub;f<=end;f++){
+      const sample=(f%sub+sub)%sub;
+      if(!sample){
+        battle.step();
+        if(battle.tick===first && !triggered(id))throw Error(id+' failed to repeat the shot');
+        view.pushEvents(battle.events);
+      }
+      capture=frames.includes(f);
+      view.drawBattle(battle,DT/sub);
+      if(!capture)continue;
+      // A twin or a prism may alternate apertures. Keep the lens steady
+      // between them but report the exact active muzzle for each frame.
+      const rig=view.bu.get(subject.id).rig;
+      const tube=view.lastBarrel.get(subject.id*16+mount)??0;
+      const muzzle=rig.muzzleWorld(mount,tip,tube).toArray();
+      rig.muzzleDir(mount,dir,tube);
+      const ndc=center.clone().project(view.camera);
+      if(!(Math.abs(ndc.x)<.08 && Math.abs(ndc.y)<.08))throw Error(id+' muzzle out of frame');
+      const aperture=(rig.turrets[mount].boreDiameter??0)*rig.root.scale.x;
+      stats.push({f,tick:battle.tick,sample,fire:sample===0&&triggered(id),tube,muzzle,dir:dir.toArray(),
+        aperture,pupilPixels:aperture*k});
+      await window.saveShot(id,f,canvas.toDataURL('image/jpeg',.96));
+    }
+    return stats;
+  } finally {view.render=render;}
+};

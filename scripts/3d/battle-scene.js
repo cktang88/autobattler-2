@@ -199,3 +199,6 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1) => {
   }
   return { stats, data: canvas.toDataURL('image/jpeg', .95) };
 };
+
+// Live bindings for the muzzle inspection camera after each fresh drill.
+export { view, battle, subject };
