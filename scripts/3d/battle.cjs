@@ -79,7 +79,9 @@ async function main() {
       for (const id of ids) {
         fs.mkdirSync(path.join(out, id), { recursive: true });
         const quick = process.env.QUICK === '1';
-        const stats = await page.evaluate(args => window.film(...args), [id, seed, quick, sub]);
+        const angle = process.env.GIANT_VIEW || 'profile';
+        if (!['profile','front','overhead','mechanism'].includes(angle)) throw Error('Invalid GIANT_VIEW');
+        const stats = await page.evaluate(args => window.film(...args), [id, seed, quick, sub, angle]);
         if (errors.length) throw Error(errors.join('\n'));
         fs.writeFileSync(path.join(out, id, 'stats.json'), JSON.stringify(stats, null, 2));
         console.log(id, stats[(quick ? 1 : 10)*sub]);

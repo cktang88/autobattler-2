@@ -20,6 +20,7 @@ const studies = {
   // Keep the pre-production biped for geometry regression tests only.
   legs: ['titan', 6.35, 5.45, 'titanlegs', 'massdriver', 'avenger'],
   foot: ['monolith', 18, 1.12, 'titanlegs', 'avenger', 'cannon'],
+  warlord: ['warlord', 17, 1.59, 'titanlegs', null, 'plasma', 'plasma'],
   flak: ['heavyheli', 27, 1.95, 'rotor', 'heavyflak', 'heavyflak'],
   bomb: ['deltawing', 36, 2.91, 'jet', 'clusterbombs'],
   jet: ['strikejet', 37, 2.87, 'jet', 'aamissile', 'aamissile'],
@@ -54,7 +55,7 @@ window.prepare = (map, seed, selected) => {
 
 const army = (d, n) => ({ designs: [d], units: smartDeploy([{ d, n }]) });
 const foe = STARTER_DESIGNS.find(d => d.name === 'Bulwark');
-window.film = async (id, seed, quick = false, sub = 1) => {
+window.film = async (id, seed, quick = false, sub = 1, angle = 'profile') => {
   const [chassis, zoom, height, mobility, ...mounts] =
     studies[id] ?? [id, ...rigs[id]];
   while (mounts.length < CHASSIS_BY_ID.get(chassis).mounts.length) mounts.push(null);
@@ -64,16 +65,20 @@ window.film = async (id, seed, quick = false, sub = 1) => {
   const fight = () => new Battle({ seed, sides: [army(design, 1), army(id === 'jet' || id === 'flak' ? STARTER_DESIGNS.find(d => d.name === 'Hornet') : foe, 9)] });
   const fired = b => b.events.filter(e => e.t === 'fire' && e.unit === b.units[0].id).map(e => e.moduleId);
   const scout = fight();
+  const primary=mounts.find(Boolean);
   while (!scout.done && scout.tick < 1400) {
     scout.step();
-    if (fired(scout).includes(mounts[0])) break;
+    if (fired(scout).includes(primary)) break;
   }
-  if (!fired(scout).includes(mounts[0])) throw Error(id + ' never fired');
+  if (!fired(scout).includes(primary)) throw Error(id + ' never fired');
   const battle = fight(), a = battle.units[0];
   view.reset(battle);
   view.quality = 1;
-  lift = height;
   const showcase = id === 'matriarch';
+  const top=!showcase && angle==='overhead', mechanism=!showcase && angle==='mechanism';
+  view.setTilt(!top);
+  lift = top ? 0 : height*(mechanism ? 1.41 : 1);
+  const yaw=angle==='front' ? -2.73 : top ? -1.55 : mechanism ? -1.27 : -2.15;
   view.setDirector(showcase, showcase);
   let state = 1823;
   Math.random = () => ((state = (Math.imul(1664525, state) + 1013904223) >>> 0) / 4294967296);
@@ -90,8 +95,8 @@ window.film = async (id, seed, quick = false, sub = 1) => {
     // Prime locomotion, suspension and effect history before recording.
     view.render = i < -lead ? () => view.layer.flush() : render;
     if (!showcase) {
-      view.cam.yaw = view.cam.tyaw = -2.15 + (i + 1) * .017;
-      view.focusOn(a.x, a.y - (id === 'strategic' ? 1.05 : .4), zoom, true);
+      view.cam.yaw = view.cam.tyaw = yaw + (i + 1) * .017;
+      view.focusOn(a.x, a.y - (id === 'strategic' || mechanism ? 1.05 : .4), zoom*(mechanism ? 1.7 : 1), true);
     }
     view.pushEvents(battle.events);
     for (let sample = 0; sample < sub; sample++) {
@@ -132,7 +137,7 @@ window.film = async (id, seed, quick = false, sub = 1) => {
   if (showcase && (!frames[lead*sub]?.bore || !frames.some(f => f.bore?.gap > 0))) {
     throw Error('Missing shell emergence in Matriarch take');
   }
-  if (!frames[lead*sub]?.shot.includes(mounts[0]) || !moved) {
+  if (!frames[lead*sub]?.shot.includes(primary) || !moved) {
     throw Error('No movement or mistimed fire for ' + id);
   }
   return frames;

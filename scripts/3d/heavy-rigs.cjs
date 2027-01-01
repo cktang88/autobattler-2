@@ -7,9 +7,9 @@ module.exports = {
   citadel: [8, 2.85, 'titanlegs', 'doomsday', 'massdriver'],
   leviathan: [17, .95, 'megatracks', 'siege240', 'siege240'],
   goliath: [19, .95, 'megatracks', 'avenger', 'cannon'],
-  titan: [9, 2.1, 'titanlegs', 'annihilator', 'siegeplasma', 'cannon'],
+  titan: [5.53, 5.04, 'titanlegs', 'annihilator', 'siegeplasma', 'cannon'],
   arachne: [8.4, 2.7, 'spider', 'annihilator', 'avenger'],
   broodmother: [14, 1.5, 'spider', 'siege240', 'cannon'],
-  lance: [8.1, 2.97, 'titanlegs', 'massdriver', 'cannon'],
-  monolith: [7.4, 3.59, 'titanlegs', 'avenger', 'cannon'],
+  lance: [5.85, 4.59, 'titanlegs', 'massdriver', 'cannon'],
+  monolith: [5.4, 5.02, 'titanlegs', 'avenger', 'cannon'],
 };
