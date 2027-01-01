@@ -5,7 +5,7 @@ import { ArmorSocket, StatusPatch } from './statusPatch.ts';
 import { penetrationScale, piercePlate, railCrossing, railRunout, railSight } from './railCrossing.ts';
 import { artilleryPitch, BOMB_FALL, cruiseLoft } from '../../shared/sim/artillery.ts';
 import { eccentricBore, rocketPitch } from './fireControl.ts';
-import { beamSurface, obstacle } from './bore-clearance.ts';
+import { beamSurface, obstacle, surfaceStop } from './bore-clearance.ts';
 import { BurnPatch } from './burnPatch.ts';
 import { HullDamage, HullFires } from './hullDamage.ts';
 import { PlateTarget, arrivingPlate, exposedPlate, withinStops } from './plateTarget.ts';
@@ -213,6 +213,8 @@ interface ProjRec {
   mod: string; side: Side; kind: SimProjectile['kind'];
   /** where the drawn round went into an enemy hull's hit box (it is no longer drawn from then on) */
   hit?: Impact;
+  /** A light arc can pass through an open stance or meet a moving plate. */
+  landing?: {k:number; x:number; y:number; z:number; hit:Impact|null};
   /** the impact point worked out for the event that ended it (null: it burst on the ground), shared by its explode / hit */
   imp?: Impact | null;
 }
@@ -499,6 +501,11 @@ const AUTOMATIC = new Set<Fam>(['mg', 'hmg', 'gatling', 'twinmg', 'ac']);
 
 /** families whose beam / bolt event draws its own impact (their 'hit' only flares a shield) */
 const SELF_IMPACT = new Set<Fam>(['laser', 'focus', 'leech', 'prism', 'void', 'entropy', 'heatray', 'slow', 'disarm', 'gravity', 'heal', 'pd']);
+const lightArc=(id:string)=>id==='grenade'||id==='mortar';
+// A drone fires down past the wing. Aiming up at a walker's torso sends
+// the grenade across the gap between the legs several cells off the deck.
+const ventralGrenade=(id:string,flying:boolean,target?:SimUnit)=>
+  id==='grenade' && flying && target?.design?.mobility==='titanlegs' && target.stats?.size>=4;
 
 const _v3 = new THREE.Vector3();
 const _pin = new THREE.Vector3();
@@ -2793,7 +2800,13 @@ export class FieldView3D implements BattleView {
           release.dx=point.x-p.tx;
           release.dz=point.z-p.ty;
         }
-        const hEnd = release ? release.height : !byId ? 0.42
+        const airborneArc = !!(rig?.flying ?? (p.src !== undefined && byId?.get(p.src)?.flying)) && !bomblet && p.kind === 'arc' && st.fam !== 'bomb';
+        const groundArc=p.aimUnit!==undefined && ventralGrenade(p.moduleId,airborneArc,byId?.get(p.aimUnit));
+        if(airborneArc && p.moduleId==='grenade' && !tip && p.src!==undefined){
+          const source=byId?.get(p.src), frame=this.bu.get(p.src)?.rig;
+          if(source && frame)y0=this.baseHeight(source,frame);
+        }
+        const hEnd = groundArc ? .12 : release ? release.height : !byId ? 0.42
           : p.aimHeight !== undefined ? p.aimHeight
           : p.aimUnit !== undefined ? this.unitHeight(p.aimUnit, byId, fallback)
           : air ? this.aimHeightAlong(pos.x, pos.y, pos.angle, byId, p.side, p.z + 0.12, true)
@@ -2812,7 +2825,6 @@ export class FieldView3D implements BattleView {
         const bh = cp?.h ?? 0;
         if (bomblet || (!tip && st.fam === 'bomb')) y0 = pos.z + .12 + bh*(1-pos.progress);
         const ca = Math.cos(pos.angle), sa = Math.sin(pos.angle);
-        const airborneArc = !!(rig?.flying ?? (p.src !== undefined && byId?.get(p.src)?.flying)) && !bomblet && p.kind === 'arc' && st.fam !== 'bomb';
         // Ballistic ground artillery follows the tangent of its elevated gun.
         // An underslung air-to-ground launcher fires down, clear of the wing.
         let bz: ProjRec['bz'];
@@ -3022,6 +3034,14 @@ export class FieldView3D implements BattleView {
         }
         rec.fx0=sx; rec.fz0=sz;
       }
+      const landing=rec.landing, site=landing?.hit;
+      if(landing && site?.plate){
+        const rig=this.posedRig(site.unit);
+        if(rig && !rig.inFormation){
+          const point=site.plate.pose(rig), t=clamp((kp-landing.k)/(1-landing.k),0,1);
+          X=lerp(landing.x,point.x,t); H=lerp(landing.y,point.y,t); Z=lerp(landing.z,point.z,t);
+        }
+      }
       // A high gun can fill the lens while its ground footprint is
       // entirely out of frame. Cull the rebased round at its true height
       // and retain its flight path so re-entry cannot reverse the trail.
@@ -3091,11 +3111,12 @@ export class FieldView3D implements BattleView {
       }
       // a round that reaches an enemy hull's hit box stops there: it doesn't fly on through the model (the sim's contact
       // test has already burst it, or will within a tick)
-      if (byId && age > 0.05 && this.stopsOnHulls(p, rec, kp, pos.z)) {
+      if (byId && !landing && age > 0.05 && this.stopsOnHulls(p, rec, kp, pos.z)) {
         // arcing rounds fly a straight ground track to their aim point: extrapolated from where they were first seen
         const f = p.kind === 'arc' && kp - rec.k0 > 0.05 ? (1 - rec.k0) / (kp - rec.k0) : NaN;
-        const hit = this.boxHit(rec, X, H, Z, byId, rec.fx0 + (pos.x - rec.fx0) * f, rec.fz0 + (pos.y - rec.fz0) * f);
-        if (hit && hit.unit!==rec.approach?.target) { rec.hit = hit; continue; }
+        const hit = lightArc(rec.mod) ? this.boxHit(rec,X,H,Z,byId,p.tx,p.ty,kp)
+          : this.boxHit(rec, X, H, Z, byId, rec.fx0 + (pos.x - rec.fx0) * f, rec.fz0 + (pos.y - rec.fz0) * f);
+        if (hit && !rec.landing && hit.unit!==rec.approach?.target) { rec.hit = hit; continue; }
       }
       // A stationary first sample retains the actual firing axis. A moving
       // round points along its rendered 3D path, including steep depression.
@@ -3687,10 +3708,22 @@ export class FieldView3D implements BattleView {
     return best;
   }
 
+  /** Test only the segment actually traversed. A round between a walker's
+   * feet must land on the ground, even if its splash damages both legs. */
+  private arcPlate(rig:Rig,unit:number,rec:ProjRec,x:number,y:number,z:number):Impact|null {
+    const from=_v3.set(rec.px,rec.lastH,rec.py), to=_v3b.set(x,y,z);
+    const mesh=surfaceStop(rig.tpl.solids,rig,from,to,false);
+    if(mesh<0)return null;
+    const plate=new ArmorSocket();
+    plate.attach(rig,{mesh,point:to});
+    const dx=x-from.x, dz=z-from.z, flat=Math.hypot(dx,dz);
+    return {unit,plate,x:to.x,y:to.y,z:to.z,nx:dx/(flat||1),nz:dz/(flat||1),top:from.y-y>flat};
+  }
+
   /** The enemy hull hit box (of the round's layer) the drawn round's last step (from where it was drawn last frame to
    *  X, H, Z) went into, and where. Arcing rounds only count the hull they land on (the sim bursts them at the aim
    *  point, estimated from their straight ground track). */
-  private boxHit(rec: ProjRec, X: number, H: number, Z: number, byId: Map<number, SimUnit>, lx = NaN, lz = NaN): Impact | null {
+  private boxHit(rec: ProjRec, X: number, H: number, Z: number, byId: Map<number, SimUnit>, lx = NaN, lz = NaN, k=1): Impact | null {
     const px = rec.px, py = rec.lastH, pz = rec.py, dx = X - px, dy = H - py, dz = Z - pz;
     let best: Impact | null = null, bt = Infinity;
     for (const u of byId.values()) {
@@ -3700,8 +3733,16 @@ export class FieldView3D implements BattleView {
       const reach = Math.max(v.rig.L, v.rig.W) * 0.75 + 1.5;
       if ((u.x - X) ** 2 + (u.y - Z) ** 2 > reach * reach) continue;
       const b = this.hullBox(u);
-      if (!b || !rayBox(b, px, py, pz, dx, dy, dz) || RB.t1 < 0 || RB.t0 > 1) continue;
-      if (!Number.isNaN(lx) && !inBox(b, lx, lz, 0.5)) continue;
+      if (!b || (!Number.isNaN(lx) && !inBox(b, lx, lz, 0.5))) continue;
+      if(lightArc(rec.mod) && v.rig.S>=4){
+        // Sample the last span once, just before the casing reaches the
+        // hull. Let it travel all the way to the surface on the hit tick.
+        if(!v.posed || v.rig.inFormation || u.cloaked || !Number.isFinite(lx) || !inBox(b,X,Z,1.5))continue;
+        const hit=this.arcPlate(v.rig,u.id,rec,lx,rec.airborneArc?rec.hEnd:.12,lz);
+        rec.landing={x:X,y:H,z:Z,k:Math.min(.9999,k),hit};
+        return hit;
+      }
+      if (!rayBox(b, px, py, pz, dx, dy, dz) || RB.t1 < 0 || RB.t0 > 1) continue;
       const t = Math.max(0, RB.t0), ex = px + dx * t, ez = pz + dz * t;
       // square hulls are a circle to the sim (hullK x size): a round clipping a box corner flies on past
       const sr = v.rig.L === v.rig.W ? 0.5 * v.rig.L : Infinity;
@@ -3839,6 +3880,16 @@ export class FieldView3D implements BattleView {
       if (roundId === undefined) return null;
     }
     if (!rec && unit >= 0) return null;
+    // A neighbouring hull may now be closer to the simulated splash
+    // centre. Keep the first plate the casing actually approached.
+    const contact=rec?.landing?.hit;
+    if(rec && contact?.plate && (unit<0 || unit===contact.unit)){
+      const rig=this.posedRig(contact.unit), owner=byId.get(contact.unit);
+      if(rig && !rig.inFormation && owner && !owner.cloaked){
+        const p=contact.plate.pose(rig);
+        return rec.imp={...contact,x:p.x,y:p.y,z:p.z};
+      }
+    }
     // the struck hull: the burst point (sim) on its box (drawn a moment behind), a little padded
     let su: SimUnit | null = null, sb: HullBox | null = null, sd = Infinity;
     const air = rec ? rec.air : false;
@@ -3857,7 +3908,13 @@ export class FieldView3D implements BattleView {
     let imp: Impact | null = null;
     if (su && sb) {
       const b = sb;
-      if (rec?.hit && rec.hit.unit === su.id) imp = rec.hit;
+      const v=lightArc(moduleId) ? this.bu.get(su.id) : undefined;
+      if (v && v.rig.S>=4) {
+        // The simulator retires the last interval. Check that short span
+        // for a point-blank hit or a foot that has just stepped into it.
+        if(rec && v.posed && !v.rig.inFormation && !su.cloaked)
+          imp=this.arcPlate(v.rig,su.id,rec,x,rec.airborneArc?rec.hEnd:.12,y);
+      } else if (rec?.hit && rec.hit.unit === su.id) imp = rec.hit;
       else if (rec && rayBox(b, rec.px, rec.lastH, rec.py, rec.dx, rec.dy, rec.dz) && RB.t0 > -6 && RB.t0 < 6) {
         // on along the drawn flight from where the round was last drawn (or back along it, if it was drawn inside)
         const gl = Math.hypot(rec.dx, rec.dz) || 1;
@@ -4194,8 +4251,9 @@ export class FieldView3D implements BattleView {
         // The simulation uses abstract mount points. Keep its lead solution
         // and reproject it through the actual articulated barrel.
         if(e.aimX!==undefined && e.aimY!==undefined && st.def?.projectile!=='melee') {
-          const h=e.aimHeight ?? (e.target===undefined ? GUN_H : this.unitHeight(e.target,byId));
           const target=e.target===undefined ? undefined : byId.get(e.target);
+          const groundArc=ventralGrenade(e.moduleId,v.rig.flying,target);
+          const h=groundArc ? .12 : e.aimHeight ?? (e.target===undefined ? GUN_H : this.unitHeight(e.target,byId));
           const socket=target && DIRECT_FLIGHT.has(st.def?.projectile??'bullet') ?
             this.nearPlate(v,e.mount,target,v.posed,e.aimHeight) : undefined;
           const point=new THREE.Vector3(e.aimX,h,e.aimY);
@@ -4636,6 +4694,9 @@ export class FieldView3D implements BattleView {
           }
           if(e.shieldHit)this.shieldWave(v,e.x,yh,e.y,st);
         }
+        // A nearby blast can cost health without punching a hole. Only
+        // the hull actually crossed by this casing owns an entry mark.
+        if(e.splashRound!==undefined && lightArc(e.moduleId) && !e.shieldHit && !plate && v && v.rig.S>=4)break;
         if (st.fam === 'flame' && !e.shieldHit) {
           // Tracking a live stream is independent of the particle cap.
           // Only a direct parcel can feed it. Splash neighbours already
