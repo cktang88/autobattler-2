@@ -61,6 +61,7 @@ import { HeightBinding, FieldSurface } from './fieldSurface.ts';
 import { loadBakedMap, outcropMaterial } from './bakedmap.ts';
 import { outcrops } from './outcrops.ts';
 import { outcropAlong } from '../proto3d/landmarks.ts';
+import { GRASS_BANKS_NAME } from '../proto3d/grassBanks.ts';
 import { TerrainCache } from './terrainCache.ts';
 import { drawnBore } from '../proto3d/weapons3d.ts';
 import { TEAM_PAL } from '../render/palette.ts';
@@ -729,6 +730,7 @@ export class FieldView3D implements BattleView {
   private map: MapTheme = defaultMap();
   private groundCache = new TerrainCache();
   private terrain: { group: THREE.Group; ground: THREE.Mesh } | null = null;
+  private pasture?: THREE.Object3D;
   private rocks: THREE.Object3D[] = [];
   private deployment: Deployment;
   private selectionMatrix = new THREE.Matrix4();
@@ -883,7 +885,7 @@ export class FieldView3D implements BattleView {
     this.renderer.shadowMap.autoUpdate = false;
     this.post = setupPost(this.renderer, this.scene, this.camera, 512, 512, { ao: true, bloom: true, grade: true, battle: true });
     this.outline.install(this.post.composer.passes, (p, i) => this.post.composer.insertPass(p, i));
-    excludeFromAO(this.post.gtao, this.fxRoot);
+    excludeFromAO(this.post.gtao, this.fxRoot, () => this.pasture);
 
     this.deployment = new Deployment(viewerSide);
     this.scene.add(this.deployment.group, this.selectionMarks);
@@ -950,6 +952,7 @@ export class FieldView3D implements BattleView {
     this.fx.setSurface(surface);
     // the cached build is shared between views (textures live as long as the cache entry): each view gets a cheap clone
     const group = built.group.clone(true);
+    this.pasture = map.id === 'plains' ? group.getObjectByName(GRASS_BANKS_NAME) : undefined;
     // The baked cloud cards are painted for the overhead camera. Their
     // undersides would appear as flat grey discs against the storm sky.
     this.overheadClouds.length = 0;

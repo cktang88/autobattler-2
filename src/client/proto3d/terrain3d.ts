@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { landmarks, type Biome } from './landmarks.ts';
 import { haulRoad, roadProfile } from './haulRoad.ts';
+import { grassBanks, paintGrassBanks } from './grassBanks.ts';
 import { Bld } from './geo.ts';
 import { paint, rng } from './materials.ts';
 import type { FieldSurface } from '../render3d/fieldSurface.ts';
@@ -130,6 +131,7 @@ function makeMaps(w: number, h: number, pad: number, o: Required<Pick<TerrainOpt
     }
   }
   ga.putImageData(ia, 0, 0); gh.putImageData(ih, 0, 0);
+  if (roads && grass) paintGrassBanks(ga,w-2*pad,h-2*pad,pad,PPC,o.seed);
 
   // tire / track marks: pairs of wobbling lines running across the field, plus herringbone ticks
   const track = (x0: number, y0: number, x1: number, y1: number, gap: number, wd: number, a: number) => {
@@ -599,6 +601,7 @@ export function buildTerrain(w: number, h: number, opts: TerrainOpts = {}): Terr
   const ground = new THREE.Mesh(gradedField(w, h, pad, seed, opts.grid === false, opts.surface), material);
   ground.receiveShadow = true;
   group.add(ground);
+  if (works === 'plains') group.add(grassBanks(w,h,seed,ground));
   if (opts.grid === false) {
     const chips = ejecta(opts.biome ?? 'basin', w, h);
     if (opts.surface) {
