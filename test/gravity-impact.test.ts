@@ -55,7 +55,7 @@ function strike(moduleId:string, count=1, boost=1, height=3.8) {
   };
   const view=Object.assign(Object.create(FieldView3D.prototype),{
     fx,offscreen:()=>false,shake:{add:(_:number,__:number,s:number)=>shocks.push(s)},
-    impactFor:(x:number)=>({x:x+.4,y:height,z:9}),
+    projRec:new Map(),dropPoint:(x:number)=>({x:x+.4,y:height,z:9}),
   });
   for(let i=0;i<count;i++) {
     const e={t:'explode' as const,moduleId,x:4+i*.125,y:8,radius:def.splash!,energy:def.damage!*boost};

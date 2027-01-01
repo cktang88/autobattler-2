@@ -219,7 +219,14 @@ test('airborne bombs leave at the casing center and cluster fragments stay at th
   assert.deepEqual([r.px,r.lastH,r.py], [4,6,8]);
   a.progress = .625; a.z = .5625;
   fire(a);
-  assert.ok(Math.abs(r.lastH - 3.06) < 1e-6);
+  // The case accelerates after ejection. At half the fall time it is
+  // above the linear midpoint and has about two thirds of the drop left.
+  const halfway=r.lastH;
+  assert.ok(halfway>3.8 && halfway<4.3);
+  a.progress=1; a.z=0;
+  fire(a);
+  assert.ok(halfway-r.lastH>6-halfway);
+  assert.ok(Math.abs(r.lastH-Math.max(.066,r.drop.length*.48))<1e-6);
   view.clusterPts.push({ x:9, y:6, t:1, h:2 });
   const fragment = { ...projectile('arc','clusterhow',13), sx:9, sy:6, bomblet:true, z:.4 };
   const c = fire(fragment);

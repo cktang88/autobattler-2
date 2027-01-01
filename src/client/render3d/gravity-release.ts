@@ -1,8 +1,34 @@
 import { MathUtils, Vector3 } from 'three';
 import type { Rig } from './units-adapter.ts';
+import { surfaceStop } from './bore-clearance.ts';
+import { shieldEntry } from './shields.ts';
+import { ArmorSocket } from './statusPatch.ts';
 
 const tip = new Vector3();
 const SPLIT = .31;
+const sky = new Vector3(), road = new Vector3();
+
+/** Test the actual column of a single bomb. A walker may have a firing
+ * arm over one charge, a shoulder over another, and open air between
+ * them. A miss stays on the ground at the simulated splash centre. */
+export function dropSurface(rig:Rig,x:number,z:number,shielded:boolean) {
+  const c=rig.root.position;
+  sky.set(x,c.y+rig.height*1.6+2,z);
+  if(shielded){
+    const distance=shieldEntry(rig,x-c.x,sky.y-c.y,z-c.z,0,-1,0);
+    if(Number.isFinite(distance))return {height:sky.y-distance,mesh:-1};
+  }
+  road.set(x,0,z);
+  const mesh=surfaceStop(rig.tpl.solids,rig,sky,road,false);
+  return mesh<0 ? null : {height:road.y,mesh};
+}
+
+export function dropSocket(rig:Rig,mesh:number,x:number,y:number,z:number){
+  if(mesh<0)return;
+  const socket=new ArmorSocket();
+  socket.attach(rig,{mesh,point:road.set(x,y,z)});
+  return socket;
+}
 
 /** The simulation orders a carpet laterally and assigns consecutive IDs
  * to the submunitions in each shot. Divide them among the actual slippers. */
@@ -30,6 +56,27 @@ export class GravityRelease {
   private readonly direction = new Vector3();
   separated = false;
   opening = false;
+  /** Shield charge after the simulation tick can already be zero.
+   * Remember exactly which falling charge was absorbed by the field. */
+  intercepted?: number[];
+  private roof?:number;
+  private correction=0;
+  private resampledAt=-1;
+
+  needsSurface(q:number){
+    // The contents of an unopened dispenser have one shared path.
+    return (!this.cluster || q>=SPLIT) && (this.roof===undefined || (q>=.57 && this.resampledAt<0));
+  }
+
+  surface(q:number,height:number){
+    // If the recipient has moved during the fall, converge on the new
+    // plate continuously instead of teleporting between heights.
+    if(this.roof!==undefined){
+      this.correction=this.roof-height;
+      this.resampledAt=q;
+    }
+    this.roof=height;
+  }
 
   constructor(rig: Rig | undefined, mount: number, cell: ReturnType<typeof dispenserCell>,
               origin: Vector3, axis: Vector3, diameter: number) {
@@ -54,8 +101,16 @@ export class GravityRelease {
     }
     const {x,y,z} = this.origin;
     const free = MathUtils.smoothstep(q,this.cluster ? SPLIT : .14,.97);
-    const fall = this.cluster ? q*(.54+.46*q) : q;
-    this.center.set(x + (tx-x)*q*free, y+(.12-y)*fall, z+(tz-z)*q*free)
+    // The intact container leaves the shoe on a common path. Once
+    // clear, gravity steepens each descent to its own roof or the road.
+    const roof=(this.roof??0)+(this.correction && q<1 ?
+      this.correction*(1-MathUtils.smoothstep(q,this.resampledAt,1)) : 0);
+    const toe=Math.max(.066,this.length*(this.cluster ? .061 : .48));
+    const target=Math.min(y-.07,roof+toe);
+    const t=this.cluster ? Math.max(0,q-SPLIT)/(1-SPLIT) : q;
+    const fall=t*(.32+.68*t);
+    const leave=this.cluster ? Math.min(.68,this.length*.56+.1)*Math.min(1,q/SPLIT) : 0;
+    this.center.set(x + (tx-x)*q*free, MathUtils.lerp(y-leave,target,fall), z+(tz-z)*q*free)
       .addScaledVector(this.carrier,q*(1-free));
     if (this.cluster) {
       this.opening = !this.separated && q >= SPLIT;

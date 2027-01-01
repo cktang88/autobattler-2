@@ -5,7 +5,7 @@
 // auras -> projectiles -> bookkeeping -> end check.
 
 import { aboveStop, clearBearing, insideOrbit, laneOpen, raceBearing, slewRace, stationLanes, withinSaddle, wristBearing, type FireLanes } from './fireControl.ts';
-import { artilleryRise } from './artillery.ts';
+import { artilleryRise, BOMB_FALL } from './artillery.ts';
 import { mechLoad, slewStep } from '../mechLoad.ts';
 import { prismFan, prismFraction } from './prism.ts';
 import { advanceBank, flightBank, type FlightBank } from './flightBank.ts';
@@ -83,7 +83,6 @@ const AURA_SHIELD_HP = 0.5;
 const HEAL_EVENT_EVERY = 0.3;
 const CRUSH_EVERY = 0.3;
 const BOMB_ALT = 1.5; // cells: height bombs start falling from
-const BOMB_FALL = 0.5; // seconds a bomb takes to land
 /** jets keep at least this share of their combined radius apart (soft: JET_SEP_SOFT of the overlap per tick) */
 const JET_SEP = 0.55;
 /** ... and a giant / titan bomber (size 4+) keeps a wider berth: its wings reach far past its hit radius, and two of

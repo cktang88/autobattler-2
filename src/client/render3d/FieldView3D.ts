@@ -3,7 +3,7 @@ import { footfallDust } from './shoe-contact.ts';
 import { CutScar, PlateLight } from '../proto3d/foundry/cutScar.ts';
 import { ArmorSocket, StatusPatch } from './statusPatch.ts';
 import { piercePlate, railCrossing, railRunout } from './railCrossing.ts';
-import { artilleryPitch } from '../../shared/sim/artillery.ts';
+import { artilleryPitch, BOMB_FALL } from '../../shared/sim/artillery.ts';
 import { eccentricBore, rocketPitch } from './fireControl.ts';
 import { beamSurface, obstacle } from './bore-clearance.ts';
 import { BurnPatch } from './burnPatch.ts';
@@ -15,7 +15,7 @@ import { flakCurtain, flakStandoff, graze, pressureWake, spall, ventGas } from '
 import { Booster } from './booster.ts';
 import { MotorApproach, TerminalRun, approachGap, motorStep, steerMotor } from './motorApproach.ts';
 import { batteryLane, breechBlast, incendiaryHit, lightMotor, nuclearHit, payloadWake, purgeLauncher, rocketMotor, salvoHit, splitCarrier, spreadSalvo } from './heavyPayload.ts';
-import { GravityRelease, dispenserCell } from './gravity-release.ts';
+import { GravityRelease, dispenserCell, dropSurface, dropSocket } from './gravity-release.ts';
 import { gravityRoll, STORE_FINISH, vaneDeployment } from './gravityBody.ts';
 import { DispenserWave, gravityImpact, gravityShock, type DropCue } from './gravityImpact.ts';
 import { discharge, readElectrodes, teslaCharge, type ArcContact } from './discharge.ts';
@@ -1435,8 +1435,14 @@ export class FieldView3D implements BattleView {
       if(this.closing?.size)this.finishMotors(byId);
       // A blast is queued before its matching hit. Index the release first
       // so even a one-tick strike has the correct approach and tube.
-      for(const e of events)if(e.t==='hit' && e.round && !this.projRec.has(e.round.id))
-        (this.incoming??=new Map()).set(e.round.id,e.round);
+      for(const e of events)if(e.t==='hit'){
+        if(e.round && !this.projRec.has(e.round.id))
+          (this.incoming??=new Map()).set(e.round.id,e.round);
+        if(e.shieldHit && e.splashRound!==undefined){
+          const drop=this.projRec.get(e.splashRound)?.drop;
+          if(drop)(drop.intercepted??=[]).push(e.unit);
+        }
+      }
       const sharedLosses = sharedBlastLosses(events);
       let dispenser:DispenserWave|undefined;
       for (const e of events) {
@@ -2439,6 +2445,8 @@ export class FieldView3D implements BattleView {
       // previous sample, so returning c twice leaves it suspended in world
       // space while the gun recoils. Reconstruct only the missing fraction
       // of this first interval. The launch is rebased to the real muzzle.
+      if (p.kind==='arc' && styleOf(p.moduleId).fam==='bomb' && c.progress<=DT/BOMB_FALL+1e-5)
+        return {...c,progress:c.progress*this.alpha};
       if ((p.kind === 'shell' || p.kind === 'orb' || p.kind==='flame' || p.kind==='bullet') && c.progress < 1 && p.sx !== undefined && p.sy !== undefined &&
           p.tx !== undefined && p.ty !== undefined) {
         const path = Math.max(.3, Math.hypot(p.tx-p.sx,p.ty-p.sy));
@@ -2884,7 +2892,10 @@ export class FieldView3D implements BattleView {
         Z=lerp(rec.sz,p.ty ?? pos.y,q);
         H = pos.z + .12 + rec.bh * (1 - kp);
       } else if (rec.drop) {
-        const center = rec.drop.advance(this.posedRig(p.src), q, p.tx ?? pos.x, p.ty ?? pos.y);
+        const tx=p.tx??pos.x, tz=p.ty??pos.y, drop=rec.drop;
+        if(byId && drop.needsSurface(q))
+          drop.surface(q,this.dropPoint(tx,tz,byId,rec.side,false)?.y??0);
+        const center=drop.advance(this.posedRig(p.src),q,tx,tz);
         X = center.x; H = center.y; Z = center.z;
       } else if (rec.motor) {
         const loft = lofts ? pos.z - rec.altitude * (1 - q) : 0;
@@ -3544,13 +3555,30 @@ export class FieldView3D implements BattleView {
   }
 
   /** which drawn rounds stop at an enemy hull they fly into, by the sim's contact rules: missiles, shells and orbs at
-   *  any (not piercing ones), rockets once down low enough to touch (ROCKET_OVERFLY), arcing shells and bombs only on
-   *  their way down onto the hull they land on */
+   *  any (not piercing ones), rockets once down low enough to touch (ROCKET_OVERFLY), arcing shells on descent.
+   *  Gravity releases descend to an individually sampled surface at the actual burst time. */
   private stopsOnHulls(p: SimProjectile, rec: ProjRec, k: number, z: number): boolean {
-    if (!HULL_KINDS.has(p.kind) || rec.st.def?.pierce) return false;
+    if (rec.drop || !HULL_KINDS.has(p.kind) || rec.st.def?.pierce) return false;
     if (p.kind === 'rocket') return z <= ROCKET_OVERFLY && k > 0.3;
-    if (p.kind === 'arc') return rec.bomblet || rec.st.fam === 'bomb' || k > 0.5;
+    if (p.kind === 'arc') return rec.bomblet || k > 0.5;
     return true;
+  }
+
+  private dropPoint(x:number,z:number,byId:Map<number,SimUnit>,side:Side|undefined,landed:boolean,intercepted?:number[]):Impact|null {
+    let best:Impact|null=null;
+    for(const u of byId.values()){
+      if(u.side===side || u.flying || u.cloaked || (!landed && !u.alive))continue;
+      const rig=this.posedRig(u.id);
+      if(!rig || rig.inFormation)continue;
+      const c=rig.root.position, reach=Math.max(rig.W,rig.L)+.5;
+      if(Math.abs(c.x-x)>reach || Math.abs(c.z-z)>reach)continue;
+      const hit=dropSurface(rig,x,z,u.shield>0 || u.auraShield>0 || !!intercepted?.includes(u.id));
+      if(!hit || hit.height<=(best?.y??0))continue;
+      const d=Math.hypot(c.x-x,c.z-z)||1;
+      best={x,y:hit.height,z,unit:u.id,top:true,nx:(c.x-x)/d,nz:(c.z-z)/d,
+        plate:landed ? dropSocket(rig,hit.mesh,x,hit.height,z) : undefined};
+    }
+    return best;
   }
 
   /** The enemy hull hit box (of the round's layer) the drawn round's last step (from where it was drawn last frame to
@@ -4411,7 +4439,9 @@ export class FieldView3D implements BattleView {
         // when only the trigger event has reached the renderer.
         const round=e.round;
         const record=round ? this.projRec.get(round.id) : undefined;
-        const imp=round ? this.directImpact(round.id,e.unit,e.shieldHit,e.x,e.y,e.moduleId,byId,round)
+        const splash=e.splashRound===undefined ? undefined : this.detonations?.get(e.splashRound);
+        const imp=e.splashRound!==undefined ? (splash?.unit===e.unit ? splash : null)
+          : round ? this.directImpact(round.id,e.unit,e.shieldHit,e.x,e.y,e.moduleId,byId,round)
           : v && su && !e.shieldHit ? this.impactFor(e.x,e.y,e.moduleId,byId,e.unit,e.fuelParcel) : null;
         const plate=imp?.plate;
         const jet = e.shieldHit && e.fuelParcel!==undefined ? this.projRec.get(e.fuelParcel) : undefined;
@@ -4586,7 +4616,7 @@ export class FieldView3D implements BattleView {
         const direct=e.round!==undefined && e.unit!==undefined ?
           this.directImpact(e.round,e.unit,!!e.shieldHit,e.x,e.y,e.moduleId,byId) : null;
         if(direct)(this.detonations??=new Map()).set(e.round!,direct);
-        const roof = cargo ? this.impactFor(e.x, e.y, e.moduleId, byId) : null;
+        const roof = cargo ? this.impactFor(e.x, e.y, e.moduleId, byId,-1,e.splashRound) : null;
         if (cargo) this.clusterPts.push({ x:e.x, y:e.y, t:this.time, h:roof ? roof.y : .58+.25*r,
           ex:roof?.x ?? e.x, ez:roof?.z ?? e.y });
         if (this.offscreen(e.x, e.y, e.radius + 4)) { fx.trauma = Math.min(1, fx.trauma + 0.02); break; }
@@ -4606,7 +4636,10 @@ export class FieldView3D implements BattleView {
         // the roof it came down on), not on the ground at the sim's burst point inside / under the model: the warhead's
         // blast on the plate and the fireball around it. (The cargo shell of a cluster round splits in the air.)
         let ex = e.x, ez = e.y, ey = 0;
-        const imp = direct ?? (EXPLOSIVE.has(st.fam) && st.fam !== 'flak' && !cargo ? this.impactFor(e.x, e.y, e.moduleId, byId) : null);
+        const falling=e.splashRound!==undefined ? this.projRec.get(e.splashRound) : undefined;
+        const imp = st.fam==='bomb' ? this.dropPoint(e.x,e.y,byId,falling?.side,true,falling?.drop?.intercepted)
+          : direct ?? (EXPLOSIVE.has(st.fam) && st.fam !== 'flak' && !cargo ? this.impactFor(e.x,e.y,e.moduleId,byId,-1,e.splashRound) : null);
+        if((imp || roof) && e.splashRound!==undefined)(this.detonations??=new Map()).set(e.splashRound,imp??roof!);
         if (st.fam==='bomb' && st.def && (st.def.stun || st.def.pellets)) {
           gravityImpact(fx,e,st.def,r,plateCharge(st.energy,st.blast),imp,drop);
           break;

@@ -2,6 +2,9 @@ import type {ModuleDef} from '../types.ts';
 
 type Tube=Pick<ModuleDef,'id'|'projectileSpeed'>;
 
+/** Gravity stores use a common fall time to lead, release and land. */
+export const BOMB_FALL = .5;
+
 // The simulation leads a target using the round's horizontal velocity.
 // A parabola of duration t rises g*t²/8 above its chord. Differentiating
 // it at launch gives a slope of 4*rise/range. No constant height term:
