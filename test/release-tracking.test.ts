@@ -34,6 +34,7 @@ test('a loaded trunnion acquires the same armor and elevation it fires at',ctx=>
   for(const [hull,id,extra,shots] of [
     ['titan','annihilator',5,1],['titan','annihilator',8,15],
     ['warlord','plasma',5,5],['bastion','plasma',5,5],['lance','massdriver',5,1],
+    ['aegis','slowbeam',5,1],
   ] as const){
     const mount=hull==='warlord'?1:0;
     const shooter=design(hull,mount?[null,id]:[id]), target=design('titan',[null,null,null,'reactive']);
@@ -47,7 +48,10 @@ test('a loaded trunnion acquires the same armor and elevation it fires at',ctx=>
       battle,viewerSide:0,time:0,cam:{k:50},alpha:1,prevU:new Map(),curU:new Map(),bu:new Map(),
       layer:{acquire:layer.acquire.bind(layer),submit:noop},hitBudget:0,ruts:{stamp:noop},
       fx:{channels,beam:Fx3D.prototype.beam,lod:0,primeProjector:noop,trackDust:noop},
-      offscreen:()=>false,trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:noop,
+      // The Aegis is outside the lens for the whole approach. Its target
+      // is visible, including the panel to which the ray must align.
+      offscreen:(_x:number,z:number)=>hull==='aegis' && z>44,
+      trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:noop,
       lastBarrel:new Map(),shotFrom:new Map(),shotBarrels:new Map(),afterPose:[],muzzleQueue:[],
     });
     let count=0, socket:object|undefined, before:Vector3|undefined, age=0;
@@ -71,7 +75,10 @@ test('a loaded trunnion acquires the same armor and elevation it fires at',ctx=>
         assert.equal(rig.blocked(mount),false,label);
         const tip=rig.muzzleWorld(mount,new Vector3());
         assert.ok(axis.angleTo(line.point.clone().sub(tip))<1e-5,label+' missed bore');
-        if(id==='annihilator'){
+        if(id==='slowbeam'){
+          assert.ok(actor.gunOnly && actor.posed && !view.bu.get(1).gunOnly,label);
+          assert.ok(line.terminal && line.target===1,label+' missed the nearest plate');
+        }else if(id==='annihilator'){
           assert.ok(line.terminal,label+' no surface');
           socket??=line.terminal;
           assert.equal(line.terminal,socket,label+' changed panels');

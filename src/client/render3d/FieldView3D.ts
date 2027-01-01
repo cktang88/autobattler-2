@@ -1683,9 +1683,15 @@ export class FieldView3D implements BattleView {
       // its trunnion current without submitting the off-camera vehicle,
       // dust, shadows or lights. Never propagate to another culled rig.
       let needed=false;
-      for(const m of u.mounts){
-        if(!m.moduleId || m.target<0)continue;
-        const target=this.bu.get(m.target);
+      for(let i=0;i<u.mounts.length;i++){
+        const m=u.mounts[i];
+        if(!m.moduleId)continue;
+        // Form the lock while traversing. Waiting for the fire event
+        // leaves an off-camera barrel on the centre of the hull even as
+        // its first visible ray is already cutting the near leg.
+        const id=m.target>=0 ? m.target : this.battle?.preaimTarget(u.id,i)??-1;
+        if(id<0)continue;
+        const target=this.bu.get(id);
         if(!target?.posed || target.gunOnly || target.rig.S<4 || target.rig.inFormation ||
            Math.max(target.rig.L,target.rig.W)*this.cam.k<56)continue;
         const kind=MODULE_BY_ID.get(m.moduleId)?.projectile;
