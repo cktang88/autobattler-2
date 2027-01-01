@@ -205,12 +205,12 @@ export type BattleEvent =
   | { t: 'hit'; unit: number; damage: number; energy?:number; shieldHit: boolean; x: number; y: number; moduleId: string; burnTick?: true; fuelParcel?: number;
       /** ID of the arcing projectile whose burst reached this unit. */
       splashRound?: number;
-      /** Incoming trajectory for direct hits on large hulls and shield interceptions. */
+      /** Incoming trajectory for large hulls, shield interceptions and direct missile or rocket contacts. */
       round?: { id: number; src: number; mount?: number; angle: number; aimUnit?: number; shot?: number } }
   /** air: the blast went off in the air (a round fired at aircraft, e.g. a flak proximity burst): only flyers are hit,
    *  and the renderers draw it at the aircraft's altitude with no mark on the ground (absent for ground bursts) */
   | { t: 'explode'; x: number; y: number; radius: number; moduleId: string; energy?:number; air?: true;
-      /** Match the direct hit on the shield or large hull to the same burst. */
+      /** Match a tracked projectile's own direct hit to its burst, excluding splash victims. */
       round?: number; unit?: number; shieldHit?: true;
       /** Area fire has no direct victim. The separate projectile ID
        * keeps the contacts of a shared release in their own lanes. */
