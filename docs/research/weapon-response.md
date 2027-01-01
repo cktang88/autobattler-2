@@ -12,7 +12,9 @@ Compare the first flash, the body in flight and the last contact at **one camera
 | Beam | Fitted objective, receiver, work over a common exposure and live charge | A bright ignition settles to a continuous shaft. Holding the same target broadens the cutter. The lip and ionized air cool after the core disappears. |
 | Impact | Energy delivered on this leg, surface type, impact direction and actual splash radius | An armor plate can pit or char. The shield takes the light when it intercepts a round. A ground burst between the feet throws dirt without punching the thigh. |
 
-[Weapon sizing](../../src/shared/weaponsize.ts) distinguishes five receiver classes. W2 and W3 both fit a medium socket. [Ordnance](../../src/client/render3d/ordnance.ts) uses the installed class, its position in the caliber and weight band, and the weapon's own caliber setting. An identical gun keeps its size on a different chassis. The actual muzzle opening constrains the jet and the metal projectile.
+[Weapon sizing](../../src/shared/weaponsize.ts) distinguishes five receiver classes. W2 and W3 both fit a medium socket. [Ordnance](../../src/client/render3d/ordnance.ts) uses the installed class, its position in the caliber and weight band, and the weapon's own caliber setting. Moving the gun to another chassis preserves its receiver class. The fitted muzzle opening constrains the jet and the metal projectile.
+
+The fitted diameter also sets how much steel absorbs heat from a trigger. A seven-barrel rotor shares the heat between tubes. The same gun fires in the same order at every upgrade level. [Liner response tests](../../test/liner-response.test.ts) sample the heat the renderer sends to the material after three seconds. The custom Thunderhead slide retains its original response.
 
 The simulator passes the shot's output before the victim's armor, shield and remaining health reduce the damage. This keeps a shot at a nearly destroyed vehicle as bright at the muzzle as a shot at a fresh one. Secondary contacts use their own falloff. Scatter weapons share the launch event and retain individual pellet energy in flight. The six Barrage rounds leave three liners in pairs. Cluster munitions have a separate carrier and submunitions.
 
@@ -48,11 +50,13 @@ OUT=/tmp/impact-line WIDTH=540 QUALITY=2 TAKE=impact SPAN=6 TIMING=hit SAMPLES=-
 
 Use `--all` for the optical, electrical and rail fixtures. `--arsenal` covers the 81 active weapons. Try `TAKE=overhead`, a second `HULL`, a different `LEVEL`, and `QUALITY=3` to check the cheaper renderer. Each weapon directory contains JPEGs and a `stats.json` with muzzle coordinates, the active tube, aim direction, aperture, channel width and intensity, contact positions and persistent marks in local and world coordinates. A ground hit can have zero armor marks.
 
+Inspect `casings` for the diameter and length of each submitted projectile, and `traces` for ribbon half-widths, lengths and core parameters. These arrays include return fire. A tracer can have several layers. For a direct beam, check `surface.gap` against the nearest moving triangle and `surface.inside` for occlusion by a nearer part. Shield hits and through-shots intentionally end away from the armor.
+
 For a four-and-a-half-second tracking shot of the Titan, use the following settings. The pre-roll includes approach, first contact and uninterrupted focus. A distant reserve keeps the simulation running after the target falls.
 
 ```sh
 OUT=/tmp/focus WIDTH=1280 QUALITY=1 TAKE=exchange SPAN=39 TARGET=warlord:,cannon,cannon \
-  TIMING=kill SAMPLES=-180:90 YAW=-1.43 LOW=.58 PUSH=1.13 ORBIT=.63 CLEAN=1 \
+  TIMING=kill SAMPLES=-180:90 YAW=-1.76 LOW=.58 PUSH=1.10 ORBIT=.44 CLEAN=1 \
   node scripts/3d/beam-drill.cjs annihilator
 ```
 

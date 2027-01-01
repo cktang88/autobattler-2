@@ -29,6 +29,32 @@ const ready=window.ready;
 window.ready=()=>ready() && reliefRevision>=3;
 const triggered=id=>battle.events.some(e=>e.t==='fire' && e.unit===subject.id && e.moduleId===id);
 const sub=3;
+
+// Read the instance data sent to Three.js. Some projectiles have both
+// solid hardware and a tracer, while the smallest rounds are light only.
+// This deliberately sees all fire in the frame, including return fire.
+function projectiles(proj){
+  const casings=[];
+  const collect=(shape,mesh)=>{
+    const a=mesh.instanceMatrix.array;
+    for(let i=0;i<mesh.count;i++){
+      const j=i*16;
+      casings.push({shape,center:[a[j+12],a[j+13],a[j+14]],
+        length:Math.hypot(a[j],a[j+1],a[j+2]),diameter:Math.hypot(a[j+4],a[j+5],a[j+6])});
+    }
+  };
+  collect('body',proj.bodies);
+  for(const [shape,set] of Object.entries(proj.shells))collect(shape,set.mesh);
+  const g=proj.streaks.mesh.geometry;
+  const traces=Array.from({length:g.instanceCount},(_,i)=>{
+    const a=new Vector3().fromBufferAttribute(g.attributes.iA,i);
+    const b=new Vector3().fromBufferAttribute(g.attributes.iB,i);
+    const mode=g.attributes.iB.getW(i);
+    return {kind:mode< -1?'corona':mode<0?'exhaust':mode>=2?'tracer':'streak',
+      length:a.distanceTo(b),halfWidth:g.attributes.iA.getW(i),core:g.attributes.iC.getW(i)};
+  });
+  return {casings,traces};
+}
 let resetTake;
 
 window.lineup=(id,seed,{hull,enemy,timing='fire',level=1}={})=>{
@@ -236,6 +262,8 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
       });
       const trigger=sample?undefined:battle.events.find(e=>e.t==='fire'&&e.unit===subject.id&&e.mount===mount);
       stats.push({f:f-offset,tick:battle.tick,sample,fire:!!trigger,tube,muzzle,dir:dir.toArray(),
+        boreHeat:rig.turrets[mount]?.boreHeat,particles:view.fx.particleCount,
+        ...projectiles(view.fx.proj),
         blocked:rig.blocked(mount),aimHeight:trigger?.aimHeight,
         aperture,pupilPixels:aperture*k*magnification,focus:center.toArray(),lines,hit,marks,
         energy:sample?undefined:battle.events.find(e=>e.t==='beam'&&e.unit===subject.id&&e.mount===mount)?.energy??trigger?.energy,
