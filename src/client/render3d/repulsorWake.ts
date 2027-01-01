@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {additiveLight} from './additiveLight.ts'
 import {liftPads} from '../proto3d/foundry/repulsors.ts'
 import type {AirShimmer} from '../proto3d/airShimmer.ts'
 import type {Fx3D} from './fx3d.ts'
@@ -28,7 +29,7 @@ export class RepulsorWake {
     g.instanceCount=0
     const mat=new T.ShaderMaterial({
       uniforms:{...this.ground.uniforms,clock:{value:0}},depthWrite:false,transparent:true,
-      blending:T.AdditiveBlending,toneMapped:false,
+      ...additiveLight,toneMapped:false,
       vertexShader:/* glsl */`
         ${surfaceGLSL}
         attribute vec4 pad;

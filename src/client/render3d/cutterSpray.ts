@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { additiveLight } from './additiveLight.ts';
 import { uploadPrefix } from './upload.ts';
 
 // Steel droplets travel on separate ballistic paths. A cooler, fast jet
@@ -186,7 +187,7 @@ export class CutterSpray {
     g.instanceCount=0;
     this.mesh=new T.Mesh(g,new T.ShaderMaterial({
       uniforms:{uPxK:pixel}, vertexShader:vertex,fragmentShader:fragment,
-      blending:T.AdditiveBlending,transparent:true,depthWrite:false,toneMapped:false,
+      ...additiveLight,transparent:true,depthWrite:false,toneMapped:false,
       side:T.DoubleSide,forceSinglePass:true,
     }));
     this.mesh.name='cutter-spray';

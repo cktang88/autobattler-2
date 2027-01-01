@@ -8,6 +8,7 @@ import { spoil } from './driveTrail.ts';
 // Pure three.js: knows nothing about the sim. FieldView3D feeds it world positions (x, y = height, z).
 
 import * as THREE from 'three';
+import { additiveLight } from './additiveLight.ts';
 import { BlastExposure, particleStep } from './combatTiming.ts';
 import { BattleResidue, surfacePlane } from './battleResidue.ts';
 import { HeightBinding, surfaceGLSL, type FieldSurface } from './fieldSurface.ts';
@@ -629,8 +630,10 @@ class Particles {
           #endif
         }`,
       transparent: true, depthWrite: false, depthTest: true,
-      blending: mode === 'add' ? THREE.AdditiveBlending : mode === 'fire' ? THREE.CustomBlending : THREE.NormalBlending,
-      ...(mode === 'fire' ? { blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor } : {}),
+      ...(mode === 'add' ? additiveLight : mode === 'fire' ? {
+        blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+        blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+      } : { blending: THREE.NormalBlending }),
     });
     this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.frustumCulled = false;
@@ -1283,7 +1286,7 @@ class Ribbons {
         }`,
       // the quad is turned toward the eye in the shader, so its winding depends on the segment's direction: without
       // DoubleSide about half of all beams, bolts and tracers were back-face culled (invisible)
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true,
+      transparent: true, depthWrite: false, ...additiveLight, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true,
     });
     this.mesh = new THREE.Mesh(geo, mat);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = order;
@@ -1470,7 +1473,7 @@ class RailBeams {
   private readonly mat = new THREE.ShaderMaterial({
     uniforms: { uPxK: fxView.uPxK },
     vertexShader: RAIL_VERT, fragmentShader: RAIL_FRAG,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    transparent: true, depthWrite: false, ...additiveLight, toneMapped: false,
     side: THREE.DoubleSide, forceSinglePass: true,
   });
   private readonly mesh = new THREE.Mesh(this.geo, this.mat);
@@ -2094,7 +2097,7 @@ export class Fx3D {
     this.group.add(...this.lights.lights);
     // Keep the damage marker exact. Only the physical shockfront breaks up
     // into patchy condensation and dust as it rolls along the ground.
-    const aoeMat = new THREE.MeshBasicMaterial({ color: '#ffffff', map: makeRingTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+    const aoeMat = new THREE.MeshBasicMaterial({ color: '#ffffff', map: makeRingTexture(), transparent: true, depthWrite: false, ...additiveLight, toneMapped: false });
     const ringGeo = surfacePlane(2 / .9, 10).rotateX(-Math.PI/2);
     drape(aoeMat, this.heights);
     const ringMat = new THREE.ShaderMaterial({
@@ -2130,7 +2133,7 @@ export class Fx3D {
           strength *= smoothstep(0.17, 0.79, 0.76 * n + 0.24 * grit);
           gl_FragColor = vec4(vEnergy * strength * (1.0 - smoothstep(0.92, 1.0, r)), 1.0);
         }`,
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+      transparent: true, depthWrite: false, ...additiveLight, toneMapped: false,
     });
     this.rings = new Flats(220, ringGeo, ringMat, 7);
     // damage-radius markers: the same sprite, held at the sim's exact radius and kept faint
@@ -2140,7 +2143,7 @@ export class Fx3D {
     this.groundFire.mesh.name = 'fuel-bed';
     const poolTex = this.atlas.clone();
     poolTex.repeat.set(0.5, 0.5); poolTex.offset.set(0, 0); poolTex.needsUpdate = true;
-    const poolMat = new THREE.MeshBasicMaterial({ color: '#ffffff', map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+    const poolMat = new THREE.MeshBasicMaterial({ color: '#ffffff', map: poolTex, transparent: true, depthWrite: false, ...additiveLight, toneMapped: false });
     drape(poolMat, this.heights);
     this.pools = new Flats(220, surfacePlane(1,8).rotateX(-Math.PI/2), poolMat, 7);
     this.pools.mesh.name = 'ground-lights';

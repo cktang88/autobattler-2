@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { additiveLight } from './additiveLight.ts';
 
 interface ShieldFit { L:number; W:number; height:number; midY:number; flying:boolean; S?:number }
 
@@ -158,7 +159,7 @@ export class ShieldPool {
   private readonly time={value:0};
   private readonly materials=[true,false].map(distant=>new T.ShaderMaterial({
     vertexShader,fragmentShader,defines:distant?{DISTANT_FIELD:1}:{},
-    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    transparent:true,depthWrite:false,...additiveLight,
     side:T.DoubleSide,forceSinglePass:true,toneMapped:false,uniforms:{time:this.time},
   }));
   constructor(){ this.group.name='shields'; }

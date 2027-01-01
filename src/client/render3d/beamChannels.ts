@@ -1,6 +1,7 @@
 // The span and both optical end points share one instanced draw. A laser is
 // hitscan: the pressure front travels through an already illuminated path.
 import * as T from 'three';
+import { additiveLight } from './additiveLight.ts';
 import { CutterSpray } from './cutterSpray.ts';
 import { focusShader } from './focusPlasma.ts';
 import { projectorShader } from './beamOptics.ts';
@@ -423,7 +424,7 @@ export class BeamChannels {
     this.geometry.instanceCount = 0;
     this.mesh = new T.Mesh(this.geometry,new T.ShaderMaterial({
       uniforms:{ uPxK:pixel }, vertexShader:vertex, fragmentShader:fragment,
-      blending:T.AdditiveBlending, transparent:true, depthWrite:false, toneMapped:false,
+      ...additiveLight, transparent:true, depthWrite:false, toneMapped:false,
       side:T.DoubleSide, forceSinglePass:true,
     }));
     this.mesh.name = 'beam-ribbons';
