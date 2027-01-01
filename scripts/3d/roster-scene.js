@@ -19,13 +19,20 @@ view.shakeScale = 0;
 view.fit(true);
 const render = view.render.bind(view), place = view.placeCamera.bind(view);
 const duelYaw = .165;
-let lift = 0;
+let lift = 0, below = false;
 // Follow a jet at its actual flight altitude. Keep the battle perspective
 // and focus height consistent across camera placement and shadow passes.
 view.placeCamera = () => {
   view.camAt[0] = NaN;
+  if (below) {
+    // Aim above the horizon so fans, the near wing and open bay doors
+    // do not hide the store through the whole release.
+    view.lensHeight=lift;
+    view.minTakePitch=-.21;
+    view.lowTake=1;
+  }
   place();
-  camera.position.y += lift;
+  if (!below) camera.position.y += lift;
   camera.updateMatrixWorld();
 };
 window.prepare = map => {
@@ -192,7 +199,8 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly, after=
   // Looking across Citadel's two staggered stations projects the forward
   // muzzle over the opposite turret. Expose the active tube and the gap.
   const close = design.chassis==='citadel' ? -.29 : design.chassis==='mantis' ? -.33 : .58;
-  const rotation = {top:0, duel:duelYaw, close, rear:-.61, side:0};
+  below=angle==='belly';
+  const rotation = {top:0, duel:duelYaw, close, rear:-.61, side:0, belly:.28};
   const yaw = tactical ? Math.PI*team : facing + Math.PI + rotation[angle];
   cam.yaw = cam.tyaw = yaw;
   lift=0;
@@ -225,7 +233,7 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly, after=
         tracking = tactical ? {
           offset:new Vector3(0,rig.midY,0),
           k:Math.min(19,cam.vh*.64/Math.max(rig.L,rig.W,rig.height)),
-        } : frame(rig,(opponent ? .844 : fill)*zoom,opponent);
+        } : frame(rig,(opponent ? .844 : below ? .6 : fill)*zoom,opponent);
       }
       const at = rig.root.position;
       lift = at.y + tracking.offset.y;
