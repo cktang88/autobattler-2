@@ -367,7 +367,7 @@ export class Rig {
     if (!gun?.muzzles.length) return true;
     return !obstruction(this.tpl.solids,this,this.tpl.mountTurret[i],gun,tube,point,arc);
   }
-  private lays = new Map<THREE.Group,{mount:number; gun:Turret; point:THREE.Vector3; tube:number; arc:boolean; slew?:number; wrist?:Turret; guided?:boolean; waist?:number}>();
+  private lays = new Map<THREE.Group,{mount:number; gun:Turret; point:THREE.Vector3; tube:number; arc:boolean; slew?:number; travel?:number; wrist?:Turret; guided?:boolean; waist?:number}>();
   private guided=false;
   private joints?:{yaw:number;toe:number;pitch:number}[];
   private elapsed=0;
@@ -422,7 +422,11 @@ export class Rig {
     // A rail keeps pace with rapid roll. A free wrist catches a crossing
     // contact faster than a waist carrying the entire upper body.
     const slew=Math.min(1,dt*(this.jet ? 52 : gun.host===undefined ? 22 : 32));
-    this.lays.set(gun.yaw,{mount:-1,gun,point,tube:this.peekBarrel(i),arc,slew});
+    // A newly visible bearing gets the current solution immediately.
+    // Once visible, a heavy rotary mount must traverse even when fire
+    // control jumps from a ground contact to an aircraft above it.
+    const travel=gun.spin && dt<1 && gun.host===undefined ? 3.2*dt : undefined;
+    this.lays.set(gun.yaw,{mount:-1,gun,point,tube:this.peekBarrel(i),arc,slew,travel});
   }
   /** A discharge must leave the tube on the current pose. Queue the solve
    * until the transform walk reaches this bearing, parent before child. */
@@ -1084,6 +1088,13 @@ export class Rig {
         if (order.slew!==undefined) {
           const turn=gun.yaw.rotation.y-yaw;
           const delta=gun.sweep ? turn : Math.atan2(Math.sin(turn),Math.cos(turn));
+          // Budget motion in both axes together. A discharge, constrained
+          // linkage or hard stop still owns its exact mechanical solution.
+          if(rotates && !order.guided && order.travel!==undefined){
+            const rise=gun.pitch.rotation.z-pitch;
+            const angle=Math.sqrt(delta*delta+rise*rise);
+            if(angle*order.slew>order.travel)order.slew=order.travel/angle;
+          }
           // Follow the offset aperture near lock. A distant order on
           // the other flank must wait for the motor to get there.
           const follow=order.guided ? 1-THREE.MathUtils.smoothstep(Math.abs(delta),.045,.17) : order.slew;

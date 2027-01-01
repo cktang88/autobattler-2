@@ -208,6 +208,37 @@ test('banking skimmers and the heavy outboard bearings hold a nearby contact thr
   }
 });
 
+test('a rotary drive shares its speed between yaw and elevation during a ground to air handoff',ctx=>{
+  const spawn=scene(ctx);
+  for(const rate of [20,40,60,120,240]){
+    const {rig}=spawn('goliath',['avenger','cannon'],0);
+    const high=new Vector3(12,3.5,3);
+    rig.trackBearing(0,new Vector3(12,.5,0),1);
+    rig.update(0);
+    let before=rig.muzzleDir(0,new Vector3())!;
+    for(let j=0;j<rate/4;j++){
+      rig.trackBearing(0,high,1/rate);
+      rig.update(1/rate);
+      const after=rig.muzzleDir(0,new Vector3())!;
+      const angle=before.angleTo(after);
+      assert.ok(angle<3.22/rate,rate+' Hz step '+j+' reached '+angle);
+      before=after;
+    }
+    const tube=rig.peekBarrel(0);
+    rig.lay(0,high,tube);
+    rig.update(1/rate);
+    const dir=rig.muzzleDir(0,new Vector3(),tube)!;
+    const tip=rig.muzzleWorld(0,new Vector3(),tube)!;
+    assert.ok(before.angleTo(dir)<.01);
+    assert.ok(!rig.blocked(0));
+    assert.ok(dir.angleTo(high.clone().sub(tip))<1e-5);
+    // The raised jacket still has a physical stop for the bridge.
+    rig.lay(0,new Vector3(12,4.4,3),tube);
+    rig.update(1/rate);
+    assert.ok(rig.blocked(0),'would shoot through upper stop at '+rate+' Hz');
+  }
+});
+
 test('the ready 240 leads the common Leviathan traverse while the howitzer is still slewing',ctx=>{
   const spawn=scene(ctx);
   for(const ids of [['siege240','clusterhow'],['clusterhow','siege240']]){

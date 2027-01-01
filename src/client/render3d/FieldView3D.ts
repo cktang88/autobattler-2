@@ -2227,7 +2227,8 @@ export class FieldView3D implements BattleView {
       } else {
         if (line) v.fireLines![i]=undefined;
         if (track) {
-          const step=opening || ((load||stabilized) && !hadPose) ? 1 : dt;
+          const speed=drive?.spin ? clamp((this.tickRate??20)*DT,.5,4) : 1;
+          const step=opening || ((load||stabilized) && !hadPose) ? 1 : dt*speed;
           rig.trackBearing(i,track,step);
           if (common>=0) rig.trackBearing(common,track,step,true);
         }
@@ -4733,7 +4734,8 @@ export class FieldView3D implements BattleView {
           const count=st.def?.projectile==='rocket' ? st.def.burst??1 : 1;
           // Keep the stabilizer on the firing solution through shell exit.
           // A wall-clock timeout alone expires during a paused or slow replay.
-          const lastTubeTick=count>1 ? this.curTick+(count-1)*(count>=8?1:2)
+          const lastTubeTick=st.def?.projectile==='bullet' ? this.curTick
+            : count>1 ? this.curTick+(count-1)*(count>=8?1:2)
             : st.def?.projectile==='shell'||st.def?.projectile==='arc' ? this.curTick+2 : undefined;
           (v.fireLines??=[])[e.mount]={
             point,release,
