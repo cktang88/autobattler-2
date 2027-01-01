@@ -115,8 +115,11 @@ function frame(zoom,sample=0) {
     const yaw=view.cam.yaw=view.cam.tyaw=a+(b-a)*travel;
     const magnification=status.zoom+(fall.zoom-status.zoom)*travel;
     view.focusOn(subject.x+Math.cos(yaw)*slide,subject.y+Math.sin(yaw)*slide,magnification,true);
-    view.lensHeight=status.height+(fall.height-status.height)*ease((tick-11)/22);
-    view.lowTake=status.low;
+    const drop=ease((tick-11)/22);
+    view.lensHeight=status.height+(fall.height-status.height)*drop;
+    // Separate the incoming line from the near arm, then follow the
+    // visible contact as the guard skids and the hydraulics bleed down.
+    view.lowTake=.996+(status.low-.996)*drop;
   }
   else if(status){
     const [a,b]=status.yaw;

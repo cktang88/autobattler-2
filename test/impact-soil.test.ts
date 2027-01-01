@@ -59,9 +59,10 @@ test('each collapsing knee drives spray off its own contact rim and spares dista
     ctx.after(()=>surface?.texture.dispose());
     fx.setSurface(surface);
     fx.setGround([.52,.46,.34],map);
-    for(const near of [true,false]) {
+    for(const height of [4,36,76]) {
+      const near=height<76;
       fx.clear();
-      fx.eye.set(x,near?4:76,z+4);
+      fx.eye.set(x,height,z+4);
       fx.dustPuff(x,z,1.55,'landing');
       fx.update(0);
       const {iTex,iCol,iVel,iPos}=alpha.mesh.geometry.attributes;
