@@ -5361,19 +5361,29 @@ export class FieldView3D implements BattleView {
         const x = surface?.x ?? (!motor && sky ? sky.x : e.x);
         const y = surface?.y ?? sky?.y ?? ground;
         const z = surface?.z ?? (!motor && sky ? sky.z : e.y);
+        // The centre of the simulation blast can be on a different
+        // contour from the struck face. Classify an airburst by clearance
+        // over the ground directly beneath that face.
+        const bed=surface ? this.surface?.height(x,z)??ground : ground;
         if (this.offscreen(x, z, pad, y) && (!surface || air || this.offscreen(e.x, e.y, pad))) {
           fx.trauma = Math.min(1, fx.trauma + .02);
           break;
         }
-        if (!air && !e.shieldHit && st.energy>=450 && e.radius>=2 && !st.def?.stun && this.cam.k>12)
-          pressureKick(this.bu.values(),this.time,e.x,e.y,e.radius*1.65,st.energy*1.8);
+        if (this.battle && !air && !e.shieldHit && st.energy>=450 && e.radius>=2 && !st.def?.stun && this.cam.k>12) {
+          // Only the portion of the wave that reaches the deck can
+          // lift a neighbouring hull. A burst high on a Titan dissipates.
+          const radius=e.radius*1.65, altitude=Math.max(0,y-bed);
+          const footprint=radius*radius-altitude*altitude;
+          if(footprint>0)pressureKick(this.bu.values(),this.time,x,z,Math.sqrt(footprint),
+            st.energy*1.8*(1-altitude/radius));
+        }
         if (motor) {
           // One detonation per casing. A near miss has no entry face,
           // even if its splash also struck a nearby aircraft.
           const stock = styleOf(e.moduleId);
           const size = burstRadius(e.radius, stock.blast) * payloadScale(st.energy, stock.energy) * (air ? .8 : 1);
           const face = e.shieldHit ? undefined : direct ?? undefined;
-          fx.explosion(x, z, size, 'fire', Math.max(0, y - .1 - .3 * size), !air, air ? .7 : 1, undefined,
+          fx.explosion(x, z, size, 'fire', Math.max(bed, y - .1 - .3 * size), !air, air ? .7 : 1, undefined,
             air || !!direct || !!e.shieldHit, face);
           if (!air) fx.aoeRing(e.x, 0, e.y, e.radius);
           if (st.fam === 'incend') {
@@ -5435,7 +5445,7 @@ export class FieldView3D implements BattleView {
           if (cargo) splitCarrier(fx,x,at?.y??0,z,r,load);
           else if (e.moduleId==='tactnuke') nuclearHit(fx,x,y,z,e.radius,load);
           else if (e.moduleId==='doomsday') incendiaryHit(fx,x,y,z,burstRadius(e.radius,styleOf(e.moduleId).blast),load,at);
-          else salvoHit(fx,x,y,z,e.moduleId==='missilebattery',!!e.shieldHit || y-ground>Math.max(.62,r),load,at);
+          else salvoHit(fx,x,y,z,e.moduleId==='missilebattery',!!e.shieldHit || y-bed>Math.max(.62,r),load,at);
           break;
         }
         if(st.fam==='apc'||st.fam==='he'){
@@ -5452,9 +5462,9 @@ export class FieldView3D implements BattleView {
           // One detonation, vented out of the contacted face. Only the
           // siege shell peels metal. Twin HE carries a pressure front.
           const face=e.shieldHit ? undefined : direct??undefined;
-          const height=Math.max(ground,y-.1-.3*r);
+          const height=Math.max(bed,y-.1-.3*r);
           fx.explosion(x,z,r*(siege ? 1.34 : 1.02),'fire',height,true,siege ? .88 : .78,
-            undefined,y>Math.max(.62,r),face);
+            undefined,!!e.shieldHit || y-bed>Math.max(.62,r),face);
           if(!siege)fx.shockwave(e.x,e.y,r*1.1);
           else if(face)spall(fx,x,y,z,face.nx,face.nz,false,payloadScale(st.energy,st.def?.damage));
           else if(!direct && !e.shieldHit)fx.dirtGeyser(x,z,r*.71);
@@ -5467,10 +5477,10 @@ export class FieldView3D implements BattleView {
           if (!rapid && EXPLOSIVE.has(st.fam)) {
             const kind=st.fam==='plasmaOrb' ? 'plasma' : st.fam==='empOrb' ? 'emp' : 'he';
             fx.warheadHit(imp.x,imp.y,imp.z,imp.nx,imp.nz,plateCharge(st.energy,st.blast),kind,
-              st.def?.category==='artillery' || imp.y-ground>Math.max(.62,r));
+              st.def?.category==='artillery' || imp.y-bed>Math.max(.62,r));
           }
           ex = imp.x; ez = imp.z;
-          ey = Math.max(this.surface?.height(ex,ez)??0, imp.y - .1 - (imp.top ? 0 : .3 * cloud));
+          ey = Math.max(bed, imp.y - .1 - (imp.top ? 0 : .3 * cloud));
         }
         // the area the blast actually damaged (the sim's splash radius), marked on the ground
         if (st.fam !== 'pd') fx.aoeRing(e.x, 0, e.y, e.radius, st.fam === 'plasmaOrb' || st.fam === 'plasma' || st.fam === 'empOrb' || st.fam === 'chain');
@@ -5552,7 +5562,7 @@ export class FieldView3D implements BattleView {
             if (!e.flying && sz>=4) {
               // The stage count depends on the local heat and quality.
               if (delay) this.shake.add(e.x,e.y,sz*.9,delay);
-              if (this.cam.k>12) pressureKick(this.bu.values(),this.time,e.x,e.y,sz*1.7,sz*420);
+              if (this.battle && this.cam.k>12) pressureKick(this.bu.values(),this.time,e.x,e.y,sz*1.7,sz*420);
             }
           }
           // A perforated walker vents through the entry wound. Never
