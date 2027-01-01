@@ -35,9 +35,38 @@ function scene(ctx:TestContext) {
       trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:noop
     });
     const targets=new Map<number,{x:number;y:number;alive:boolean;stats?:{fw:number;fh:number}}>();
-    return {u,rig,targets,lines:actor.fireLines,pose:()=>view.poseUnit(u,actor,1/60,targets)};
+    return {u,rig,targets,view,lines:actor.fireLines,pose:()=>view.poseUnit(u,actor,1/60,targets)};
   };
 }
+
+test('a jet holds a captive missile on its wing through a bank and resumes tracking at separation',ctx=>{
+  const {u,rig,targets,pose,lines,view}=scene(ctx)('strikejet',['guidedrocket','guidedrocket'],.4);
+  const point=new Vector3(u.x+8,.4,u.y+4);
+  const [m]=u.mounts;
+  m.angle=.45; m.target=1;
+  targets.set(1,{alive:true,x:point.x,y:point.z});
+  const order={point,tube:0,until:1.049,arc:false,railRound:undefined as number|undefined};
+  lines[0]=order;
+  const motor={deployment:0};
+  view.projRec=new Map();
+  // The firing pose is solved before the renderer sees the projectile.
+  pose();
+  order.railRound=12;
+  view.projRec.set(12,{motor});
+  const gun=rig.turrets[0]!;
+  const initial=[gun.yaw.rotation.y,gun.pitch.rotation.z];
+  u.angle=.31;
+  m.angle=-.72;
+  targets.set(1,{alive:true,x:u.x+4,y:u.y-4});
+  view.time=1.1;
+  pose();
+  assert.deepEqual([gun.yaw.rotation.y,gun.pitch.rotation.z],initial);
+  assert.ok(lines[0]);
+  motor.deployment=.2;
+  pose();
+  assert.equal(lines[0],undefined);
+  assert.ok(Math.abs(gun.yaw.rotation.y-initial[0])>.1);
+});
 
 test('an HMG starts at its current heading and leads a crossing aircraft before release',ctx=>{
   const {u,rig,targets,pose,lines}=scene(ctx)('warden',['hmg'],2.8,1.2);

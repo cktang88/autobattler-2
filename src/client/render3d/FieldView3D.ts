@@ -109,7 +109,7 @@ interface ClosingMotor {
 interface UView {
   rig: Rig;
   gunOnly?:boolean;
-  fireLines?: ({point:THREE.Vector3; until:number; cutting?:boolean; lastTubeTick?:number; tube:number; arc:boolean; target?:number; dx?:number; dz?:number; terminal?:ArmorSocket; release?:Release}|undefined)[];
+  fireLines?: ({point:THREE.Vector3; until:number; cutting?:boolean; lastTubeTick?:number; railRound?:number; tube:number; arc:boolean; target?:number; dx?:number; dz?:number; terminal?:ArmorSocket; release?:Release}|undefined)[];
   locks?: PlateTarget[];
   /** A moving torso or banking wing carries each trunnion with it. */
   bearings?: {pin:Readonly<{x:number;y:number}>; point:THREE.Vector3}[];
@@ -1660,6 +1660,12 @@ export class FieldView3D implements BattleView {
       let bearing = mounts[i];
       const m = u.mounts[i]!, def = m.moduleId ? MODULE_BY_ID.get(m.moduleId) : undefined;
       const drive = rig.turrets[i];
+      // Hold the firing order until the latest round's tail clears the
+      // lip. A jet locks a single rail to its wing during ejection so a
+      // banking pass cannot sweep the captive missile across the keel.
+      const line=v.fireLines?.[i];
+      const captive=line?.railRound!==undefined && this.projRec.get(line.railRound)?.motor?.deployment===0;
+      const locked=captive && rig.jet && line.lastTubeTick===undefined;
       const direct = def?.projectile==='bullet' || def?.projectile==='flame' ||
         def?.projectile==='missile' || def?.projectile==='beam';
       // Pre-lay from the live pin on offset walker guns, low banking
@@ -1673,7 +1679,7 @@ export class FieldView3D implements BattleView {
       // The simulation slews towards a candidate before it enters range.
       // Start changing elevation then too, so a high trunnion does not
       // have to drop to the target's deck on its first firing tick.
-      if (drive && !drive.fixed && !drive.coupled && def?.projectile && def.projectile !== 'none' &&
+      if (!locked && drive && !drive.fixed && !drive.coupled && def?.projectile && def.projectile !== 'none' &&
           def.projectile !== 'melee' && !def.resupply) {
         const id = m.target >= 0 ? m.target : this.battle?.preaimTarget(u.id, i) ?? -1;
         const target = id >= 0 ? byId.get(id) : undefined;
@@ -1823,9 +1829,9 @@ export class FieldView3D implements BattleView {
         if(emitter && def.id!=='tesla' && !def.heal && !def.pointDefense &&
             (hotBolt || (!m.flash && (preheat||tracking))) && !m.reloading && (drive.charge??0)>.18 && rig.W*this.cam.k>42) primed|=1<<i;
       }
+      if (locked) continue;
       // Keep a point-blank projector on its own moving contact between
       // fuel packets. The torso can be several metres above that joint.
-      const line=v.fireLines?.[i];
       const plate=def?.projectile==='flame' && !u.stun && !u.disarm &&
         (m.aimHeight!==undefined || (byId.get(m.target)?.stats.size??0)>=4) &&
         this.fedPlate(u.id*16+i,byId.get(m.target));
@@ -1834,7 +1840,7 @@ export class FieldView3D implements BattleView {
         if (line && !line.release) v.fireLines![i]=undefined;
         rig.lay(i,plate);
         if (m.flash>.3 && !m.reloading) this.closeJets.push(u.id*16+i);
-      } else if (line && (lit || (line.lastTubeTick===undefined ? line.until>=this.time : this.curTick<=line.lastTubeTick))) {
+      } else if (line && (lit || captive || (line.lastTubeTick===undefined ? line.until>=this.time : this.curTick<=line.lastTubeTick))) {
         // Keep the active optic on the same interpolated contact as the
         // ribbon, even if the simulation begins acquiring its next target.
         const target=line.target===undefined ? undefined : byId.get(line.target);
@@ -2538,6 +2544,7 @@ export class FieldView3D implements BattleView {
           (this.withheld??=new Set()).add(p.id);
           continue;
         }
+        if (booster && order) order.railRound=p.id;
         // rotary guns: how far the barrels had spun up when this round left them
         const k = st.fam === 'gatling' && p.src !== undefined && p.mount !== undefined ? this.spin.get(p.src * 16 + p.mount)?.k ?? 1 : 1;
         const bh = cp?.h ?? 0;
