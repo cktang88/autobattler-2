@@ -13,6 +13,19 @@ export function shieldSection(r:ShieldFit, height:number) {
   return shieldRadius(r)*Math.sqrt(Math.max(0,1-y*y));
 }
 
+/** First entry along a unit-length firing ray, measured from the muzzle.
+ * A weapon already under the dome must never snap back to the near wall
+ * or throw its stream through the vehicle to the far wall. */
+export function shieldEntry(r:ShieldFit, x:number, y:number, z:number, dx:number, dy:number, dz:number) {
+  const invR=1/shieldRadius(r), invH=1/shieldHeight(r);
+  x*=invR; y=(y-shieldCenter(r))*invH; z*=invR;
+  dx*=invR; dy*=invH; dz*=invR;
+  const c=x*x+y*y+z*z-1, b=x*dx+y*dy+z*dz;
+  if (c<0 || b>=0) return Infinity;
+  const disc=b*b-c*(dx*dx+dy*dy+dz*dz);
+  return disc<0 ? Infinity : c/(Math.sqrt(disc)-b);
+}
+
 // Position in unit-sphere space, relative to the vehicle at impact. A
 // moving vehicle carries the wave with it, even if it crosses the origin
 // of the incoming shot before the ripple finishes travelling.

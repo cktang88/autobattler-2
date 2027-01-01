@@ -229,7 +229,7 @@ const fragment=/* glsl */`
 class Packet {
   x=0; y=0; z=0; distance=0; age=0; width=0
   sx=0; sy=0; sz=0; start=0; inlet=0; spread=1
-  gel=false; dx=0; dy=0; dz=0
+  gel=false; caught=false; dx=0; dy=0; dz=0
   next?:Packet
 }
 
@@ -295,16 +295,21 @@ export class ThermalJets {
   // Capture by value. The view's muzzle scratch vector is reused for
   // every round, and swap-removal can reorder a stream from frame to frame.
   packet(key:number,age:number,d:number,bore:number,x:number,y:number,z:number,
-      dx:number,dy:number,dz:number,muzzle?:T.Vector3|null,spread=1,gel=false){
+      dx:number,dy:number,dz:number,muzzle?:T.Vector3|null,spread=1,gel=false,stop=Infinity){
     if(this.count>=capacity)return
+    // Clip just the part of this moving ribbon that crossed the shield.
+    // Its tail still advances, including after the valve shuts.
+    const length=Math.min(d,gel?1.7:1.47)
+    if(d-length>=stop)return
     const p=this.pool[this.count]??=new Packet()
     this.count++
-    p.x=x; p.y=y; p.z=z
-    p.distance=d; p.age=age; p.spread=spread; p.width=width(d/spread,bore)*spread
+    p.caught=d>=stop
+    const excess=p.caught?d-stop:0
+    p.x=x-excess*dx; p.y=y-excess*dy; p.z=z-excess*dz
+    p.distance=d-excess; p.age=age; p.spread=spread; p.width=width(p.distance/spread,bore)*spread
     p.gel=gel; p.dx=dx; p.dy=dy; p.dz=dz
     // The gel valve pulses every three ticks. A 100 ms tail would
     // detach before the next packet arrives, opening a gap each cycle.
-    const length=Math.min(d,gel?1.7:1.47)
     if(muzzle && age<(gel?.178:.138) && muzzle.distanceToSquared(temp.set(x,y,z))<5.3){
       p.sx=muzzle.x;p.sy=muzzle.y;p.sz=muzzle.z;p.start=0
     }else{
@@ -368,7 +373,7 @@ export class ThermalJets {
         // Follow the same mesh between simulation ticks. Never keep
         // the valve open past the lifetime of the actual fuel packets.
         target.x=target.plate.x;target.y=target.plate.y;target.z=target.plate.z
-        for(let p:Packet|undefined=first;p;p=p.next)guidePacket(p,target)
+        for(let p:Packet|undefined=first;p;p=p.next)if(!p.caught)guidePacket(p,target)
       }
       let prev:Packet|undefined
       let lastX=0,lastY=0,lastZ=0
@@ -392,7 +397,7 @@ export class ThermalJets {
           lastZ+=(prev.z+next.z-2*p.z)*.244
         }
         const section=(x-lastX)**2+(y-lastY)**2+(z-lastZ)**2>.00001
-        const hit=next ? undefined : target
+        const hit=next || p.caught ? undefined : target
         if(hit || section){
           const dist=hit ? Math.hypot(hit.x-lastX,hit.y-lastY,hit.z-lastZ) : 0
           // A broad walker consumes fuel at its footprint. Bridge the
@@ -407,7 +412,7 @@ export class ThermalJets {
             // A fine jet leaves its pilot and breaks up over a shorter
             // distance. Keep the actual parcel positions in world space.
             this.flow.setXYZW(i,(prev?.distance??p.start)/p.spread,p.distance/p.spread,seed,0)
-            this.ends.setXYZW(i,prev?1:0,joined||(feed && this.size<capacity)?1:0,p.start===0?1:0,p.gel?1:0)
+            this.ends.setXYZW(i,prev?1:0,p.caught?-1:joined||(feed && this.size<capacity)?1:0,p.start===0?1:0,p.gel?1:0)
           }
           // A close impact can consume the last parcel on the same tick
           // that a new one seats, at zero travel. Keep that exact contact
@@ -573,7 +578,7 @@ export function plasmaFlight(fx:Fx3D,x:number,y:number,z:number,dx:number,dy:num
 }
 
 export function fuelFlight(fx:Fx3D,key:number,age:number,d:number,bore:number,x:number,y:number,z:number,
-    dx:number,dy:number,dz:number,emit:boolean,muzzle?:T.Vector3|null,moduleId='inferno'){
+    dx:number,dy:number,dz:number,emit:boolean,muzzle?:T.Vector3|null,moduleId='inferno',stop=Infinity){
   const {thermal,emitters:{add,alpha,fire,windX,windZ}}=fx
   // The reconnaissance burner feeds a narrower, denser stream. Pulse
   // the pilot along the injector axis before the first parcel moves.
@@ -581,8 +586,8 @@ export function fuelFlight(fx:Fx3D,key:number,age:number,d:number,bore:number,x:
   const spread=fuelSpread(moduleId)
   if((light || gel) && muzzle && age<.001)
     fx.emitters.tongue(muzzle.x,muzzle.y,muzzle.z,dx,dy,dz,.062+1.7*bore,5,.061,pilot,.42*fx.hdr)
-  thermal.packet(key,age,d,bore,x,y,z,dx,dy,dz,muzzle,spread,gel)
-  if(!emit || d<.22 || Math.random()>fx.lod*(light?.26:.57))return
+  thermal.packet(key,age,d,bore,x,y,z,dx,dy,dz,muzzle,spread,gel,stop)
+  if(!emit || d<.22 || d+1.55>=stop || Math.random()>fx.lod*(light?.26:.57))return
   // Break hot droplets off the stream, outrun them, then allow their
   // heavier combustion products to rise around the ongoing jet.
   const w=width(d/spread,bore)*spread

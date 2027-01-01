@@ -3,6 +3,31 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {ThermalJets,fuelFlight} from '../src/client/render3d/thermalJets.ts'
 
+test('a shield stops the spray and falling droplets while the tail keeps moving',()=>{
+  const jets=new ThermalJets(new T.Texture(),{value:.002})
+  const fx={thermal:jets,emitters:{},lod:1} as Parameters<typeof fuelFlight>[0]
+  const g=jets.mesh.geometry,a=g.getAttribute('iFrom'),b=g.getAttribute('iTo')
+  for(const d of [5.5,6,6.6]){
+    fuelFlight(fx,16,.42,d,.1,1+d*.8,4+d*.6,7,.8,.6,0,true,null,'flamer',5)
+    jets.flush(1+d,1)
+    if(d>=6.47){
+      assert.equal(g.instanceCount,0)
+      continue
+    }
+    assert.equal(g.instanceCount,1)
+    assert.ok(Math.abs(a.getX(0)-(1+(d-1.47)*.8))<1e-5)
+    assert.equal(b.getX(0),5)
+    assert.equal(b.getY(0),7)
+    assert.equal(g.getAttribute('iEnds').getY(0),-1)
+  }
+  // Reusing the packet for an unshielded hit restores the normal taper.
+  jets.packet(16,.4,6,.1,7,4,0,1,0,0)
+  jets.flush(8,1)
+  assert.equal(b.getX(0),7)
+  assert.equal(g.getAttribute('iEnds').getY(0),0)
+  jets.dispose()
+})
+
 test('the light injector stays on its own aperture and narrows the full connected fuel stream',()=>{
   const jets=new ThermalJets(new T.Texture(),{value:.002})
   const fx={thermal:jets,emitters:{}} as Parameters<typeof fuelFlight>[0]

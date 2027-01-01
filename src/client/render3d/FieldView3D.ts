@@ -56,7 +56,7 @@ import { burstRadius, contactPower, plateCharge } from './impactScale.ts';
 import { fuelFlight, fuelImpact, plasmaFlight, plasmaImpact, boltFlight, boltRelease, boltHue, pulseFlight, pulseHue } from './thermalJets.ts';
 import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type Ramp, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
 import { Overlay, rgb } from './ui3d.ts';
-import { ShieldPool, shieldStrike, shieldSection } from './shields.ts';
+import { ShieldPool, shieldEntry, shieldStrike, shieldSection } from './shields.ts';
 import { UnitOutline } from './outline3d.ts';
 import { excludeFromAO } from './occlusion.ts';
 import { Horizon } from './horizon.ts';
@@ -166,6 +166,12 @@ interface ProjRec {
   hit?: Impact;
   /** the impact point worked out for the event that ended it (null: it burst on the ground), shared by its explode / hit */
   imp?: Impact | null;
+}
+
+// Use the very same ray for the end of the stream and the shield ripple.
+function fuelShieldDistance(rig:Rig, rec:ProjRec) {
+  const c=rig.root.position;
+  return shieldEntry(rig,rec.sx-c.x,rec.y0-c.y,rec.sz-c.z,rec.dx,rec.dy,rec.dz);
 }
 
 /** Rough hit box of a drawn unit (hullBox): a rotated box a little inside its solid parts and the sim's footprint.
@@ -2694,8 +2700,10 @@ export class FieldView3D implements BattleView {
         }
         case 'flame': {
           const key = rec.fuelKey ?? -p.id-1;
-          const close = p.aimHeight!==undefined && p.aimUnit!==undefined &&
-            this.fedPlate(key,byId?.get(p.aimUnit));
+          const target = p.aimUnit!==undefined ? byId?.get(p.aimUnit) : undefined;
+          const dome = target?.alive && target.shield>0 ? this.posedRig(target.id) : undefined;
+          const stop = dome ? fuelShieldDistance(dome,rec) : Infinity;
+          const close = stop===Infinity && p.aimHeight!==undefined && this.fedPlate(key,target);
           const source = age<(close ? .35 : .178) && key>=0 ? this.posedRig(p.src) : undefined;
           const tip = source?.muzzleWorld(p.mount!,_v3,0);
           // A short stream can have just one parcel left on screen.
@@ -2706,7 +2714,7 @@ export class FieldView3D implements BattleView {
             fuelFlight(this.fx,key,age,flown,rec.diameter,
               tip.x+nozzle.x*flown,tip.y+nozzle.y*flown,tip.z+nozzle.z*flown,
               nozzle.x,nozzle.y,nozzle.z,emit,tip,p.moduleId);
-          } else fuelFlight(this.fx,key,age,flown,rec.diameter,X,H,Z,dx,dy,dz,emit,tip,p.moduleId);
+          } else fuelFlight(this.fx,key,age,flown,rec.diameter,X,H,Z,dx,dy,dz,emit,tip,p.moduleId,stop);
           break;
         }
         case 'orb': {
@@ -3515,7 +3523,12 @@ export class FieldView3D implements BattleView {
         let tdx = 0, tdz = 0;
         // shells, rockets, missiles: on the hull's hit box, where the drawn round flew into it
         const imp = v && su && !e.shieldHit ? this.impactFor(e.x, e.y, e.moduleId, byId, e.unit, e.fuelParcel) : null;
-        if (imp) {
+        const jet = e.shieldHit && e.fuelParcel!==undefined ? this.projRec.get(e.fuelParcel) : undefined;
+        const stop = jet?.kind==='flame' && v?.posed && su && su.maxShield>0 ? fuelShieldDistance(v.rig,jet) : Infinity;
+        if (jet && stop<Infinity) {
+          e = { ...e, x:jet.sx+stop*jet.dx, y:jet.sz+stop*jet.dz };
+          yh=jet.y0+stop*jet.dy; tdx=jet.dx; tdz=jet.dz;
+        } else if (imp) {
           e = { ...e, x: imp.x, y: imp.z };
           yh = imp.y; tdx = imp.nx; tdz = imp.nz;
         } else if (v && su) {

@@ -1,9 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { InstancedBufferGeometry, Mesh } from 'three';
-import { ShieldPool, shieldHeight, shieldRadius, shieldCenter, shieldSection, shieldStrike } from '../src/client/render3d/shields.ts';
+import { ShieldPool, shieldEntry, shieldHeight, shieldRadius, shieldCenter, shieldSection, shieldStrike } from '../src/client/render3d/shields.ts';
 
 const tractor={L:3*.83,W:2.6*.83,height:1.34,midY:.67,flying:false};
+
+test('a rising jet hits the near shield surface at its real height, even far below the torso',()=>{
+  const titan={...tractor,L:8.64,W:9.6,height:12.08};
+  const d=shieldEntry(titan,0,.15,12,0,.28,-.96);
+  assert.ok(d>4 && d<6);
+  assert.ok(Math.abs(12-.96*d-shieldSection(titan,.15+.28*d))<1e-6);
+  const h=shieldCenter(tractor);
+  assert.equal(shieldEntry(tractor,0,h,0,0,0,1),Infinity); // already inside
+  assert.equal(shieldEntry(tractor,0,h,12,0,0,1),Infinity); // travelling away
+  assert.equal(shieldEntry(tractor,4,h,12,0,0,-1),Infinity); // misses
+  assert.ok(Math.abs(shieldEntry(tractor,0,h,12,0,0,-1)-(12-shieldRadius(tractor)))<1e-6);
+});
 
 test('the low field clears the outer toes of the four tracks and flares on the actual cross section',()=>{
   assert.ok(shieldSection(tractor,.04)>Math.hypot(1.27,1.196));
