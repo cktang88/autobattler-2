@@ -3809,7 +3809,7 @@ export class Fx3D {
    *  or scorch on the ground */
   explosion(x: number, z: number, r: number, style: 'fire' | 'plasma' | 'emp' = 'fire', y = 0, debris = true, q = 1,
     paint?: readonly [number, number, number], air = false,
-    entry?: { y: number; nx: number; nz: number; top: boolean; internal?: boolean }): void {
+    entry?: { y: number; nx: number; nz: number; top: boolean; internal?: boolean }, scorch = true): void {
     // A detonation high on a walker or its shield cannot leave a crater
     // on the road below. Keep surface interaction for a low ground burst.
     const internal=entry?.internal;
@@ -3918,7 +3918,9 @@ export class Fx3D {
       }
       if (!air) this.rings.add(x, z, y-ground+.08, r * 0.6, r * 3.6, 0.8, 0.22 * h, 0.2 * h, 0.17 * h);
     }
-    if (!air) this.addScorch(x, z, r * R(1.0, 1.35));
+    // A hull vent still throws light and pressure across the ground.
+    // The wreck can supply its own, much smaller burn footprint.
+    if (!air && scorch) this.addScorch(x, z, r * R(1.0, 1.35));
     if (style === 'fire' && r >= 0.72 && q >= 0.65) {
       // Coarse soot lingers after the flash. Split the cap as the warm
       // column rises, while the thinner ground surge spreads out below it.
@@ -3943,14 +3945,14 @@ export class Fx3D {
 
   /** multi-stage blast for big hulls: chain of secondaries, a rolling fireball and a final cook-off */
   bigExplosion(x: number, z: number, size: number, y = 0, paint?: readonly [number, number, number], air = false,
-    deck?: ()=>THREE.Vector3): number {
+    deck?: ()=>THREE.Vector3, scorch = true): number {
     const r = 0.6 + size * 0.7;
     // A walker can lose most of its height between magazine failures.
     // Resolve the machinery deck at ignition, never latch its first pose.
     const ignite=(dx:number,dz:number,radius:number,debris:boolean,q:number)=>{
       const p=deck?.();
       const inside=p ? {y:Math.max((this.surface?.height(p.x+dx,p.z+dz)??0)+.15,p.y),nx:0,nz:0,top:false,internal:true} : undefined;
-      this.explosion((p?.x??x)+dx,(p?.z??z)+dz,radius,'fire',y,debris,q,paint,air,inside);
+      this.explosion((p?.x??x)+dx,(p?.z??z)+dz,radius,'fire',y,debris,q,paint,air,inside,scorch);
     };
     ignite(0,0,r,true,1);
     // Ammunition cooks off progressively along a fracture through the hull.

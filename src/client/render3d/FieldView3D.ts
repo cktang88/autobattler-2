@@ -5555,6 +5555,9 @@ export class FieldView3D implements BattleView {
           const y = e.flying ? (v ? flyHeight(v.rig.S, v.rig.jet) + 0.2 + v.rig.midY + (du?.flightLift??0) : 1) : roof?.y??this.surface?.height(e.x,e.y)??0;
           // the blast grows with the destruction: a perforated hull just coughs fire, a vaporised one goes up whole
           const severed=e.moduleId==='annihilator' && !!v;
+          // A light hull hit by a beam vents above the road. Its wreck
+          // already owns the patch underneath it, including on replay.
+          const scorch=!(e.kind==='energy' && sz===1 && lv<3 && !e.flying);
           if (severed) {
             const c=v.rig.cut;
             c?.pose(this.time,e.x,e.y,du?.angle??0,v.rig.L,v.rig.W);
@@ -5572,7 +5575,7 @@ export class FieldView3D implements BattleView {
             const body=lv<3 ? v?.rig : undefined;
             const site=charge??roof?.plate;
             const deck=site && (()=>body ? site.pose(body) : site.point);
-            const delay=fx.bigExplosion(e.x,e.y,e.flying ? Math.max(1,sz*.8) : sz+(lv-1)*.6,y,paint,e.flying||!!roof,deck);
+            const delay=fx.bigExplosion(e.x,e.y,e.flying ? Math.max(1,sz*.8) : sz+(lv-1)*.6,y,paint,e.flying||!!roof,deck,scorch);
             if (!e.flying && sz>=4) {
               // The stage count depends on the local heat and quality.
               if (delay) this.shake.add(e.x,e.y,sz*.9,delay);
@@ -5587,7 +5590,7 @@ export class FieldView3D implements BattleView {
               const radius=lv===0 ? .45+sz*.4 : .5+sz*.45;
               const entry=at && {y:at.y,nx:0,nz:0,top:false,internal:true};
               fx.explosion(at?.x??e.x,at?.z??e.y,radius,e.kind==='energy'?'plasma':'fire',y,
-                lv===0 && e.kind!=='kinetic',lv===0 ? .7 : .6,lv===0 ? paint : undefined,e.flying||!!roof,entry);
+                lv===0 && e.kind!=='kinetic',lv===0 ? .7 : .6,lv===0 ? paint : undefined,e.flying||!!roof,entry,scorch);
             }
           }
           if (lv === 3 && !sharedBlast) {
@@ -5657,7 +5660,9 @@ export class FieldView3D implements BattleView {
     const deck = charge ? Math.max(.1,charge.pose(rig).y) : wreckDeck(rig);
     // A pinhole in an elevated hull cannot ignite the road. An
     // aircraft's eventual ground impact is a separate explosive wreck.
-    if (!roof && (kind!=='energy' || lv!==0 || S<3))
+    if (!roof && S===1 && kind==='energy' && !rig.flying)
+      this.fx.scorchMark(x, y, .7*Math.min(hx,hz));
+    else if (!roof && (kind!=='energy' || lv!==0 || S<3))
       this.fx.scorchMark(damage.x, damage.z, Math.max(.18, damage.radius * 1.9));
     this.wrecks.push({ rig, x, z: y, smoke, S, fire, damage, charge, seed: damage.seed, hx, hz, deck, lv, smoke0: smoke, ang: angle, born: this.rt * DT });
   }

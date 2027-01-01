@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { Matrix4, Mesh, PerspectiveCamera, Vector3 } from 'three';
+import { Group, Matrix4, Mesh, PerspectiveCamera, Vector3 } from 'three';
 import { STANDARD_FIELD } from '../src/shared/grid.ts';
 import { FieldSurface } from '../src/client/render3d/fieldSurface.ts';
 import { Fx3D } from '../src/client/render3d/fx3d.ts';
+import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 
 function effects(ctx: TestContext) {
   const globals = globalThis as { document?: unknown };
@@ -118,6 +119,32 @@ test('each crater cools in its own material, and airbursts and deck hits leave n
     const dry = geometry.attributes.params.getZ(0), loose = geometry.attributes.params.getZ(1);
     if (map === 'basin') assert.equal(dry + loose,0);
     else assert.ok(loose > dry + .4);
+  }
+});
+
+test('a lethal laser and delayed cook-offs share one hull-sized patch without shrinking ground impacts', ctx => {
+  const fx=effects(ctx);
+  const mesh=fx.group.getObjectByName('blast-scars');
+  assert.ok(mesh instanceof Mesh);
+  const { geometry }=mesh;
+  const {origin,params}=geometry.attributes;
+  for (const wreck of [0,1,2]) {
+    fx.clear();
+    const rig={root:new Group(),tpl:{walks:false},S:1,W:.7,L:.7,height:.25,all:[],update() {}};
+    const view=Object.assign(Object.create(FieldView3D.prototype),{
+      fx, bu:new Map([[1,{rig,posed:true,strikeAngle:.4}]]), cam:{k:60}, wrecks:[], rt:510,
+      offscreen:()=>false, paintOf:()=>[1,1,1],
+    });
+    view.handleEvent({t:'death',unit:1,x:53,y:51,size:1,kind:'energy',moduleId:'laser',flying:false,wreck},
+      new Map([[1,{side:1,angle:.37}]]));
+    for(let i=0;i<24;i++)fx.update(1/30);
+    assert.equal(geometry.instanceCount,1);
+    assert.equal(origin.getX(0),53);
+    assert.equal(origin.getZ(0),51);
+    assert.ok(Math.hypot(params.getX(0),params.getY(0))<=rig.W*.5);
+    fx.explosion(58,54,1.6,'plasma');
+    assert.equal(geometry.instanceCount,2);
+    assert.ok(params.getX(1)>1);
   }
 });
 
