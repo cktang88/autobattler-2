@@ -1567,6 +1567,9 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
     if (key === lastSockKey) return;
     lastSockKey = key;
     const ms = geom.mounts;
+    // A pair can line up almost exactly when the fitting camera turns
+    // broadside. Put its labels on the outside without moving either hit target.
+    const left = ms.length === 2 ? (ms[0].x <= ms[1].x ? 0 : 1) : -1;
     ms.forEach((m, i) => {
       const n = kids[i] as HTMLElement;
       let r = Math.max(15, Math.min(24, m.r * 1.1));
@@ -1583,6 +1586,8 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
       n.style.top = `${(H > 0 ? y : m.y).toFixed(1)}px`;
       n.style.setProperty('--r', `${r.toFixed(1)}px`);
       n.style.visibility = '';
+      // Leave room for a station number and gauge at the edge of the stage.
+      n.classList.toggle('tag-left', x > W - 56 || (i === left && x >= 56));
       n.classList.toggle('off', off);
       // 3D: the hull hides this socket from the current angle (still clickable and a drop target, drawn dimmer)
       n.classList.toggle('occ', !!m.occ);
@@ -1777,7 +1782,11 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
         const empty = c.mounts.map((_, j) => j).filter((j) => !draft.mounts[j] && !slotBlock(mod, j));
         const dest = selected !== null && empty.includes(selected) ? selected : empty[0];
         if (dest === undefined || (pickSlot !== null && pickSlot !== dest)) continue;
-        return note(rule, h('button.g-btn.small', {
+        // An explicit choice of the empty mate can replace the gun
+        // already fitted. Touch users have no tile tooltip to warn them.
+        const hint = requiresMatchingWeapons(c) && selected === dest
+          ? `A different weapon also replaces #${i + 1}.` : rule;
+        return note(hint, h('button.g-btn.small', {
           type: 'button', 'data-fk': `${pk}pair-weapon`, title: `Fit another ${mod.name} in socket ${dest + 1}`,
           onclick: () => { picker = null; equip(dest, mod.id); },
         }, icon('plus'), `Pair ${mod.name}`));
@@ -1883,7 +1892,7 @@ export const garageScreen: ScreenFn<{ name: 'garage'; designId?: string }> = (ap
       }),
       activeSlot !== null && pickSlot === null ? h('div.g-slotnote', null,
         h('span', null, bayName(c, activeSlot), ' ', h('b', null, String(activeSlot + 1)), ' ', stationChip(c, activeSlot), which==='weapons' && requiresMatchingWeapons(c) && slotsFullPair(c)
-          ? ' · Replaces both weapons' : ' · Double-click to fit'),
+          ? ' · Double-click to replace both' : ' · Double-click to fit'),
         h('button.g-rclear', { type: 'button', onclick: () => { activeSlot = null; sfx('click'); update(); } }, icon('x'), 'Done')) : null,
       ...(sections.length ? sections : [h('p.g-nomatch', null, `No ${which} match.`)]),
     ].filter(Boolean) as HTMLElement[];

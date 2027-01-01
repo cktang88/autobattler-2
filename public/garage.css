@@ -236,6 +236,7 @@
   font-family: var(--head); font-weight: 700; font-size: 0.92rem; color: var(--ink); background: var(--c); white-space: nowrap;
   box-shadow: 0 0 0 2px var(--ink); pointer-events: none;
 }
+.garage .g-sock.tag-left .g-sock-tag { left: auto; right: 72%; }
 .garage .g-sock-tag b { display: inline-flex; align-items: center; justify-content: center; height: 100%; padding: 0 4px; background: var(--ink); color: var(--txt); }
 .garage .g-sock.full .g-sock-tag { opacity: 0.85; }
 .garage .g-sock.active .g-sock-ring { border: 3px solid var(--amber) !important; box-shadow: 0 0 0 2px var(--ink), 0 0 20px rgba(255, 178, 30, 0.55); animation: none; }
@@ -1240,7 +1241,9 @@
 .garage .g-loadout .g-lslot { min-height: 48px; height: auto; border-radius: 1px; background: var(--plate2); box-shadow: inset 0 0 0 1px var(--line); }
 .garage .g-loadout .g-lslot.empty { background: var(--bg0); border: 1px dashed var(--plate4); box-shadow: none; }
 .garage .g-loadout .g-lslot:hover, .garage .g-loadout .g-lslot.active { box-shadow: inset 0 0 0 1px var(--cyan); }
-.garage .g-loadout .g-lslot-name { font-size: .95rem; line-height: 1.05; white-space: normal; overflow-wrap: anywhere; }
+/* Keep the role and the last line of a wrapped name clear of the
+   four-pixel inset selection and drop outlines. Single lines still fit at 48px. */
+.garage .g-loadout .g-lslot-name { padding-block: 6px; font-size: .95rem; line-height: 1.05; white-space: normal; overflow-wrap: anywhere; }
 .garage .g-loadout .g-wcount { color: var(--dim); background: var(--plate); box-shadow: inset 0 0 0 1px var(--line); font-size: .8rem; }
 .garage .g-wcount.full b { color: var(--cyan); }
 .garage .g-wcount-note { color: var(--dim); font-size: .7rem; }
@@ -1408,5 +1411,8 @@
 .garage .g-picker-body .g-ptile.g-hardware .g-ptile-sub { line-height: 1.35; }
 .garage .g-spin[aria-pressed="true"] { background: #203f51 !important; box-shadow: inset 0 -2px var(--cyan); }
 .garage .g-stage .g-sockets { transition: opacity .14s ease; }
-.garage .g-stage.servicing .g-sockets { opacity: 0; pointer-events: none; }
+/* Let an orbit gesture pass through hidden sockets during installation.
+   A part dragged from the tray still needs visible drop targets. */
+.garage:not(.dragging) .g-stage.servicing .g-sockets { opacity: 0; }
+.garage:not(.dragging) .g-stage.servicing .g-sock { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .garage .g-stage .g-sockets { transition: none; } }
