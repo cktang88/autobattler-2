@@ -199,3 +199,21 @@ test('Skip and Replay keep Action Cam on but retire its old attack and all reuse
   assert.deepEqual(view.director.shot(next,0,DT),new BattleDirector().shot(next,0,DT));
   assert.equal(view.director.attack,undefined);
 });
+
+test('the last tank under fire stays in the shot without a lock of its own',()=>{
+  const b=new Battle({seed:5,sides:[army(['thunderhead',3]),army(['bulwark',5])]});
+  const lens=new BattleDirector(false,{hull:()=>undefined,wrecks:()=>[],distance:f=>f*1.74});
+  let last:Shot|undefined;
+  while(!b.done){
+    b.step();
+    for(const e of b.events)lens.event(e);
+    last=lens.shot(b,0,DT)??last;
+  }
+  const death=b.events.find(e=>e.t==='death');
+  assert.ok(death?.t==='death' && last);
+  const dx=death.x-last.x,dy=death.y-last.y;
+  const right=dx*Math.cos(last.yaw)+dy*Math.sin(last.yaw);
+  const along=dx*Math.sin(last.yaw)-dy*Math.cos(last.yaw);
+  const half=(last.field*1.74+along*Math.cos(last.minPitch))*.287;
+  assert.ok(Math.abs(right)<1.6*half && Math.abs(along*Math.sin(last.minPitch))<half);
+});

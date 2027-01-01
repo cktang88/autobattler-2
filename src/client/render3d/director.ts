@@ -8,6 +8,7 @@ import type { Side } from '../../shared/types.ts';
 import { angleDiff } from '../render/camera.ts';
 import { FOV, pitchAt } from './view3d.ts';
 import { AttackTrack, nextAttack } from './attackTrack.ts';
+import { Crossfire, lastDefence } from './crossfire.ts';
 
 export interface DirectorScene {
   /** Same interpolated release as the visible shot. */
@@ -68,6 +69,7 @@ export class BattleDirector {
   private age = 0;
   private duration = takeLength;
   private attack?:AttackTrack;
+  private cross?:Crossfire;
   private time=0;
   private nextProbe=0;
   private nextShell=0;
@@ -469,12 +471,24 @@ export class BattleDirector {
     // Let a first pass interrupt a routine seven-second sweep, never
     // a witnessed collapse or the first three viewing seconds. Space
     // out battery coverage across all guns, even in an artillery army.
-    if(b.projectiles && !returning && rate>0 && this.time>=this.nextProbe &&
-       (!this.last && !this.showcase || this.age>=minTake) &&
-       (this.time>=this.nextRun || this.time>=this.nextShell)){
+    if(this.cross && visible(lead) && this.lostAt===undefined && this.age<this.duration){
+      const other=b.units[this.cross.other];
+      if(!this.cross.lost && visible(other))return this.last=this.cross.shot(lead,other,this.age);
+      this.cross.lost=true;
+      if(this.age<minTake && this.last)return this.last={...this.last,cut:false};
+      this.duration=minTake;
+    }
+    if(b.projectiles && rate>0 && (returning || this.time>=this.nextProbe || this.lostAt!==undefined) &&
+       (!this.last && !this.showcase || this.age>=minTake)){
       this.nextProbe=this.time+Math.min(.23,.23/rate);
-      const cue=nextAttack(b,viewer,this.time>=this.nextRun,this.time>=this.nextShell,rate);
+      const end=this.scene && lastDefence(b,visible);
+      // Don't cut back to another salvo while an earlier one is
+      // already descending on the last defender.
+      const imminent=end && b.projectiles.some(p=>p.aimUnit===end.defender.id && p.progress>.35);
+      const cue=!returning && !imminent && (this.time>=this.nextRun || this.time>=this.nextShell) &&
+        nextAttack(b,viewer,this.time>=this.nextRun,this.time>=this.nextShell,rate);
       if(cue){
+        this.cross=undefined;
         this.attack=new AttackTrack(cue,b,viewer,this.scene,rate);
         this.subject=cue.source.id;
         this.remember(cue.source);
@@ -486,6 +500,17 @@ export class BattleDirector {
         else this.nextShell=this.time+24;
         return this.last=this.attack.shot(b,0,minTake)!;
       }
+      if(end && this.scene){
+        this.subject=end.defender.id;
+        this.remember(end.defender);
+        this.lostAt=this.fall=this.transition=undefined;
+        this.takes++;
+        this.low=true;
+        this.age=0;
+        this.duration=6;
+        this.cross=new Crossfire(end,this.scene,viewer,this.last);
+        return this.last=this.cross.shot(end.defender,end.shooter,0);
+      }
     }
     // An empty Tug lane opens on a castle. Once troops arrive, let
     // them take over after the minimum hold instead of watching an idle base.
@@ -493,6 +518,7 @@ export class BattleDirector {
       !lead.hitFlash && !lead.mounts.some(m => m.flash > .1 || visible(b.units[m.target])) &&
       b.units.some(u => visible(u) && b.cores[u.side] !== u.id);
     if (returning || !visible(lead) || this.lostAt !== undefined || this.age >= this.duration || leaveBase) {
+      this.cross=undefined;
       const side = viewer === 0 ? 1 : -1;
       const cast: {unit:SimUnit; score:number; idleBase:boolean; aim:number; slot:number; battery:boolean}[] = [];
       for (const u of b.units) {
