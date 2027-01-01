@@ -1490,8 +1490,8 @@ interface FuelPatch {
   acc: number; seed: number; k: number; age: number;
 }
 
-/** Burning ground patches: one instanced ground quad per patch with an animated noise-flame shader (a bed of
- *  licking flames and glowing embers, flaring on landing and guttering out at the end). One draw call for all. */
+/** One instanced draw for all burning fuel. The footprint is visible from
+ * overhead. Three strips anchored in it carry rising fire at low angles. */
 class GroundFire {
   readonly mesh: THREE.Mesh;
   private geo: THREE.InstancedBufferGeometry;
@@ -1501,41 +1501,60 @@ class GroundFire {
   readonly cap: number;
   constructor(cap: number, noise: THREE.Texture) {
     this.cap = cap;
-    const quad = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     const geo = new THREE.InstancedBufferGeometry();
-    geo.index = quad.index;
-    geo.setAttribute('position', quad.getAttribute('position'));
+    // Negative y marks the bed. For a strip, x spans its length, y is
+    // normalized height, z selects a chord across the burning area.
+    const vertices = [-1,-1,-1, 1,-1,-1, 1,-1,1, -1,-1,1];
+    const indices = [0,1,2, 0,2,3];
+    for (let i=0;i<3;i++) {
+      const j=vertices.length/3;
+      vertices.push(-1,0,i, 1,0,i, 1,1,i, -1,1,i);
+      indices.push(j,j+1,j+2, j,j+2,j+3);
+    }
+    geo.setIndex(indices);
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
     this.aA = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); this.aA.setUsage(THREE.DynamicDrawUsage);
     this.aB = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); this.aB.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('iA', this.aA); geo.setAttribute('iB', this.aB);
     geo.instanceCount = 0;
     this.geo = geo;
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uHdr: { value: 1 }, uNoise: { value: noise } },
+      uniforms: { uTime: { value: 0 }, uHdr: { value: 1 }, uNoise: { value: noise }, uWind: { value: new THREE.Vector2() } },
       vertexShader: /* glsl */ `
         attribute vec4 iA; attribute float iB;
-        varying vec2 vUv; varying float vSeed; varying float vI;
+        uniform vec2 uWind;
+        varying vec2 vUv; varying float vSeed; varying float vI; varying vec2 vStrip;
         void main() {
-          float r = iA.z * 1.25;
-          vec3 p = vec3(iA.x + position.x * r, 0.045, iA.y + position.z * r);
-          vUv = position.xz * 1.25; vSeed = iA.w; vI = iB;
+          vSeed=iA.w; vI=iB; vStrip=position.xy;
+          vUv=position.xz*1.25;
+          float lift=0.;
+          if(position.y>=0.){
+            float a=iA.w*6.283+position.z*2.094;
+            vec2 axis=vec2(cos(a),sin(a));
+            vUv=axis*position.x*.88+vec2(-axis.y,axis.x)*.31;
+            lift=position.y*min(1.22,iA.z*1.33)*smoothstep(0.,.62,iB);
+          }
+          vec2 xz=iA.xy+vUv*iA.z+uWind*lift;
+          vec3 p=vec3(xz.x,.028+lift,xz.y);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: /* glsl */ `
         uniform float uTime; uniform float uHdr;
-        varying vec2 vUv; varying float vSeed; varying float vI;
+        varying vec2 vUv; varying float vSeed; varying float vI; varying vec2 vStrip;
         uniform sampler2D uNoise;
         void main() {
           // Fuel stays fixed on the pavement. Flow over the top makes the
           // hot front travel between connected pockets without moving the bed.
           vec2 p = vUv + vSeed * 17.0;
           float fuel = texture2D(uNoise, p * 1.27).r;
-          float ash = texture2D(uNoise, p * 5.75).r;
-          float roll = texture2D(uNoise, p * 1.62 - uTime * vec2(0.34, 0.15)).r;
-          float shear = texture2D(uNoise, p * 3.9 + roll * 0.52 - uTime * vec2(0.55, 0.37)).r;
+          float h=max(0.,vStrip.y);
+          vec2 flow=p+vec2(.11*h,.62*h);
+          float ash = texture2D(uNoise, flow * 5.75).r;
+          float roll = texture2D(uNoise, flow * 1.62 - uTime * vec2(0.34, 1.36)).r;
+          float shear = texture2D(uNoise, flow * 3.9 + roll * 0.24 - uTime * vec2(0.55, 3.15)).r;
           float d = length(vUv) + 0.33 * (0.5 - fuel) + 0.12 * (0.5 - ash);
           float body = 1.0 - smoothstep(0.72, 1.04, d);
-          float heat = (0.5 * fuel + 0.34 * roll + 0.32 * shear) * body;
+          float heat = (0.5 * fuel + 0.34 * roll + 0.32 * shear) * body - h*.55;
           float flame = smoothstep(0.39, 0.78, heat);
           float core = smoothstep(0.66, 0.96, heat);
           float cinder = smoothstep(0.64, 0.95, ash) * body;
@@ -1544,21 +1563,32 @@ class GroundFire {
                    + vec3(2.8, 1.65, 0.49) * core
                    + vec3(1.52, 0.19, 0.012) * cinder * (0.3 + roll);
           float a = clamp(body * (0.58 + 0.38 * flame) * vI, 0.0, 1.0);
+          if(vStrip.y<0.){
+            // Keep the glow low on the pavement. Conserve a little more
+            // overhead, where the thin upright flames are edge-on.
+            col*=.19+.63*abs(viewMatrix[1].z);
+          } else {
+            float edge=1.-smoothstep(.64,.99,abs(vStrip.x));
+            float lick=smoothstep(.24,.6,heat)*edge*(1.-smoothstep(.68,1.,h));
+            col=vec3(1.34,.11,.014)*lick+vec3(1.96,.92,.11)*flame;
+            a*=lick;
+          }
           if (a < 0.004) discard;
           gl_FragColor = vec4(col * vI * uHdr * a, a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
-      transparent: true, depthWrite: false, depthTest: true,
+      transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
     });
+    this.mat.forceSinglePass=true;
     this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
   }
   /** write the live patches (intensity 0..~1.3 each) */
-  set(list: readonly { x: number; z: number; r: number; seed: number; k: number }[], time: number, hdr: number): void {
+  set(list: readonly { x: number; z: number; r: number; seed: number; k: number }[], time: number, hdr: number, wx:number, wz:number): void {
     const A = this.aA.array as Float32Array, B = this.aB.array as Float32Array;
     const n = Math.min(this.cap, list.length);
     for (let i = 0; i < n; i++) { const f = list[i]; A[i * 4] = f.x; A[i * 4 + 1] = f.z; A[i * 4 + 2] = f.r; A[i * 4 + 3] = f.seed; B[i] = f.k; }
@@ -1566,6 +1596,7 @@ class GroundFire {
     this.aA.needsUpdate = this.aB.needsUpdate = true;
     this.mat.uniforms.uTime.value = time;
     this.mat.uniforms.uHdr.value = hdr;
+    this.mat.uniforms.uWind.value.set(wx,wz);
   }
   dispose(): void { this.geo.dispose(); this.mat.dispose(); }
 }
@@ -2788,6 +2819,21 @@ export class Fx3D {
     this.fields.length=n;
   }
 
+  /** Hot runoff makes the connection between an elevated strike and
+   * the new spill below it. A refresh creates no extra shower. */
+  fuelRunoff(plate: THREE.Vector3, x:number, z:number): void {
+    if (plate.y<.6 || plate.y>6 || this.lod<.4) return;
+    const dx=x-plate.x, dz=z-plate.z;
+    const flight=Math.sqrt(2*plate.y/14);
+    if (dx*dx+dz*dz>16*flight*flight) return;
+    for (const f of this.fields) {
+      if (f.age!==0 || f.x!==x || f.z!==z) continue;
+      this.add.emit(plate.x,plate.y,plate.z,dx/flight,0,dz/flight,flight*1.12,
+        .065,.025,0,0,-14,3,RAMPS.ember,this.hdr);
+      return;
+    }
+  }
+
   /* ----------------------------------------------------------------------------------- weapon signatures (trails) */
 
   /** A rail event spans the entire range. Each pierced hull supplies its
@@ -3213,7 +3259,7 @@ export class Fx3D {
         if (Math.random() < 0.1) this.add.emit(px, 0.2, pz, R(-0.4, 0.4), R(1, 2.5), R(-0.4, 0.4), R(0.5, 1), 0.04, 0.02, 0, 0.5, 0.5, 3, RAMPS.ember, this.hdr);
       }
     }
-    this.groundFire.set(this.fields, this.time, this.hdr);
+    this.groundFire.set(this.fields, this.time, this.hdr,this.windX,this.windZ);
     for (let i = this.radZones.length - 1; i >= 0; i--) {
       const f = this.radZones[i];
       f.left -= dt;

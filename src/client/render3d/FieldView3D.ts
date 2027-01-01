@@ -3518,6 +3518,7 @@ export class FieldView3D implements BattleView {
         let yh = this.unitHeight(e.unit, byId);
         const su = byId.get(e.unit);
         if (this.railOrigin?.moduleId === e.moduleId) this.shotFrom.set(e.unit,this.railOrigin);
+        const spillX=e.x, spillZ=e.y;
         const d0 = v && su ? Math.hypot(e.x - su.x, e.y - su.y) : 0;
         // direction the shot was travelling when it struck (AP sparks and darts carry on along it)
         let tdx = 0, tdz = 0;
@@ -3584,6 +3585,7 @@ export class FieldView3D implements BattleView {
             const p = patch?.point ?? imp;
             const inset = patch ? Math.min(1.8, .18 * Math.max(v.rig.L, v.rig.W)) : 0;
             fx.thermal.contact(key,p.x,p.y,p.z,tdx,tdz,inset,patch?.point);
+            if (patch && this.hitBudget>0 && !su?.flying) fx.fuelRunoff(patch.point,spillX,spillZ);
             if (splash) fuelImpact(fx,p.x,p.y,p.z,-tdx,-tdz,id === 'napalm');
           });
           break;

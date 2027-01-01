@@ -54,6 +54,30 @@ test('direct fire records the impact in the moving victim frame and damage pulse
   assert.equal(target.burnSpot,undefined);
 });
 
+test('the last spill expires independently of a moving Titan, even after silent top-ups',()=>{
+  const battle=encounter(), [attacker,target]=battle.units;
+  let refreshed=false, lastFeed=-1;
+  for(let i=0;i<110;i++){
+    const prev=new Map(battle.groundFires.map(f=>[f,f.t]));
+    battle.step();
+    if(battle.tick===46)attacker.mounts[0].cooldown=20;
+    for(const f of battle.groundFires){
+      const before=prev.get(f);
+      if(before===undefined || f.t>before-DT+1e-6){
+        lastFeed=battle.tick;
+        if(before!==undefined && !battle.events.some(e=>e.t==='fireField'))refreshed=true;
+      }
+    }
+    if(lastFeed!==-1 && battle.groundFires.length===0){
+      assert.ok(refreshed);
+      assert.ok(Math.abs((battle.tick-lastFeed)*DT-1.5)<=DT+1e-6);
+      assert.ok(target.burning>4 && !target.burnSpot?.ground);
+      return;
+    }
+  }
+  assert.fail('fuel still visible after its damage expired');
+});
+
 test('one parcel can ignite several adjacent vehicles but has only one direct contact',()=>{
   const b = new Battle({seed:13, sides:[{designs:[],units:[]},{designs:[],units:[]}]});
   b.spawnBlock(0,1,torch,1,[{x:46,y:52}]);

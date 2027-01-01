@@ -31,6 +31,29 @@ test('spilled fuel follows the live hazard through refresh and expiry without ma
   assert.equal(fx.fields.length,0);
 });
 
+test('runoff falls from struck armor only to a fresh, reachable ground spill',()=>{
+  const drops:number[][]=[];
+  const fx=Object.assign(Object.create(Fx3D.prototype),{
+    fields:[],fuelPatches:new WeakMap(),lod:1,proj:{hdr:1},
+    add:{emit:(...args:number[])=>drops.push(args)},
+  });
+  const plate=new Vector3(1,3.5,4);
+  const film={x:2,y:5,r:.7,t:1.5,rad:false};
+  fx.syncGroundFire([film]);
+  fx.fuelRunoff(plate,2,5);
+  fx.fuelRunoff(plate,2,6); // no fuel here
+  fx.fuelRunoff(new Vector3(12,2,5),2,5); // stale, distant contact
+  fx.fields[0].age=.1;
+  fx.syncGroundFire([film]);
+  fx.fuelRunoff(plate,2,5);
+  assert.equal(drops.length,1);
+  const [x,y,z,vx,vy,vz,life]=drops[0], gravity=drops[0][11];
+  assert.deepEqual([x,y,z],plate.toArray());
+  const t=Math.sqrt(-2*y/gravity);
+  assert.equal(vy,0);
+  assert.ok(t<life && Math.abs(x+t*vx-film.x)<1e-6 && Math.abs(z+t*vz-film.y)<1e-6);
+});
+
 test('plumes and scars recycle only the oldest spawn and advance without streaming vertices', () => {
   for (const scar of [true, false]) {
     const batch = new BattleResidue(scar, new Texture(), new Vector3(0, 1, 0), 2);
