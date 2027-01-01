@@ -37,3 +37,14 @@ The shader removes the per-channel mean of each packed image.
 
 Run `bash scripts/pack-ground.sh` with ImageMagick 7 and curl to regenerate
 these from the 1K JPEGs. An optional directory caches the source files.
+
+## Distant ranges
+
+The four `*-range.webp` panoramas are generated terrain. Run
+`python3 scripts/gen-skyline.py` with NumPy, SciPy and Pillow installed to
+trace all four mountain belts. Pass a map ID to regenerate one.
+
+Each 4096 × 192 image stores logarithmic distance in red, sun exposure
+and ambient light in green, and surface deposits in blue. Alpha marks
+visible rock. Keep the data linear and wrap horizontally. The horizon
+shader aligns the panorama to the key light on either side of the board.

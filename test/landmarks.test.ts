@@ -195,3 +195,18 @@ test('packed lock galleries preserve every visible face across cuts and shared v
   assert.deepEqual(g.getAttribute('normal').array, normals);
   assert.deepEqual(cast(), hits);
 });
+
+test('the distant range follows the key light and turns with the opposing deployment', () => {
+  const horizon=new Horizon(), haze=new Color(0x92a1b0);
+  const { bearing, stone, deposit, sun }=horizon.mesh.material.uniforms;
+  const palettes=new Set<string>();
+  for(const biome of ['plains','steppe','basin','bastion'] as const) {
+    horizon.setLight(haze,-34,-24,biome);
+    const angle=bearing!.value * (2*Math.PI);
+    assert.ok(sun!.value.distanceTo(new Vector2(Math.sin(angle),Math.cos(angle)))<1e-6);
+    palettes.add(stone!.value.getHexString()+deposit!.value.getHexString());
+    horizon.setLight(haze,34,24,biome);
+    assert.ok(Math.abs(Math.abs(bearing!.value*2*Math.PI-angle)-Math.PI)<1e-6);
+  }
+  assert.equal(palettes.size,4);
+});

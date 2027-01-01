@@ -11,6 +11,23 @@ const climates={
   basin:   { mist:0xffcd88, sky:0xacc1ca, key:0xffdeb0, cover:.25, wind:.0031, phase:.89 },
 };
 
+// Traced once from each drainage basin. The light and the corresponding
+// mountain faces both turn a half revolution for the opposite player.
+const outcrops = {
+  bastion: [0x3c4754,0x9b9391], basin: [0x98553c,0xe1b075],
+  steppe: [0x536271,0xe4eefc], plains: [0x344332,0x918565],
+};
+const surveys = new Map<MapId,T.Texture>();
+function skyline(map:MapId) {
+  const existing=surveys.get(map);
+  if(existing)return existing;
+  if(typeof document==='undefined' || !document.createElementNS)return null;
+  const range=new T.TextureLoader().load('assets/maps/relief/'+map+'-range.webp');
+  range.wrapS=T.RepeatWrapping;
+  surveys.set(map,range);
+  return range;
+}
+
 // A bank of marine haze behind the playable foreground. Only the few
 // degrees at the top of a low shot sample the texture. Azimuth is fixed
 // in world space, so the breaks in the clouds track the sun through pans.
@@ -26,6 +43,10 @@ export class Horizon {
     veil: { value: new T.Color() },
     windowDir: { value: new T.Vector2() },
     sun: { value: new T.Vector2() },
+    bearing: { value: 0 },
+    rangeMap: { value: null as T.Texture|null },
+    stone: { value: new T.Color() },
+    deposit: { value: new T.Color() },
     density: { value: 0 },
     altitude: { value: 0 },
     noiseMap: { value: plumeNoise() },
@@ -50,6 +71,9 @@ export class Horizon {
         uniform float density;
         uniform float altitude;
         uniform vec2 sun;
+        uniform float bearing;
+        uniform sampler2D rangeMap;
+        uniform vec3 stone, deposit;
         uniform sampler2D noiseMap;
         varying vec2 cloudUv;
         varying vec2 heading;
@@ -87,27 +111,24 @@ export class Horizon {
           vec3 sky = daylight * (.065+.29*opacity*opacity+.52*thin+.21*scatter+.68*(1.-cloud));
           sky += reflected*(.081*scatter+warmth*(.22+2.31*thin*thin+4.34*lining)+.19*beam*spokes);
           sky += mix(daylight,vec3(1.),.54)*.41*thin*(1.-thin)*edge;
-          // Two jagged ridgelines dissolve into separate layers of rain.
-          // Their texture periods wrap once around the cylinder.
-          float rocks = texture2D(noiseMap,vec2(23.*u,.23)).r;
-          float crags = texture2D(noiseMap,vec2(98.*u,.07)).r;
-          float farRidge = .027+.149*texture2D(noiseMap,vec2(4.*u,.136+phase)).r+.043*rocks+.015*crags;
-          float nearRidge = -.014+.092*texture2D(noiseMap,vec2(6.*u,.78+phase)).r+.038*(1.-rocks)+.011*crags;
-          vec3 cold = mix(haze,zenith,.32)*(.25+.43*bank);
           float shafts = beam*spokes*(.27+edge);
-          float falloff = smoothstep(.016,.114,y);
-          float facets = .63*edge+.37*mist;
-          vec3 ridge = mix(cold,haze*(.681+facets*.247),.37*(1.-falloff));
-          ridge += reflected*(.016+.048*beam+.089*shafts);
-          // Dark cloud base over the distant ridge casts the same shadow
-          // across its face. Only the backlit peaks keep a strong contour.
-          float shadow = .34+.5*smoothstep(.04,.31,sky.g);
-          ridge = min(ridge,sky*.71+cold*.18);
-          float depth = smoothstep(farRidge,farRidge+.004,y+.009*(mist-.5));
-          sky = mix(sky,ridge,(1.-depth)*shadow);
-          vec3 bluff = cold*(.616+.27*facets)+reflected*(.042*shafts+.014*spokes);
-          bluff = min(bluff,sky*.74+cold*.108);
-          sky = mix(bluff,sky,smoothstep(nearRidge-.0024,nearRidge+.0024,y));
+          // Depth, irradiance and exposed strata on the first visible
+          // slope. Unpremultiply filtered summit texels along the skyline.
+          vec4 massif=texture2D(rangeMap,vec2(u-bearing,y/.27));
+          vec3 bed=clamp(massif.rgb/max(.08,massif.a),0.,1.);
+          vec3 rock=mix(stone,deposit,bed.b);
+          float cover=smoothstep(.19,.72,folds*.73+.27*bank);
+          float noon=(.51+.49*thin)*(1.-.69*cloud*cover);
+          vec3 valley=rock*(reflected*bed.g*noon+.23*zenith)+zenith*(.046+.072*bed.g);
+          float lowMist=1.-smoothstep(.04,.115,y+.024*(folds-.5));
+          float air=clamp(.126+.54*bed.r+.12*mist+.085*cover+.15*lowMist,.13,.92);
+          vec3 fogLight=mix(veil,zenith,.19)*(.54+.29*thin+.28*beam);
+          valley=mix(valley,fogLight,air);
+          valley+=reflected*(.012*spokes+.049*shafts);
+          // The lip of the cliff disappears under the low moving cloud base.
+          float bankEdge=.156+.18*(1.-cloud)+.082*(folds-.5);
+          float visible=1.-.81*smoothstep(bankEdge,bankEdge+.052,y);
+          sky=mix(sky,valley,massif.a*visible);
           // The visible foothills fade to the fog colour. Match that
           // colour below the cloud deck, then open gaps above the valley
           // floor. A brighter, uniform strip would reveal each polygon.
@@ -133,6 +154,10 @@ export class Horizon {
     this.uniforms.sunshine.value.setHex(this.weather.key);
     this.uniforms.haze.value.copy(haze);
     this.uniforms.sun.value.set(x,z).normalize();
+    this.uniforms.bearing.value=Math.atan2(x,z)/(2*Math.PI);
+    this.uniforms.rangeMap.value=skyline(map);
+    this.uniforms.stone.value.setHex(outcrops[map][0]);
+    this.uniforms.deposit.value.setHex(outcrops[map][1]);
     const dir = this.uniforms.sun.value;
     this.breakLight.set(-.766*dir.x-.643*dir.y,.32,.643*dir.x-.766*dir.y);
     this.uniforms.windowDir.value.set(this.breakLight.x,this.breakLight.z).normalize();
