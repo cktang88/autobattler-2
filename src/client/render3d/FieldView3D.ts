@@ -105,7 +105,6 @@ interface UView {
   shHits?: number[]; shN?: number;
   hits: number;
   strikeAngle?: number;
-  localHit?: boolean;
   burn?: BurnPatch;
   burnHit?: Impact;
   /** rig transforms are current (posed last frame); culled / hidden rigs keep stale muzzle positions */
@@ -1739,7 +1738,7 @@ export class FieldView3D implements BattleView {
     // Cutters and burning fuel heat only the strike area. The generic
     // whole-hull pulse would betray the simulation damage intervals.
     rig.cut?.pose(this.time,x,y,ang,rig.L,rig.W);
-    if (u.hitFlash > 0.02 && !v.localHit) { const f = u.hitFlash; tr += f * 1.7; tg += f * 1.3; tb += f * 0.9; }
+    if (u.hitFlash > 0.02 && !u.localHit) { const f = u.hitFlash; tr += f * 1.7; tg += f * 1.3; tb += f * 0.9; }
     if (u.stun > 0) { const f = 0.5 + 0.5 * Math.sin(this.time * 43 + u.id * 2.1); tr += f * 0.3; tg += f * 0.9; tb += f * 1.8; }
     // slowed: frosted over (cold blue-white); disarmed: a slow amber warning pulse
     const sk = u.slow > 0.02 ? clamp(u.slow / 0.6, 0.25, 1) : 0;
@@ -3466,7 +3465,7 @@ export class FieldView3D implements BattleView {
         // A damage pulse has no incoming projectile. Let the existing
         // patch carry the light and keep pulses out of the hit budget.
         if (e.burnTick) {
-          if (v) { v.dmgT = this.time; v.localHit = true; }
+          if (v) v.dmgT = this.time;
           break;
         }
         let yh = this.unitHeight(e.unit, byId);
@@ -3503,7 +3502,6 @@ export class FieldView3D implements BattleView {
         if (v) {
           v.dmgT = this.time;
           const cutter = e.moduleId==='annihilator';
-          v.localHit = cutter || (!e.shieldHit && !!MODULE_BY_ID.get(e.moduleId)?.burn);
           if (imp && su?.burnSpot?.moduleId === e.moduleId && !su.burnSpot.ground) v.burnHit = imp;
           if(cutter && !e.shieldHit && su && e.damage>0) {
             const cut=v.rig.cut??=new CutScar();
@@ -3518,8 +3516,29 @@ export class FieldView3D implements BattleView {
             shieldStrike(sh,o,v.rig,e.x-center.x,yh-center.y,e.y-center.z,this.time);
           }
         }
-        if (this.hitBudget-- <= 0 || this.offscreen(e.x, e.y, 2)) break;
-        const st = styleOf(e.moduleId), s = contactPower(st.s, st.blast);
+        const st = styleOf(e.moduleId);
+        if (st.fam === 'flame' && !e.shieldHit) {
+          // Tracking a live stream is independent of the particle cap.
+          // Only a direct parcel can feed it. Splash neighbours already
+          // have their own burn patches and spend no impact budget.
+          if (!v || imp?.fuelKey === undefined || (su?.cloaked && su.side !== this.viewerSide) ||
+              this.offscreen(imp.x,imp.z,2,imp.y)) break;
+          const key = imp.fuelKey, id = e.moduleId;
+          const splash = id !== 'flamer' && this.hitBudget > 0;
+          if (splash) this.hitBudget--;
+          // Resolve the struck knee, wheel or turret after it moves.
+          this.afterPose.push(() => {
+            const patch = v.burn?.fuelKey === key ? v.burn : undefined;
+            const p = patch?.point ?? imp;
+            const inset = patch ? Math.min(1.8, .18 * Math.max(v.rig.L, v.rig.W)) : 0;
+            fx.thermal.contact(key,p.x,p.y,p.z,tdx,tdz,inset,patch?.point);
+            if (splash) fuelImpact(fx,p.x,p.y,p.z,-tdx,-tdz,id === 'napalm');
+          });
+          break;
+        }
+        if (this.hitBudget <= 0 || this.offscreen(e.x, e.y, 2, yh)) break;
+        this.hitBudget--;
+        const s = contactPower(st.s, st.blast);
         if (e.shieldHit) { fx.shieldHit(e.x, yh, e.y, st.blast); break; }
         // knockback weapons shove the hull: dust kicked up under it
         if (st.fam !== 'melee' && st.def?.impulse && st.def.impulse > 0 && su && !su.flying && v && Math.random() < 0.7) fx.dustPuff(e.x, e.y, 0.3 + v.rig.S * 0.12);
@@ -3552,20 +3571,6 @@ export class FieldView3D implements BattleView {
             break;
           case 'chain': break; // afterPose resolves the strike once, on the metal
           case 'empOrb': fx.empHit(e.x, yh, e.y, s); break;
-          case 'flame':
-            if (imp?.fuelKey !== undefined && v && !(su?.cloaked && su.side !== this.viewerSide)) {
-              const key = imp.fuelKey, id = e.moduleId;
-              // The knee, wheel or turret has to move before the end of
-              // the stream and the splash can share its contact point.
-              this.afterPose.push(() => {
-                const patch = v.burn?.fuelKey === key ? v.burn : undefined;
-                const p = patch?.point ?? imp;
-                const inset = patch ? Math.min(1.8, .18 * Math.max(v.rig.L, v.rig.W)) : 0;
-                fx.thermal.contact(key,p.x,p.y,p.z,tdx,tdz,inset,patch?.point);
-                if (id !== 'flamer') fuelImpact(fx,p.x,p.y,p.z,-tdx,-tdz,id === 'napalm');
-              });
-            }
-            break;
           case 'melee': {
             const vis = st.def?.visual;
             const tool = this.toolOrigin;

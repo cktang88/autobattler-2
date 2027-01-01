@@ -99,6 +99,8 @@ export interface SimUnit {
   mounts: MountState[];
   /** recent damage taken, 0..1 decaying (hit flash) */
   hitFlash: number;
+  /** The hit has its own local light. Keep this with the flash across replay seeks and skipped events. */
+  localHit?: boolean;
   /** seconds of paralysis remaining (can't move, turn or fire) */
   stun: number;
   /** paralysis damage (Zero-K style): stun weapons pile it up; above maxHp the unit is stunned until it drains back */

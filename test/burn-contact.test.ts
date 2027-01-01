@@ -22,6 +22,7 @@ test('direct fire records the impact in the moving victim frame and damage pulse
   const s=target.burnSpot;
   assert.ok(s && !s.ground && s.moduleId==='flamer');
   assert.equal(target.burning,6);
+  assert.ok(target.localHit && target.hitFlash>0);
   assert.ok(Math.hypot(s.x,s.y)>1,'a splash reported at the Titan centre loses the struck side');
   const c=Math.cos(target.angle), sn=Math.sin(target.angle);
   assert.ok(Math.abs(target.x+s.x*c-s.y*sn-hit.x)<1e-6);
@@ -38,6 +39,7 @@ test('direct fire records the impact in the moving victim frame and damage pulse
     b.step();
     for(const e of b.events)if(e.t==='hit' && e.unit===target.id){
       assert.ok(e.burnTick && e.damage>0);
+      assert.ok(target.localHit);
       assert.equal(e.fuelParcel,undefined);
       pulses++;
     }
@@ -69,10 +71,28 @@ test('shields and hardened systems stop ignition on contact and from burning ter
     let hits=0;
     for(let i=0;i<45;i++){
       b.step();
-      for(const e of b.events)if(e.t==='hit' && e.unit===1)hits++;
+      for(const e of b.events)if(e.t==='hit' && e.unit===1){
+        hits++;
+        assert.ok(b.units[1].localHit,defense);
+      }
       assert.equal(b.units[1].burning,0,defense);
       assert.equal(b.units[1].burnSpot,undefined,defense);
     }
     assert.ok(hits>1,defense);
   }
+});
+
+test('the flash stays local when a replay skips past the actual burn pulse',()=>{
+  const b=encounter(), [attacker,target]=b.units;
+  while(!target.burning && b.tick<80)b.step();
+  attacker.para=100*attacker.maxHp;
+  for(let i=0;i<50;i++){
+    b.step();
+    if(!b.events.some(e=>e.t==='hit' && e.burnTick && e.unit===target.id))continue;
+    b.step();
+    b.step();
+    assert.ok(target.hitFlash>0 && target.localHit);
+    return;
+  }
+  assert.fail('no burn pulse');
 });

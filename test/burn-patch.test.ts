@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as T from 'three';
 import { BurnPatch } from '../src/client/render3d/burnPatch.ts';
+import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 import type { BurnSpot } from '../src/shared/sim/types.ts';
 
 function walker() {
@@ -73,4 +74,32 @@ test('the fuel source bounds patch size on both giant and titan rigs',()=>{
   assert.ok(size>0 && size<.2);
   larger.pose(rig,{...jet,moduleId:'inferno'},1,contact);
   assert.ok(larger.radius>size && larger.radius<.4);
+});
+
+test('a late direct jet reaches the moving plate after 60 other impacts exhaust the particle budget',()=>{
+  const contacts:number[][]=[];
+  const point=new T.Vector3(1,2,3);
+  const rig=walker(), unit={rig,burn:{point,fuelKey:0}};
+  const byId=new Map([[1,{id:1,x:0,y:0,alive:true,burnSpot:jet}]]);
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    bu:new Map([[1,unit]]), hitBudget:60, afterPose:[], curU:new Map(), prevU:new Map(),
+    offscreen:(x:number)=>x<0, unitHeight:()=>1,
+    impactFor:(_x:number,_y:number,_id:string,_units:unknown,_victim:number,parcel?:number)=>
+      parcel===undefined ? null : contact,
+    fx:{impact(){},thermal:{contact:(...args:number[])=>contacts.push(args.slice(0,4))}},
+  });
+  const hit={t:'hit',unit:1,damage:2,x:1,y:1,moduleId:'mg',shieldHit:false};
+  for(let i=0;i<80;i++){
+    view.handleEvent({...hit,x:-2},byId);
+    view.handleEvent({...hit,moduleId:'flamer'},byId); // splash neighbour
+  }
+  assert.equal(view.hitBudget,60);
+  assert.equal(view.afterPose.length,0);
+  for(let i=0;i<60;i++)view.handleEvent(hit,byId);
+  assert.equal(view.hitBudget,0);
+  view.handleEvent({...hit,moduleId:'inferno',fuelParcel:11},byId);
+  point.set(4,5,6);
+  for(const after of view.afterPose)after();
+  assert.deepEqual(contacts,[[0,4,5,6]]);
+  assert.equal(view.hitBudget,0);
 });
