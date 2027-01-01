@@ -1,4 +1,5 @@
 import { RepulsorWake } from './repulsorWake.ts';
+import { footfallDust } from './shoe-contact.ts';
 import { CutScar, PlateLight } from '../proto3d/foundry/cutScar.ts';
 import { ArmorSocket, StatusPatch } from './statusPatch.ts';
 import { railCrossing, railRunout } from './railCrossing.ts';
@@ -147,6 +148,7 @@ interface UView {
   dmg?: DmgPt[];
   /** travel dust emission accumulator (heavy ground units) */
   dustAcc?: number;
+  raisedFeet?: number;
   axle?: Axle;
 }
 /** a damage smoke emitter on a hull: hull-local offset (x fwd, z right, y up; turret: rides that mount's turret ring),
@@ -1657,6 +1659,7 @@ export class FieldView3D implements BattleView {
     const gunOnly=v.gunOnly=this.offscreen(x,y,rig.radius+pad);
     if(gunOnly){
       v.axle=undefined;
+      v.raisedFeet=0;
       v.burns?.skip();
       // A cropped projector can still be feeding a visible leg. Keep
       // its trunnion current without submitting the off-camera vehicle,
@@ -1693,15 +1696,17 @@ export class FieldView3D implements BattleView {
       const trail=rig.L*.32;
       v.axle = this.ruts.stamp(v.axle, x-ca0*trail, y-sa0*trail, ang, rig.W, tyres);
     } else v.axle = undefined;
-    // ground units (size >= 2, on tracks / wheels / legs) kick up a little sandy dust behind them while moving
-    if (!gunOnly && (rig.S >= 2 || tyres) && !enemyCloak && !u.flying && dt > 1e-4 && dist > 1e-4 && !NO_DUST.has(u.design.mobility)) {
+    // Articulated feet use the final pose below. Retain the travel wake
+    // on wheels, tracks and fixed-foot rigs such as Thunderhead.
+    const soles = rig.S >= 2 ? rig.tpl?.soles : undefined;
+    if (!gunOnly && !soles?.length && (rig.S >= 2 || tyres) && !enemyCloak && !u.flying && dt > 1e-4 && dist > 1e-4 && !NO_DUST.has(u.design.mobility)) {
       const k = clamp(dist / dt / 1.2, 0, 1); // heavies crawl: ~1.2 cells/s = full
       v.dustAcc = (v.dustAcc ?? 0) + dt * (tyres ? 2 : 4 + 3 * rig.S) * k * this.fx.lod;
       const ca = Math.cos(ang), sa = Math.sin(ang);
       while (v.dustAcc >= 1) {
         v.dustAcc--;
         // Begin each wake at a loaded wheel or tread, leaving cleaner
-        // ground under the belly. Walkers retain a broad footfall plume.
+        // ground under the belly.
         const side = v.axle ? (Math.random()<.5 ? -1 : 1) * rig.W * R2(.34,.45)
           : (Math.random() - 0.5) * rig.W * 0.8;
         const back = rig.L * R2(.39, .54);
@@ -1992,6 +1997,11 @@ export class FieldView3D implements BattleView {
     // cloaked: our own reads as a ghost; an enemy's is a near-invisible shimmer of bent air (never fully invisible)
     const rank=this.farRank(rig,x,h,y);
     const detail=!(rank ?? this.lodFar) && !ext.cloaked;
+    if (soles?.length) {
+      if (!detail || u.leap > 0 || !hadPose) v.raisedFeet = 0;
+      else if (dt > 1e-4 && (dist > 1e-4 || v.raisedFeet))
+        v.raisedFeet = footfallDust(rig, soles, v.raisedFeet ?? 0, this.fx);
+    }
     this.layer.submit(rig, enemyCloak ? 'shimmer' : ext.cloaked ? 'cloak' : 'normal', rank);
     if (enemyCloak) { v.burns?.skip(); return; } // no status effects to give it away
 

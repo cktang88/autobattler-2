@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { Fx3D } from './fx3d.ts';
+import type { Rig } from './units-adapter.ts';
 
 export interface ShoeContact {
   mesh: number;
@@ -31,6 +33,30 @@ export function shoeContacts(meshes: THREE.Mesh[], size: number, density: number
 }
 
 const pose = new THREE.Matrix4();
+
+/** One bit per lifted shoe. Arm well above the deck, then wait for the
+ * sole to touch it. This ignores recoil, stance jitter and first sight. */
+export function footfallDust(rig: Pick<Rig,'root'|'meshMatrix'|'S'>, contacts: ShoeContact[],
+    raised: number, fx: Pick<Fx3D,'trackDust'>): number {
+  for (let i = 0; i < contacts.length; ++i) {
+    const shoe = contacts[i], bit = 1 << i;
+    rig.meshMatrix(shoe.mesh, pose);
+    const e = pose.multiply(shoe.local).elements;
+    const height = e[13] - rig.root.position.y, lift = rig.root.scale.y * shoe.lift;
+    if (height > .09 * lift) raised |= bit;
+    else if ((raised & bit) && height < .006 * lift) {
+      raised &= ~bit;
+      // Pressure escapes across the sole. A wide foot pushes dust out
+      // of both edges. Leave the grit behind as the hull moves on.
+      const wide = lift > .36 ? 1 : 0;
+      for (let side = -wide; side <= wide; side += 2) {
+        fx.trackDust(e[12] + side * .14 * e[8], e[14] + side * .14 * e[10],
+          side * .08 * e[8], side * .08 * e[10], rig.S, .65);
+      }
+    }
+  }
+  return raised;
+}
 
 /** Append the planted feet after the body instances. They use the same
  * soft texture, with a smaller contact area as the shoe lifts. */
