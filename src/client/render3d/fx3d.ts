@@ -1485,6 +1485,11 @@ export class ProjLayer {
 
 /* ---------------------------------------------------------------------------------------- burning ground */
 
+interface FuelPatch {
+  x: number; z: number; r: number; left: number;
+  acc: number; seed: number; k: number; age: number;
+}
+
 /** Burning ground patches: one instanced ground quad per patch with an animated noise-flame shader (a bed of
  *  licking flames and glowing embers, flaring on landing and guttering out at the end). One draw call for all. */
 class GroundFire {
@@ -1645,7 +1650,8 @@ export class Fx3D {
   private later: { t: number; fn: () => void }[] = [];
   private smokes: { x: number; z: number; r: number; left: number; acc: number }[] = [];
   /** burning ground patches (sim 'fireField') */
-  private fields: { x: number; z: number; r: number; left: number; max: number; acc: number; seed: number; k: number; age: number }[] = [];
+  private fields: FuelPatch[] = [];
+  private fuelPatches = new WeakMap<object,FuelPatch>();
   private groundFire = new GroundFire(200, this.noise);
   /** radioactive zones (sim 'fireField' with rad): green motes rising and a drifting haze, no flames */
   private radZones: { x: number; z: number; r: number; left: number; acc: number }[] = [];
@@ -2763,17 +2769,23 @@ export class Fx3D {
     this.addScorch(x, z, r * 0.9);
   }
 
-  /** Burning ground stays hazardous at its original location after a
-   * struck unit moves away with a separate patch on its armor. */
-  fireField(x: number, z: number, r: number, dur: number): void {
-    // the sim tops up a patch that is hit again and re-announces it at the same spot: extend, don't stack
-    for (const f of this.fields) {
-      if (Math.abs(f.x - x) < 0.05 && Math.abs(f.z - z) < 0.05) { f.left = Math.max(f.left, dur); f.max = Math.max(f.max, f.left); f.r = Math.max(f.r, r); return; }
+  /** A fuel spill burns on the surface. Only an actual blast excavates a
+   * crater. Preserve flicker through top-ups and use the hazard's clock
+   * for expiry, including while paused or fast-forwarding. */
+  syncGroundFire(active: readonly {x:number; y:number; r:number; t:number; rad:boolean}[]): void {
+    let n=0;
+    for (const f of active) {
+      if (f.rad) continue;
+      let patch=this.fuelPatches.get(f);
+      if (!patch) {
+        patch={x:f.x, z:f.y, r:f.r, left:f.t, acc:0, seed:Math.random(), k:0, age:0};
+        this.fuelPatches.set(f,patch);
+        if (f.r>=1) this.fireSplash(f.x,f.y,Math.min(1.4,f.r*.6));
+      }
+      patch.left=f.t;
+      this.fields[n++]=patch;
     }
-    if (this.fields.length >= 200) this.fields.shift();
-    this.fields.push({ x, z, r, left: dur, max: dur, acc: 0, seed: Math.random(), k: 0, age: 0 });
-    this.addScorch(x, z, r * 0.75);
-    if (r >= 1) this.fireSplash(x, z, Math.min(1.4, r * 0.6));
+    this.fields.length=n;
   }
 
   /* ----------------------------------------------------------------------------------- weapon signatures (trails) */
@@ -3184,8 +3196,7 @@ export class Fx3D {
     const share = Math.min(1, 700 / Math.max(1, area));
     for (let i = this.fields.length - 1; i >= 0; i--) {
       const f = this.fields[i];
-      f.left -= dt; f.age += dt;
-      if (f.left <= 0) { this.fields.splice(i, 1); continue; }
+      f.age += dt;
       // flare up on landing, burn steadily, gutter out over the last second
       const fade = Math.min(1, f.left / 1.2) * (0.8 + 0.4 * Math.max(0, 1 - f.age / 0.5));
       // The light jet dribbles a thin film under the hull. Keep the

@@ -771,6 +771,8 @@ export class Battle {
   private radA: Float64Array = new Float64Array(0);
   private smokes: Smoke[] = [];
   private fires: FireField[] = [];
+  /** Stable patch identities, including top-ups that emit no new impact. */
+  get groundFires(): readonly Readonly<FireField>[] { return this.fires; }
   private pendingBlasts: number[] = [];
   private hasCloak = false;
   private detectors: Internal[] = [];

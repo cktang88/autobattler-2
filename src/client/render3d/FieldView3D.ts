@@ -1288,6 +1288,7 @@ export class FieldView3D implements BattleView {
     let jump = false;
     const newTick = battle.tick !== this.lastTick;
     if (newTick) {
+      this.fx.syncGroundFire(battle.groundFires);
       const n = battle.tick - this.lastTick;
       jump = this.lastTick >= 0 && n > 40;
       if (jump) { this.contacts.clear(); this.pressure.clear(); }
@@ -3799,7 +3800,7 @@ export class FieldView3D implements BattleView {
         fx.smokeScreen(e.x, e.y, e.radius, e.duration);
         break;
       case 'fireField':
-        if (e.rad) fx.radField(e.x, e.y, e.radius, e.duration); else fx.fireField(e.x, e.y, e.radius, e.duration);
+        if (e.rad) fx.radField(e.x, e.y, e.radius, e.duration);
         break;
       default:
     }

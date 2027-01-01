@@ -2,6 +2,34 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Texture, Vector3 } from 'three';
 import { BattleResidue } from '../src/client/render3d/battleResidue.ts';
+import { Fx3D } from '../src/client/render3d/fx3d.ts';
+
+test('spilled fuel follows the live hazard through refresh and expiry without making shell craters',()=>{
+  let splashes=0;
+  const fx=Object.assign(Object.create(Fx3D.prototype),{
+    fields:[],fuelPatches:new WeakMap(),
+    addScorch(){ assert.fail('burning fuel dug a crater'); },
+    fireSplash(){ splashes++; },
+  });
+  const film={x:46,y:43,r:.7,t:1.5,rad:false};
+  const gel={...film,x:47,r:1.1,t:6};
+  const radiation={...film,rad:true};
+  fx.syncGroundFire([film,gel,radiation]);
+  assert.equal(fx.fields.length,2);
+  const [first,second]=fx.fields;
+  film.t=.35;
+  fx.syncGroundFire([film,gel]);
+  assert.equal(first.left,.35);
+  film.t=1.5;
+  fx.syncGroundFire([film,gel]);
+  assert.equal(fx.fields[0],first);
+  assert.equal(first.left,1.5);
+  fx.syncGroundFire([gel]);
+  assert.equal(fx.fields[0],second);
+  assert.equal(splashes,1);
+  fx.syncGroundFire([]);
+  assert.equal(fx.fields.length,0);
+});
 
 test('plumes and scars recycle only the oldest spawn and advance without streaming vertices', () => {
   for (const scar of [true, false]) {
