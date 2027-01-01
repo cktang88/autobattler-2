@@ -26,5 +26,6 @@ export function installation(id:string,preferred?:string):Design {
 }
 
 export function rangeTarget(air:boolean){
-  return air ? rangeRig('gunship',['cannon75']) : rangeRig('titan',[null,null,null,'reactive']);
+  // Both targets can take a hit without putting return fire in the camera.
+  return air ? rangeRig('heavyheli',[null,null,'sensor']) : rangeRig('titan',[null,null,null,'reactive']);
 }
