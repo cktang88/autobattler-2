@@ -822,7 +822,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       }
       if(ch.id==='leviathan'&&main)leviathanGun(t,mod.id,paired,sister?turrets[leader].yaw:undefined)
       if(lanceFlak){
-        pitch.position.x=lanceBed.flakLead*scale;
+        pitch.position.set(lanceBed.flakLead*scale,lanceBed.flakAxis*scale,0);
         // Keep the two low tubes above the cantilever when swivelling
         // inboard. The muzzle is free to lower over the leading edge.
         t.depression=c=>.33+.89*T.MathUtils.smoothstep(c,.18,.53);

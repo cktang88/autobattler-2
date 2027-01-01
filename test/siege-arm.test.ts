@@ -1,0 +1,71 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import * as T from 'three'
+import { frameDrive } from '../src/shared/frames.ts'
+import { buildFoundryUnit } from '../src/client/proto3d/foundry/index.ts'
+import { recoilKick, recoilRelax } from '../src/client/proto3d/weapons3d.ts'
+import { obstacle } from '../src/client/render3d/bore-clearance.ts'
+
+// A bore ray misses a collision at the heel or at the outside of a tube.
+// Test edges of the support against the actual moving mesh. Its local box
+// cheaply rejects the thousands of triangles on the far side of the torso.
+function strikes(gun:T.Mesh,support:T.Mesh,heelOnly=false){
+  const m=new T.Matrix4().copy(gun.matrixWorld).invert().multiply(support.matrixWorld)
+  if(!gun.geometry.boundingBox)gun.geometry.computeBoundingBox()
+  const box=gun.geometry.boundingBox!.clone()
+  // On its own split fork the centre journal intentionally enters the
+  // receiver. Check the rear half of the breech behind that axle.
+  if(heelOnly)box.max.x=box.min.x/2
+  const tri=new T.Triangle()
+  const {a,b,c}=tri, {index,attributes:{position}}=support.geometry
+  assert.ok(index)
+  const parts={meshes:[gun],owner:[-1]}
+  for(let i=0;i<index.count;i+=3){
+    a.fromBufferAttribute(position,index.getX(i)).applyMatrix4(m)
+    b.fromBufferAttribute(position,index.getX(i+1)).applyMatrix4(m)
+    c.fromBufferAttribute(position,index.getX(i+2)).applyMatrix4(m)
+    if(!box.intersectsTriangle(tri))continue
+    a.applyMatrix4(gun.matrixWorld)
+    b.applyMatrix4(gun.matrixWorld)
+    c.applyMatrix4(gun.matrixWorld)
+    if(obstacle(parts,undefined,undefined,a,b)||obstacle(parts,undefined,undefined,b,c)||
+       obstacle(parts,undefined,undefined,c,a))return true
+  }
+  return false
+}
+
+test('siege gun breeches clear the shoulders and flak forks throughout elevation',()=>{
+  for(const chassis of ['lance','monolith']){
+    const mounts=[chassis==='lance'?'massdriver':'avenger','heavyflak']
+    const design={id:'press',name:chassis,chassis,mobility:frameDrive(chassis),mounts}
+    const rig=buildFoundryUnit(design,0,false,()=>new T.Mesh())
+    const pieces:Record<string,T.Mesh>={}
+    rig.root.traverse(o=>{if(o instanceof T.Mesh)pieces[o.name]=o})
+    const [primary,flak]=rig.turrets
+    const clear=(moving:string,support:string,angle:number)=>{
+      const label=[chassis,moving,support,flak.yaw.rotation.y,angle].join('/')
+      assert.equal(strikes(pieces[moving],pieces[support],support==='bearing1'),false,label)
+    }
+    // The long rifle heel passes the pauldron before the depression stop.
+    for(const a of [-1.28,-1.15,-1.05,-.98,-.92,-.85,-.77,-.4,0]){
+      primary.pitch.rotation.z=a
+      rig.root.updateMatrixWorld(true)
+      clear('0receiver','bearing0',a)
+    }
+    for(const yaw of [-1,0,1]){
+      flak.yaw.rotation.y=yaw
+      if(yaw===1){
+        recoilKick(flak)
+        recoilRelax(flak,flak.cycle!.duration*.21)
+      }
+      for(const pitch of [-flak.depression!(Math.cos(yaw)),-1.05,0,.65,1.49]){
+        flak.pitch.rotation.z=pitch
+        flak.yaw.updateMatrixWorld(true)
+        clear('1receiver','bearing0',pitch)
+        clear('1slide','bearing0',pitch)
+        // The fork traverses with the gun, so one azimuth covers it.
+        if(yaw===0)clear('1receiver','bearing1',pitch)
+      }
+    }
+  }
+})

@@ -493,9 +493,9 @@ export function trackedOffsets(d: Design) {
 // The wrist's vertical knuckle is behind the receiver. The elevation
 // bearing sits another forefinger length in front, through the gun's CG.
 export const lanceBed={race:.129,lead:.323,side:-.319,axis:.052,wrist:[.21,-.028,.364] as const,finger:.205,
-  flak:[.318,.538,.397] as const,flakSize:.203,flakLead:.215}
+  flak:[.318,.538,.397] as const,flakSize:.203,flakLead:.215,flakAxis:.505}
 export const monolithBed={race:.135,lead:.312,side:-.331,axis:.092,crown:.339,wrist:[.21,-.011,.372] as const,finger:.202,
-  flak:[.346,.552,.368] as const,flakSize:.203,flakLead:.253,flakAxis:.236}
+  flak:[.346,.552,.368] as const,flakSize:.203,flakLead:.253,flakAxis:.512}
 
 function siegeWalkerOffsets(d:Design) {
   const bed=d.chassis==='lance'?lanceBed:d.chassis==='monolith'?monolithBed:undefined;

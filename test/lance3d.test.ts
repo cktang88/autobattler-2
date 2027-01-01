@@ -54,7 +54,8 @@ test('Lance pins agree with the simulation and the active tube clears both beari
               axis.setFromMatrixColumn(marker,0).normalize()
               const length=back.setFromMatrixPosition(t.pitch.matrixWorld).sub(tip).dot(axis)
               back.copy(tip).addScaledVector(axis,length)
-              assert.equal(obstacle(solids,undefined,i,back,tip),null,context)
+              // Don't serialize the entire linked scene graph on failure.
+              assert.equal(obstacle(solids,undefined,i,back,tip)?.name,undefined,context)
               if(r===6){
                 // A retreating shin can mask the chin cannon's rear arc.
                 // Its occupied barrel must still clear the entire rig.

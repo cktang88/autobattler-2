@@ -217,9 +217,9 @@ function bracer(f:Mill,far:boolean,wrist:boolean,flak:boolean){
   if(flak){
     const [x,y,z]=keep.flak.map(v=>v*1000)
     f.cast('steel',[64,385,449,39,371],[155,343,436,67,z],[279,411,508,73,z],[x+17,461,519,51,z])
-    f.cast('armor',[128,395,433,47,z],[194,411,451,77,z],[304,481,537,67,z],[384,509,539,39,z])
-    f.turn('steel',[x,y-55,z],[x,y,z],61,48,24)
-    f.turn('recess',[x,y-17,z],[x,y,z],53,54,24)
+    f.cast('armor',[128,395,433,47,z],[194,411,451,77,z],[304,481,537,67,z],[371,509,539,32,z])
+    f.turn('steel',[x,y-55,z],[x,y,z],53,39,24)
+    f.turn('recess',[x,y-17,z],[x,y,z],45,42,24)
     f.piston([29,331,z+44],[x-21,462,z+44],18)
     f.pipe(7,[65,355,z-36],[202,351,z-63],[296,418,z-58],[x,498,z-42])
   }
@@ -245,27 +245,27 @@ export function monolithTurret(kind:string,flak:boolean,far:boolean,wrist=false)
   return torso
 }
 
-// A split trunnion leaves a clear slot for the three low flak tubes.
-// The feed case hangs behind the vertical shaft, inside the turning circle.
+// The receiver swings down between the cheeks on high-angle shots.
+// The deck under the feed case ends below that arc at full elevation.
 export function monolithFlakYoke(far:boolean) {
   const f=forge(far,1),x=keep.flakLead*1000,y=keep.flakAxis*1000
   f.turn('recess',[0,-6,0],[0,34,0],193,182,24)
   f.turn('steel',[0,19,0],[0,81,0],174,147,26)
-  f.cast('steel',[-362,58,124,72],[-179,37,126,154],[96,18,98,114])
+  f.cast('steel',[-362,58,124,102],[-179,37,126,239],[16,18,98,276],[96,18,86,163])
   const group=f.finish()
   for(const s of [-1,1]){
     const arm=forge(far,s)
-    arm.cast('steel',[-342,66,126,39,142],[-241,33,188,57,161],
-      [-43,23,192,78,155],[x,145,302,43,176],[x+65,213,246,31,171])
-    arm.cast('armor',[-282,118,184,38,185],[-78,72,221,46,206],
-      [78,108,238,33,193],[196,191,254,24,188])
-    arm.turn('steel',[x,y,112],[x,y,216],58,71,20)
-    arm.turn('recess',[x,y,207],[x,y,226],57,53,17)
-    arm.turn('steel',[x,y,222],[x,y,236],39,34,18)
+    arm.cast('steel',[-342,66,126,39,243],[-241,33,188,57,274],
+      [-43,23,287,78,291],[x,y-192,y+66,54,269],[x+65,y-57,y+23,31,258])
+    arm.cast('armor',[-282,118,184,38,278],[-78,72,339,46,329],
+      [78,163,437,43,317],[x-53,y-123,y+37,37,293])
+    arm.turn('steel',[x,y,112],[x,y,326],58,71,20)
+    arm.turn('recess',[x,y,319],[x,y,339],57,53,17)
+    arm.turn('steel',[x,y,333],[x,y,351],39,34,18)
     if(!far){
-      arm.bolt(x,y,236,13,true)
-      arm.piston([-105,98,224],[x-36,198,222],17)
-      arm.pipe(11,[-271,88,201],[-184,62,215],[-29,58,206],[x-45,176,187])
+      arm.bolt(x,y,351,13,true)
+      arm.piston([-105,98,364],[x-36,y-54,339],17)
+      arm.pipe(11,[-271,88,304],[-184,62,329],[-29,58,351],[x-45,y-93,324])
     }
     group.add(arm.finish())
   }

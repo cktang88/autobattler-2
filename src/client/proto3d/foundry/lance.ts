@@ -235,13 +235,13 @@ function shieldArm(f:Mill,far:boolean,wrist:boolean,air:boolean){
   if(air){
     const [u,v,w]=lanceBed.flak.map(t=>1000*t)
     cast('steel',[27,333,405,53,362],[128,339,421,76,364],[211,401,471,62,w],[u+18,481,514,38,w])
-    cast('armor',[105,377,426,49,369],[179,394,481,53,383],[272,464,534,64,w],[342,493,523,39,w])
-    turn('steel',[u,v-58,w],[u,v,w],57,43,19)
-    cast('steel',[161,357,432,51,w],[242,383,492,69,w],[u+31,459,517,36,w])
-    cast('armor',[207,409,462,44,w],[258,397,468,73,w],[327,441,496,58,w],[370,473,504,34,w])
+    cast('armor',[105,377,426,49,369],[179,394,481,53,383],[272,464,534,64,w],[333,493,523,32,w])
+    turn('steel',[u,v-58,w],[u,v,w],46,32,19)
+    cast('steel',[161,357,432,51,w],[242,383,492,69,w],[u+17,459,517,31,w])
+    cast('armor',[207,409,462,44,w],[258,397,468,73,w],[320,441,496,52,w],[351,473,504,26,w])
     f.journal(236,429,w,37,63)
-    turn('recess',[u,v-31,w],[u,v-13,w],61,54,21)
-    turn('steel',[u,v-17,w],[u,v+4,w],50,45,19)
+    turn('recess',[u,v-31,w],[u,v-13,w],43,39,21)
+    turn('steel',[u,v-17,w],[u,v+4,w],38,33,19)
     f.piston([73,331,408],[u-29,442,417],17)
     f.pipe(8,[132,382,319],[181,374,351],[240,413,346],[u,494,w-23])
   }
@@ -278,34 +278,34 @@ export function lanceCradle(far:boolean,kind:string,airDefense:boolean,wrist=fal
   return torso
 }
 
-// The yoke rotates independently above the leading cantilever. Its arms
-// fold out around the ammunition trunk and leave the underside of the
-// triple muzzle free. Pivot matches the M-class trunnion in the assembler.
+// Aft counterweight and swept cheeks flank the feed case. In yoke units
+// its heel turns through a radius of 396 and extends 203 to either side.
+// The two low tubes need the same open throat on the way down.
 export function lanceFlakYoke(far:boolean) {
-  const base=forge(far,1),x=lanceBed.flakLead*1000
+  const base=forge(far,1),x=lanceBed.flakLead*1000,y=lanceBed.flakAxis*1000
   const n=far?9:24
   base.turn('steel',[0,-8,0],[0,28,0],151,139,n)
   base.turn('recess',[0,19,0],[0,42,0],135,123,n)
-  base.cast('steel',[-237,56,121,47],[-137,24,128,139],[-15,27,88,138],[74,39,62,124])
-  base.cast('armor',[-315,114,191,102],[-235,106,246,153],[-98,105,187,131],[-83,107,121,113])
-  base.cast('steel',[-361,76,132,82],[-263,29,146,149],[-133,72,153,119])
-  base.turn('steel',[-249,133,-169],[-249,133,169],91,91,n)
+  base.cast('steel',[-259,56,151,145],[-138,24,127,247],[-15,27,88,263],[74,39,62,186])
+  base.cast('armor',[-349,114,191,126],[-273,106,246,197],[-173,105,203,183],[-117,94,124,159])
+  base.cast('steel',[-361,76,132,105],[-263,29,146,192],[-133,72,153,191])
+  base.turn('steel',[-249,133,-263],[-249,133,263],91,91,n)
   const group=base.finish()
   for(const s of [-1,1]){
     const side=forge(far,s)
-    side.cast('steel',[-205,85,146,34,103],[-105,24,166,56,134],
-      [46,29,203,44,153],[x-30,124,241,37,156],[x+64,163,214,23,147])
-    side.cast('armor',[-163,59,144,23,167],[-41,31,187,38,167],
-      [72,76,217,42,165],[x-78,125,253,47,159],[x+29,163,257,39,156])
-    side.turn('recess',[-249,133,165],[-249,133,175],75,73,n)
-    side.turn('steel',[-249,133,172],[-249,133,184],58,52,n)
-    side.turn('steel',[x,198,112],[x,198,217],64,72,n)
-    side.turn('recess',[x,198,204],[x,198,223],59,54,n)
-    side.turn('steel',[x,198,215],[x,198,235],41,32,n)
+    side.cast('steel',[-268,85,166,34,244],[-152,24,201,56,269],
+      [-18,29,336,54,269],[x-30,y-178,y+38,43,263],[x+64,y-54,y+24,23,249])
+    side.cast('armor',[-163,59,175,23,281],[-41,31,277,38,296],
+      [72,145,391,42,292],[x-78,y-171,y+24,47,281],[x+29,y-54,y+63,39,272])
+    side.turn('recess',[-249,133,259],[-249,133,273],75,73,n)
+    side.turn('steel',[-249,133,271],[-249,133,289],58,52,n)
+    side.turn('steel',[x,y,112],[x,y,322],64,72,n)
+    side.turn('recess',[x,y,315],[x,y,333],59,54,n)
+    side.turn('steel',[x,y,326],[x,y,345],41,32,n)
     if(!far){
-      side.bolt(x,198,236,14,true)
-      side.piston([-123,84,191],[x-61,184,198],21)
-      side.pipe(9,[-181,116,129],[-153,76,173],[-77,53,194],[-7,89,191])
+      side.bolt(x,y,346,14,true)
+      side.piston([-123,84,326],[x-61,y-61,320],21)
+      side.pipe(9,[-181,116,267],[-153,76,301],[-77,53,326],[-7,89,325])
     }
     group.add(side.finish())
   }
