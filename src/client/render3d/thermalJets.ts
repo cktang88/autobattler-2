@@ -542,17 +542,24 @@ export function projectorFlash(fx:Fx3D,plasma:boolean,x:number,y:number,z:number
 
 export const boltHue=0xd555ff, pulseHue=0x519bff
 const boltFlash:Ramp=[3.95,2.34,5.2,.83, 1.68,.19,3.23,.63, .43,.06,1.21,0]
+const pulseFlash:Ramp=[2.38,3.86,5.31,.8, .13,.69,3.4,.51, .06,.19,1.68,0]
 
 /** Unload into the fitted aperture first. The brief reflection follows
  * the forward lip. Its visible afterglow lives on the recoiling optic. */
 export function boltRelease(fx:Fx3D,tip:T.Vector3,axis:T.Vector3,bore:number,electrical=false,load=.62){
-  const {lights,tongue}=fx.emitters
-  const d=.74*bore
+  const {lights,tongue,add}=fx.emitters
   const jet=gasScale(load,.62)
-  lights.pulse(fx.eye,tip.x+d*axis.x,tip.y+d*axis.y,tip.z+d*axis.z,
-    (.39+bore*8.3)*jet,.079,electrical?pulseHue:boltHue,.62*jet*fx.hdr)
+  // A brief ionised throat and a slower lens falloff. The centre clears
+  // the glass before either spreads. Leave the high-energy packet itself
+  // to the moving projectile so the crown never looks like a second orb.
+  const d=bore*1.14, x=tip.x+d*axis.x,y=tip.y+d*axis.y,z=tip.z+d*axis.z
+  const k=(.11+bore*2.6)*jet,h=jet*fx.hdr,ramp=electrical?pulseFlash:boltFlash
+  const v=bore*(electrical?4.7:9.8)
+  lights.pulse(fx.eye,x,y,z,(.47+bore*9.3)*jet,.108,electrical?pulseHue:boltHue,.87*h)
+  add.emit(x,y,z,axis.x*v,axis.y*v,axis.z*v,.107,k*2.04,k*1.08,0,6,0,9,ramp,.61*h)
+  add.emit(x,y,z,0,0,0,.056,k*1.3,k*.32,2,0,0,4,ramp,.83*h)
   if(electrical)return
-  tongue(tip.x,tip.y,tip.z,axis.x,axis.y,axis.z,3.18*bore*jet,5.7,.056,boltFlash,.54*jet*fx.hdr)
+  tongue(tip.x,tip.y,tip.z,axis.x,axis.y,axis.z,4.81*bore*jet,4.6,.069,boltFlash,.61*h)
 }
 
 /** A compact, high-velocity bolt. The shock opens after the ferrule

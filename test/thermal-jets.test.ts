@@ -202,6 +202,7 @@ test('a compact plasma bolt clears its bore before the violet wake opens',async(
   const ends=g.getAttribute('iEnds')
   const flashes:number[][]=[], lights:number[][]=[]
   const fx={thermal,hdr:1,eye:new T.Vector3(),emitters:{
+    add:{emit:()=>{}},
     tongue:(...args:number[])=>flashes.push(args),
     lights:{pulse:(_:T.Vector3,...args:number[])=>lights.push(args)},
   }} as unknown as Parameters<typeof boltFlight>[0]
@@ -241,6 +242,7 @@ test('EMP channels stay attached in flight and share the low-altitude discharge 
   const flow=g.getAttribute('iFlow'),ends=g.getAttribute('iEnds')
   const colors:number[]=[]
   const fx={thermal,hdr:1,eye:new T.Vector3(),emitters:{
+    add:{emit:()=>{}},
     tongue:()=>assert.fail('electromagnetic release should be cold'),
     lights:{pulse:(_:T.Vector3,...args:number[])=>colors.push(args[5])}
   }} as unknown as Parameters<typeof pulseFlight>[0]
@@ -374,3 +376,35 @@ test('simulation contacts survive three complete display ticks at both 20 and 60
     jets.dispose();
   }
 });
+
+test('bolt optics brighten with output and widen with fitted glass while the discharge stays forward',async()=>{
+  const {boltRelease}=await import('../src/client/render3d/thermalJets.ts')
+  const tip=new T.Vector3(4,1.2,3),axis=new T.Vector3(-.6,.64,.48)
+  for(const electrical of [false,true]){
+    function sample(diameter:number,load:number){
+      const add:number[][]=[],lights:number[][]=[]
+      const fx={hdr:1,eye:new T.Vector3(),emitters:{
+        add:{emit:(...args:number[])=>add.push(args)},tongue:()=>{},
+        lights:{pulse:(_:T.Vector3,...args:number[])=>lights.push(args)}
+      }} as unknown as Parameters<typeof boltRelease>[0]
+      boltRelease(fx,tip,axis,diameter,electrical,load)
+      assert.equal(lights.length,1)
+      for(const p of [...add,...lights]){
+        const pos=new T.Vector3().fromArray(p).sub(tip)
+        assert.ok(pos.dot(axis)>diameter)
+        assert.ok(pos.cross(axis).length()<1e-8)
+      }
+      assert.equal(add.length,2)
+      for(const p of add){
+        assert.ok(new T.Vector3().fromArray(p,3).dot(axis)>=0)
+        assert.ok(p[6]>.04&&p[6]<.13&&p[7]>p[8])
+      }
+      return [lights[0][3],...add.map(p=>p[7]),lights[0][6],...add.map(p=>p[14])]
+    }
+    const base=sample(.072,.63), boosted=sample(.072,1.1), larger=sample(.116,.63)
+    base.forEach((x,i)=>{
+      assert.ok(boosted[i]>x)
+      assert.ok(i<3?larger[i]>x:larger[i]>=x)
+    })
+  }
+})
