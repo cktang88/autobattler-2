@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { surfaceUniforms } from '../proto3d/surface3d.ts';
+import { signalLenses, signalWash } from './bastionSignals.ts';
 
 // The island is shared between views. Bake sea stains, oil-dark roof bays
 // and the cool shade under each overhang once on its imported vertices.
@@ -10,12 +11,14 @@ export function weatherBastion(mesh:THREE.Mesh) {
   const mat=mesh.material as THREE.MeshStandardMaterial;
   const name=mesh.name;
   if(name.startsWith('struct_glow_')){
+    if(name==='struct_glow_red'||name==='struct_glow_blue') mat.onBeforeCompile=signalLenses;
     mat.emissiveIntensity*=name==='struct_glow_red'?.33:
       name==='struct_glow_blue'?.44:name==='struct_glow_amber'?.42:.58;
     return;
   }
   const concrete=name==='struct_concrete';
   if(!concrete&&name!=='struct_armor')return;
+  mat.onBeforeCompile=signalWash;
   const point=mesh.geometry.getAttribute('position'),normal=mesh.geometry.getAttribute('normal');
   const tint=new THREE.BufferAttribute(new Float32Array(point.count*3),3);
   for(let i=0;i<point.count;i++){
@@ -424,6 +427,7 @@ export function bastionWorks(): THREE.Mesh {
   // Steel sheeting and hydraulic fittings share the fleet's weathering
   // scan. Project in metres so the streaks keep one scale across parts.
   mesh.material.onBeforeCompile=sh=>{
+    signalWash(sh);
     sh.uniforms.dockWear=surfaceUniforms.sdB;
     sh.vertexShader=sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vDock;')
