@@ -21,6 +21,18 @@ test('the low field clears the outer toes of the four tracks and flares on the a
   }
 });
 
+test('a narrow fuel jet leaves a local ripple on a large shield at the actual contact bearing',()=>{
+  const titan={...tractor,L:8.64,W:9.6,height:12.08};
+  const hits:number[]=[];
+  for(const rig of [tractor,titan]){
+    shieldStrike(hits,0,rig,3,shieldCenter(rig),-4,5,true);
+    const [x,y,z,time]=hits, reach=Math.hypot(x,y,z);
+    assert.ok(Math.abs(x/reach-.6)<1e-6 && Math.abs(z/reach+.8)<1e-6);
+    assert.ok(reach*shieldRadius(rig)<=1.45+1e-6);
+    assert.equal(time,5);
+  }
+});
+
 test('near and far shields batch, carry impact directions with them and retire all hits and unused pages',()=>{
   const pool=new ShieldPool();
   const hits=Array(16).fill(-99);

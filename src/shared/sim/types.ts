@@ -70,6 +70,10 @@ export interface BurnSpot {
   moduleId: string;
   ground: boolean;
   tick: number;
+  /** The direct jet can reach this plate during its launch tick. */
+  src?: number;
+  mount?: number;
+  aimHeight?: number;
 }
 
 export interface SimUnit {

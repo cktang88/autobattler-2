@@ -2975,10 +2975,18 @@ export class Battle {
           }
           const x = frac < 1 ? ox + (p.x - ox) * frac : p.x;
           const y = frac < 1 ? oy + (p.y - oy) * frac : p.y;
+          const previous = t.burnSpot;
           const event = p.splash > 0
             ? this.splash(x, y, p.splash, p.dmg, p.ap, p.airBonus, p.side, p.air, p.moduleId, hitId, p.kind !== 'flame', p.fx, p.fxMult, p.cls)
             : this.damage(t, p.dmg, p.ap, p.airBonus, p.side, p.moduleId, x, y, p.fx, p.fxMult, p.x - p.vx * DT, p.y - p.vy * DT, p.cls);
           if (event && p.fx?.burn) event.fuelParcel = p.id;
+          // A short-range jet can be consumed before a renderer ever
+          // sees a projectile. Only its direct, dominant hit owns the feed.
+          if (p.kind==='flame' && t.burnSpot && t.burnSpot!==previous) {
+            t.burnSpot.src=p.src;
+            t.burnSpot.mount=p.mount;
+            t.burnSpot.aimHeight=p.aimHeight;
+          }
           if (!p.pierce) { this.dropFire(p, p.x, p.y); p.dead = true; }
         }
       }

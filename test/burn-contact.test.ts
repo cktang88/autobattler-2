@@ -23,6 +23,8 @@ test('direct fire records the impact in the moving victim frame and damage pulse
   assert.ok(hit?.t==='hit' && hit.fuelParcel!==undefined);
   const s=target.burnSpot;
   assert.ok(s && !s.ground && s.moduleId==='flamer');
+  assert.equal(s.src,attacker.id);
+  assert.equal(s.mount,0);
   assert.equal(target.burning,6);
   assert.ok(target.localHit && target.hitFlash>0);
   assert.ok(Math.hypot(s.x,s.y)>1,'a splash reported at the Titan centre loses the struck side');
@@ -61,7 +63,11 @@ test('one parcel can ignite several adjacent vehicles but has only one direct co
     const hits=b.events.filter(e=>e.t==='hit').filter(e=>!e.burnTick);
     if(hits.length<2 || hits.some(h=>h.x!==hits[0].x || h.y!==hits[0].y))continue;
     assert.equal(hits.filter(h=>h.fuelParcel!==undefined).length,1);
-    for(const h of hits)assert.ok(b.units[h.unit].burnSpot);
+    for(const h of hits){
+      const spot=b.units[h.unit].burnSpot;
+      assert.ok(spot);
+      assert.equal(spot.src!==undefined,h.fuelParcel!==undefined);
+    }
     return;
   }
   assert.fail('no shared splash');
@@ -132,5 +138,11 @@ test('a Warhulk can spray a closing Titan below the torso, only through a clear 
       if(gap===4 && b.tick<=5)assert.ok(!fired,'hold fire at point blank until clear');
     }
     assert.ok(fired && target.burning>0,'missed the moving target at gap '+gap);
+    assert.equal(target.burnSpot?.src,gun.id);
+    assert.equal(target.burnSpot?.mount,0);
+    if (gap===4) {
+      assert.equal(b.projectiles.length,0);
+      assert.equal(target.burnSpot?.aimHeight,1.56);
+    }
   }
 });

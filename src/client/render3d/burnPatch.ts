@@ -22,17 +22,18 @@ export class BurnPatch {
 
   pose(rig:BurnRig, spot:BurnSpot, height:number, hit?:Strike) {
     const last=this.origin;
+    const key=spot.src!==undefined && spot.mount!==undefined ? spot.src*16+spot.mount : hit?.fuelKey;
     // Suppress isolated outliers even late in a burst. Time the sweep
     // from the last packet that fed this patch, not its initial ignition.
     if(last && Math.hypot(spot.x-last.x,spot.y-last.y) <= Math.max(.65,.19*Math.min(rig.L,rig.W))){
       this.fedAt=spot.tick;
-      if(hit)this.fuelKey=hit.fuelKey;
+      if(key!==undefined)this.fuelKey=key;
     }
     if(!last || spot.moduleId!==last.moduleId || spot.ground!==last.ground ||
        spot.tick<last.tick || (spot.tick-this.fedAt)*DT>=.45){
       this.origin=spot;
       this.fedAt=spot.tick;
-      this.fuelKey=hit?.fuelKey;
+      this.fuelKey=key;
       const def=MODULE_BY_ID.get(spot.moduleId);
       const dps=(spot.ground ? def?.fireField : def?.burn)?.dps ?? 12;
       this.radius=Math.min(.38, .07+.006*dps, .19*Math.min(rig.L,rig.W));
@@ -41,7 +42,7 @@ export class BurnPatch {
       // A field licks the feet or tracks. A direct strike uses the drawn
       // flight, with the simulated contact as a fallback on replay seek.
       if(hit && !spot.ground)contact.set(hit.x,hit.y,hit.z);
-      else contact.set(c*spot.x+s*spot.y,spot.ground ? .12 : height,c*spot.y-s*spot.x).add(root.position);
+      else contact.set(c*spot.x+s*spot.y,spot.ground ? .12 : spot.aimHeight ?? height,c*spot.y-s*spot.x).add(root.position);
       this.mesh=-1;
       if(!spot.ground){
         const dir=from.subVectors(root.position,contact);

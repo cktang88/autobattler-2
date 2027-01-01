@@ -631,6 +631,7 @@ export class FieldView3D implements BattleView {
   private time = 0;
   private altHeld = false;
   private hitBudget = 0;
+  private closeJets: number[] = [];
   private afterPose: (()=>void)[] = [];
   private contacts = new ToolContacts();
   private withheld?: Set<number>;
@@ -1430,6 +1431,17 @@ export class FieldView3D implements BattleView {
     this.syncWrecks(dt);
     this.syncFallers(dt);
     this.syncProjectiles(battle.projectiles, byId);
+    // When the fuel travels less than one tick there is no surviving
+    // projectile to submit. Check both final poses before bridging it.
+    for (const key of this.closeJets) {
+      const id=Math.floor(key/16), slot=key%16;
+      const rig=this.posedRig(id), mount=byId.get(id)?.mounts[slot];
+      if (!rig || !mount?.moduleId || rig.blocked(slot)) continue;
+      const plate=this.fedPlate(key,byId.get(mount.target));
+      const tip=rig.muzzleWorld(slot,_v3), axis=rig.muzzleDir(slot,_v3b);
+      if (plate && tip && axis) this.fx.thermal.pointBlank(key,tip,axis,plate,roundDiameter(rig,slot),mount.moduleId);
+    }
+    this.closeJets.length=0;
     this.shotBarrels.clear();
     this.shields.end();
     this.ui.end();
@@ -1699,9 +1711,17 @@ export class FieldView3D implements BattleView {
         if(emitter && def.id!=='tesla' && !def.heal && !def.pointDefense &&
             (hotBolt || (!m.flash && (preheat||tracking))) && !m.reloading && (drive.charge??0)>.18 && rig.W*this.cam.k>42) primed|=1<<i;
       }
+      // Keep a point-blank projector on its own moving contact between
+      // fuel packets. The torso can be several metres above that joint.
       const line=v.fireLines?.[i];
+      const plate=m.aimHeight!==undefined && def?.projectile==='flame' && !u.stun && !u.disarm &&
+        this.fedPlate(u.id*16+i,byId.get(m.target));
       const lit=line?.cutting && m.focus!==undefined && m.target===line.target && byId.get(m.target)?.alive;
-      if (line && (lit || (line.lastTubeTick===undefined ? line.until>=this.time : this.curTick<=line.lastTubeTick))) {
+      if (plate) {
+        if (line) v.fireLines![i]=undefined;
+        rig.lay(i,plate);
+        if (m.flash>.3 && !m.reloading) this.closeJets.push(u.id*16+i);
+      } else if (line && (lit || (line.lastTubeTick===undefined ? line.until>=this.time : this.curTick<=line.lastTubeTick))) {
         // Keep the active optic on the same interpolated contact as the
         // ribbon, even if the simulation begins acquiring its next target.
         const target=line.target===undefined ? undefined : byId.get(line.target);
@@ -2055,6 +2075,13 @@ export class FieldView3D implements BattleView {
   }
 
   /* ------------------------------------------------------------------------------------------ projectiles */
+
+  private fedPlate(key:number, target?:SimUnit) {
+    if (!target?.alive || (target.cloaked && target.side!==this.viewerSide) ||
+        !target.burnSpot || target.burnSpot.ground || this.curTick-target.burnSpot.tick>3) return;
+    const v=this.bu.get(target.id);
+    return v?.posed && v.burn?.fuelKey===key ? v.burn.point : undefined;
+  }
 
   private projPos(p: SimProjectile) {
     const c = this.curP.get(p.id), pr = this.prevP.get(p.id);
@@ -2666,8 +2693,19 @@ export class FieldView3D implements BattleView {
         }
         case 'flame': {
           const key = rec.fuelKey ?? -p.id-1;
-          const tip = age<.178 && key>=0 ? this.posedRig(p.src)?.muzzleWorld(p.mount!,_v3,0) : undefined;
-          fuelFlight(this.fx,key,age,flown,rec.diameter,X,H,Z,dx,dy,dz,emit,tip,p.moduleId);
+          const close = p.aimHeight!==undefined && p.aimUnit!==undefined &&
+            this.fedPlate(key,byId?.get(p.aimUnit));
+          const source = age<(close ? .35 : .178) && key>=0 ? this.posedRig(p.src) : undefined;
+          const tip = source?.muzzleWorld(p.mount!,_v3,0);
+          // A short stream can have just one parcel left on screen.
+          // Keep its core on the active nozzle, even at zero travel.
+          const nozzle=close && source?.muzzleDir(p.mount!,_v3b,0);
+          if (nozzle && tip && close && !source?.blocked(p.mount!) &&
+              (close.x-tip.x)*nozzle.x+(close.y-tip.y)*nozzle.y+(close.z-tip.z)*nozzle.z>.97*tip.distanceTo(close)) {
+            fuelFlight(this.fx,key,age,flown,rec.diameter,
+              tip.x+nozzle.x*flown,tip.y+nozzle.y*flown,tip.z+nozzle.z*flown,
+              nozzle.x,nozzle.y,nozzle.z,emit,tip,p.moduleId);
+          } else fuelFlight(this.fx,key,age,flown,rec.diameter,X,H,Z,dx,dy,dz,emit,tip,p.moduleId);
           break;
         }
         case 'orb': {
@@ -3499,6 +3537,7 @@ export class FieldView3D implements BattleView {
         }
         if (v && su && !su.alive && (tdx || tdz)) v.strikeAngle = Math.atan2(tdz, tdx);
         if (!tdx && !tdz) { const a = Math.random() * Math.PI * 2; tdx = Math.cos(a); tdz = Math.sin(a); }
+        const st = styleOf(e.moduleId);
         if (v) {
           v.dmgT = this.time;
           const cutter = e.moduleId==='annihilator';
@@ -3513,10 +3552,9 @@ export class FieldView3D implements BattleView {
             const sh = (v.shHits ??= [0, 0, 0, -99, 0, 0, 0, -99, 0, 0, 0, -99, 0, 0, 0, -99]);
             const o = (v.shN = ((v.shN ?? 0) + 1) % 4) * 4;
             const center = v.rig.root.position;
-            shieldStrike(sh,o,v.rig,e.x-center.x,yh-center.y,e.y-center.z,this.time);
+            shieldStrike(sh,o,v.rig,e.x-center.x,yh-center.y,e.y-center.z,this.time,st.fam==='flame');
           }
         }
-        const st = styleOf(e.moduleId);
         if (st.fam === 'flame' && !e.shieldHit) {
           // Tracking a live stream is independent of the particle cap.
           // Only a direct parcel can feed it. Splash neighbours already

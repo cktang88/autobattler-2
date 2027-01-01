@@ -295,6 +295,23 @@ test('a fresh pulse on the hit tick keeps the flame continuous only while aimed 
   jets.dispose()
 })
 
+test('fuel spent on launch fills just the live forward gap and shuts off on the next draw',()=>{
+  const jets=new ThermalJets(new T.Texture(),{value:.002})
+  const g=jets.mesh.geometry,from=g.getAttribute('iFrom'),to=g.getAttribute('iTo')
+  const tip=new T.Vector3(4,4,0),axis=new T.Vector3(1,0,0),plate=new T.Vector3(6,4,0)
+  jets.pointBlank(0,tip,axis,plate,.1,'inferno')
+  jets.pointBlank(0,tip,axis,plate,.1,'inferno')
+  jets.pointBlank(1,tip,axis,new T.Vector3(2,4,0),.1,'inferno')
+  jets.pointBlank(2,tip,axis,new T.Vector3(7,4,0),.1,'inferno')
+  jets.flush(.01,1)
+  assert.equal(g.instanceCount,1)
+  assert.equal(from.getX(0),tip.x)
+  assert.equal(to.getX(0),plate.x)
+  jets.flush(.035,1)
+  assert.equal(g.instanceCount,0)
+  jets.dispose()
+})
+
 test('a scattered jet reaches the moving knee between contacts and releases on shutoff',()=>{
   const jets=new ThermalJets(new T.Texture(),{value:.002})
   const g=jets.mesh.geometry, tip=g.getAttribute('iTo'), ends=g.getAttribute('iEnds')

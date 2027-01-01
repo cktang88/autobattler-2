@@ -16,10 +16,13 @@ export function shieldSection(r:ShieldFit, height:number) {
 // Position in unit-sphere space, relative to the vehicle at impact. A
 // moving vehicle carries the wave with it, even if it crosses the origin
 // of the incoming shot before the ripple finishes travelling.
-export function shieldStrike(hits: number[], offset:number, rig:ShieldFit, dx:number, dy:number, dz:number, time:number) {
+export function shieldStrike(hits: number[], offset:number, rig:ShieldFit, dx:number, dy:number, dz:number, time:number, jet=false) {
   const x=dx/shieldRadius(rig), y=(dy-shieldCenter(rig))/shieldHeight(rig), z=dz/shieldRadius(rig);
-  const length=Math.hypot(x,y,z)||1;
-  hits[offset]=x/length; hits[offset+1]=y/length; hits[offset+2]=z/length; hits[offset+3]=time;
+  // Store the angular reach in the direction's length. Repeated fuel
+  // impacts heat a small patch instead of exciting the entire dome.
+  const reach=jet ? Math.min(.55,1.45/shieldRadius(rig)) : 1;
+  const scale=reach/(Math.hypot(x,y,z)||1);
+  hits[offset]=x*scale; hits[offset+1]=y*scale; hits[offset+2]=z*scale; hits[offset+3]=time;
 }
 
 const vertexShader = /* glsl */ `
@@ -64,8 +67,9 @@ const fragmentShader = /* glsl */ `
     for(int i=0;i<4;i++){
       vec4 hit=wave[i];
       if(hit.w>=1.) continue;
-      float angle=acos(clamp(dot(p,hit.xyz),-1.,1.));
-      float life=1.-hit.w;
+      float reach=max(.01,length(hit.xyz));
+      float angle=acos(clamp(dot(p,hit.xyz)/reach,-1.,1.))/reach;
+      float life=(1.-hit.w)*sqrt(reach);
       float d=angle-(.056+2.64*hit.w*(1.43-.43*hit.w));
       float flash=gaussian(angle*5.)*gaussian(hit.w*5.);
       float fan=gaussian(d*5.2);

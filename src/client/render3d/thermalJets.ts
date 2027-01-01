@@ -256,6 +256,7 @@ function guidePacket(p:Packet, hit:Contact) {
 const attr=()=>new T.InstancedBufferAttribute(new Float32Array(4*capacity),4).setUsage(T.DynamicDrawUsage)
 const width=(d:number,bore:number)=>Math.min(1.09,bore*.93+.107*d+.014*d*Math.sqrt(d))
 const spill=(y:number,w:number)=>.28*Math.min(.8,w)*Math.max(0,1-y*.46)
+const fuelSpread=(moduleId:string)=>moduleId==='flamer'?.36:moduleId==='napalm'?.66:1
 
 export class ThermalJets {
   private geo=new T.InstancedBufferGeometry()
@@ -336,6 +337,16 @@ export class ThermalJets {
     this.to.setXYZW(i,x+dx,y+dy,z+dz,r*1.96)
     this.flow.setXYZW(i,0,0,seed,2)
     this.ends.setXYZW(i,0,0,0,spectrum)
+  }
+
+  /** A direct strike may consume all fuel between two draws. Seat only
+   * the missing interval, never a second jet or a backward stream. */
+  pointBlank(key:number,tip:T.Vector3,axis:T.Vector3,plate:T.Vector3,bore:number,moduleId:string){
+    if(this.streams.has(key))return
+    const d=temp.subVectors(plate,tip).length()
+    if(d<=.05 || d>2.7 || temp.dot(axis)<.97*d)return
+    this.contact(key,plate.x,plate.y,plate.z,axis.x,axis.z,0,plate)
+    this.packet(key,0,0,bore,tip.x,tip.y,tip.z,axis.x,axis.y,axis.z,tip,fuelSpread(moduleId),moduleId==='napalm')
   }
 
   contact(key:number,x:number,y:number,z:number,dx:number,dz:number,inset=0,plate?:T.Vector3){
@@ -567,7 +578,7 @@ export function fuelFlight(fx:Fx3D,key:number,age:number,d:number,bore:number,x:
   // The reconnaissance burner feeds a narrower, denser stream. Pulse
   // the pilot along the injector axis before the first parcel moves.
   const light=moduleId==='flamer',gel=moduleId==='napalm'
-  const spread=light?.36:gel?.66:1
+  const spread=fuelSpread(moduleId)
   if((light || gel) && muzzle && age<.001)
     fx.emitters.tongue(muzzle.x,muzzle.y,muzzle.z,dx,dy,dz,.062+1.7*bore,5,.061,pilot,.42*fx.hdr)
   thermal.packet(key,age,d,bore,x,y,z,dx,dy,dz,muzzle,spread,gel)
