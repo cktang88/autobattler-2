@@ -23,7 +23,7 @@ export class ArmorSocket {
     return this.point.copy(this.local).applyMatrix4(this.transform(rig));
   }
 
-  private bind(rig:Rig, index:number, at:Vector3) {
+  protected bind(rig:Rig, index:number, at:Vector3) {
     this.mesh=index;
     this.local.copy(at).applyMatrix4(this.transform(rig).invert());
     return this.point.copy(at);
@@ -48,6 +48,12 @@ export class ArmorSocket {
     end.copy(probe).addScaledVector(start,.39*span);
     start.multiplyScalar(-span).add(probe);
     return this.strike(rig,start,end,probe);
+  }
+
+  ray(rig:Rig,from:Vector3,aim:Vector3,reach:number) {
+    if(reach<=0)return this.bind(rig,-1,aim);
+    end.subVectors(aim,from).setLength(reach).add(aim);
+    return this.strike(rig,from,end,aim);
   }
 
   /** A deck leak vents up. A lower joint vents to its own side,
@@ -78,22 +84,19 @@ export class ArmorSocket {
 export class StatusPatch extends ArmorSocket {
   private origin?:StatusSpot;
   private last=-1;
-  private ray?:StatusSpot;
+  private source?:StatusSpot;
   emission=1;
 
   /** Give a real optical path precedence over the simulation bearing.
    * One emitter feeds the residual charge per volley. Other simultaneous
    * rays retain their individual endpoints and their own impact effects. */
-  link(rig:Rig,spot:StatusSpot,from:Vector3,aim:Vector3,reach:number) {
-    if(this.ray===spot || this.last>spot.tick || from.distanceToSquared(aim)<.0001)return false;
-    this.origin=this.ray=spot;
+  link(rig:Rig,spot:StatusSpot,socket:ArmorSocket) {
+    if(this.source===spot || this.last>spot.tick)return false;
+    this.origin=this.source=spot;
     this.last=spot.tick;
-    end.subVectors(aim,from).setLength(reach).add(aim);
-    this.strike(rig,from,end,aim);
+    this.bind(rig,socket.mesh,socket.point);
     return true;
   }
-
-  linked(spot:StatusSpot){return this.ray===spot;}
 
   contact(rig:Rig, spot:StatusSpot, height:number, detail:boolean, jammed?:SimUnit) {
     const prev=this.origin;
@@ -102,7 +105,7 @@ export class StatusPatch extends ArmorSocket {
       if((spot.tick-this.last)*DT<.35) return this.pose(rig);
     }
     this.origin=detail ? spot : undefined;
-    this.ray=undefined;
+    this.source=undefined;
     this.last=spot.tick;
     const span=Math.max(rig.L,rig.W);
     start.set(spot.x,0,spot.y).applyQuaternion(rig.root.quaternion);

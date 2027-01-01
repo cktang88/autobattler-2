@@ -113,6 +113,8 @@ interface UView {
   jam?: StatusPatch;
   impact?: { socket:ArmorSocket; time:number; radius:number };
   repairAt?: number;
+  repair?: ArmorSocket;
+  repairPending?: boolean;
   /** rig transforms are current (posed last frame); culled / hidden rigs keep stale muzzle positions */
   posed: boolean;
   /** damage smoke emitters (hull-local points + look), built on first damage */
@@ -1847,10 +1849,12 @@ export class FieldView3D implements BattleView {
       if (!u.paraSpot) v.shock=undefined;
       if (!u.disarm) v.jam=undefined;
       if (!sk) v.frost=undefined;
-      if (v.repairAt!==undefined && this.time-v.repairAt>=.22) v.repairAt=undefined;
+      if (v.repairAt!==undefined && this.time-v.repairAt>=.22) {
+        v.repairAt=undefined; v.repair=undefined; v.repairPending=false;
+      }
       // A queued optical discharge needs both final poses to identify
       // the exact struck plate before the persistent status is drawn.
-      if (detail && (u.paraSpot || (sk && u.slowSpot)))
+      if (v.repairPending || (detail && (u.paraSpot || (sk && u.slowSpot))))
         this.afterPose.push(()=>this.localizedStatus(u,v,detail,sk,dt));
       else if (u.paraSpot || sk || u.disarm || v.repairAt!==undefined || (detail && v.impact && u.hitFlash>0))
         this.localizedStatus(u,v,detail,sk,dt);
@@ -1910,12 +1914,16 @@ export class FieldView3D implements BattleView {
     if(hit && light && !u.localHit && u.hitFlash>0 && this.time-hit.time<.24)
       light.set(hit.socket.pose(rig),'impact',hit.radius,fx.hdr*u.hitFlash*u.hitFlash);
     if(v.repairAt!==undefined){
-      const pts=v.dmg??=this.dmgPoints(u,rig);
-      const site=pts[0];
-      if(!site.socket && detail)(site.socket=new ArmorSocket()).seam(rig,site);
-      const p=site.socket?.pose(rig) ?? _v3.set(site.x,site.y,site.z).applyQuaternion(rig.root.quaternion).add(rig.root.position);
+      let p=v.repair?.pose(rig);
+      if(!p){
+        // Area repairs and self-repair have no incident ray. Service
+        // the same access point that emits smoke at low health.
+        const site=(v.dmg??=this.dmgPoints(u,rig))[0];
+        if(!site.socket && detail)(site.socket=new ArmorSocket()).seam(rig,site);
+        p=site.socket?.pose(rig) ?? _v3.set(site.x,site.y,site.z).applyQuaternion(rig.root.quaternion).add(rig.root.position);
+      }
       light?.set(p,'repair',.55,(1-(this.time-v.repairAt)/.22)*fx.hdr);
-      if(v.repairAt===this.time)fx.heal(p.x,p.y,p.z);
+      if(v.repairPending){fx.heal(p.x,p.y,p.z); v.repairPending=false;}
     }
   }
 
@@ -3252,7 +3260,7 @@ export class FieldView3D implements BattleView {
 
   /** A shot from (x1, y1) that the sim ends on a unit's centre (x2, y2): where it is drawn to end (that unit's shield
    *  bubble or hull side facing the shooter). Remembers the origin for the 'hit' that follows. */
-  private shotEnd(x1: number, y1: number, x2: number, y2: number, byId: Map<number, SimUnit>, target?: number): { x: number; y: number; target?: number } {
+  private shotEnd(x1: number, y1: number, x2: number, y2: number, byId: Map<number, SimUnit>, target?: number, repair=false): { x: number; y: number; target?: number } {
     // A fast-moving target can cross its old position between queued
     // ticks. Only untracked contacts (e.g. rail endpoints) need a search.
     let best = 0.3 * 0.3, t = target===undefined ? undefined : byId.get(target);
@@ -3263,7 +3271,7 @@ export class FieldView3D implements BattleView {
     // the model is drawn interpolated (a tick behind the sim): end on it, not where the sim already has it
     const c = this.drawnAt(t);
     const d = Math.hypot(x1 - c.x, y1 - c.y);
-    const r = contactRadius(t, v.rig);
+    const r = repair && v.rig.S>=4 ? Math.min(v.rig.L,v.rig.W)*.42 : contactRadius(t, v.rig);
     if (d <= r) return { ...c, target: t.id };
     return { x: c.x + ((x1 - c.x) / d) * r, y: c.y + ((y1 - c.y) / d) * r, target: t.id };
   }
@@ -3279,7 +3287,10 @@ export class FieldView3D implements BattleView {
       const offsetY = aimHeight(view.rig);
       const shock=victim.paraSpot?.moduleId===moduleId;
       const spot=shock ? victim.paraSpot : victim.slowSpot?.moduleId===moduleId ? victim.slowSpot : undefined;
-      let linked:StatusPatch|undefined;
+      const def=view.rig.S>=4 ? MODULE_BY_ID.get(moduleId) : undefined;
+      const healing=!!def?.heal;
+      const disabling=def?.stun || def?.slow || def?.disarm;
+      let terminal:ArmorSocket|undefined;
       const point = new THREE.Vector3();
       let depth=0, sampled=-1;
       return from => {
@@ -3297,14 +3308,24 @@ export class FieldView3D implements BattleView {
         // along the current bore on intermediate display frames.
         // Shields and distant vehicles retain the analytic contact.
         const span = Math.min(rig.L,rig.W);
-        if (victim.shield>0 || victim.auraShield>0 || rig.inFormation || span*this.cam.k < 72) return point;
-        if(spot && !victim.cloaked){
-          if(sampled<0 && !linked){
-            const patch=shock ? (view.shock??=new StatusPatch()) : (view.frost??=new StatusPatch());
-            if(patch.link(rig,spot,from,point,span*.58))linked=patch;
+        const distant=rig.inFormation || span*this.cam.k<72;
+        if (!healing && (victim.shield>0 || victim.auraShield>0)) return point;
+        // Each ray needs its own endpoint, even when only one of several
+        // beams feeds the residual effect. A clear line through the legs
+        // uses the closest plate instead of terminating in empty air.
+        if((healing || (disabling && !distant)) && !victim.cloaked){
+          if(!terminal){
+            terminal=new ArmorSocket();
+            terminal.ray(rig,from,point,distant ? 0 : span*.58);
+            if(healing && view.repairPending && !view.repair)view.repair=terminal;
+            if(spot){
+              const patch=shock ? (view.shock??=new StatusPatch()) : (view.frost??=new StatusPatch());
+              patch.link(rig,spot,terminal);
+            }
           }
-          if(linked?.linked(spot))return point.copy(linked.pose(rig));
+          return point.copy(terminal.pose(rig));
         }
+        if(distant)return point;
         if (sampled!==this.curTick) {
           sampled=this.curTick;
           depth=beamSurface(rig.tpl.solids,rig,from,point,span*.58);
@@ -3408,7 +3429,7 @@ export class FieldView3D implements BattleView {
             e.target===undefined ? GUN_H : this.unitHeight(e.target,byId),e.y2,3)) break;
         const sx = m ? m.x : e.x1, sz = m ? m.z : e.y1;
         // stop on the target's hull side / shield bubble, not inside the model (its impact flare would be hidden)
-        const end = this.shotEnd(sx, sz, e.x2, e.y2, byId, e.target);
+        const end = this.shotEnd(sx, sz, e.x2, e.y2, byId, e.target, st.fam==='heal');
         const by = end.target === undefined ? this.aimHeightAt(e.x2, e.y2, byId, e.side) : this.unitHeight(end.target, byId);
         const col = _col.set(bs.color).clone();
         let w = bs.w * (0.7 + st.s * 0.8) * st.trace, life = bs.life;
@@ -3908,10 +3929,10 @@ export class FieldView3D implements BattleView {
         // culled / never-drawn rigs keep a stale (or origin) transform: only units drawn last frame sparkle
         if (v) {
           v.healT = this.time;
-          if (v.posed && Math.random()<.5) {
-            if (v.rig.S>=4) v.repairAt=this.time;
-            else fx.heal(v.rig.root.position.x,v.rig.root.position.y+v.rig.height*.5,v.rig.root.position.z);
-          }
+          if (v.rig.S>=4) {
+            v.repairAt=this.time; v.repair=undefined; v.repairPending=true;
+          } else if (v.posed && Math.random()<.5)
+            fx.heal(v.rig.root.position.x,v.rig.root.position.y+v.rig.height*.5,v.rig.root.position.z);
         }
         break;
       }

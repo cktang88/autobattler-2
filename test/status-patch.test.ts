@@ -33,10 +33,13 @@ const spot={x:1,y:0,tick:8,moduleId:'stungun',top:false};
 test('a bolt and its residual charge share one struck plate through movement and camera cuts',ctx=>{
   const {rig}=scene(ctx), patch=new StatusPatch();
   const origin=new Vector3(40,1,36), aim=new Vector3(28,4,36);
-  assert.ok(patch.link(rig,spot,origin,aim,5));
+  const socket=new ArmorSocket();
+  socket.ray(rig,origin,aim,5);
+  assert.ok(patch.link(rig,spot,socket));
   assert.ok(patch.mesh>=0);
   const at=patch.point.clone(), matrix=new Matrix4();
-  assert.ok(!patch.link(rig,spot,new Vector3(12,13,30),aim,5),'a second shooter stole the same volley');
+  socket.ray(rig,new Vector3(12,13,30),aim,5);
+  assert.ok(!patch.link(rig,spot,socket),'a second shooter stole the same volley');
   assert.ok(patch.contact(rig,spot,4,true).distanceTo(at)<1e-6);
   rig.meshMatrix(patch.mesh,matrix);
   const local=at.applyMatrix4(matrix.invert());
@@ -68,6 +71,47 @@ test('disarm selects the live receiver in a sparse loadout, engine leaks stay on
   assert.ok(engine.mesh>=0 && rig.tpl.solids.owner[engine.mesh]===-1);
   assert.ok(p.y>rig.height*.65,'the rear vent should be exposed above the waist');
   assert.ok(p.distanceTo(jam.point)>1);
+});
+
+test('repair beams and sparks meet on armor under the shield and passive repairs use the engine',ctx=>{
+  const {rig,u}=scene(ctx);
+  const sparks:Vector3[]=[];
+  const actor={rig,posed:true,repairPending:true,repairAt:2,repair:undefined as ArmorSocket|undefined};
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    time:2,cam:{k:56},shotFrom:new Map(),curU:new Map(),prevU:new Map(),bu:new Map([[u.id,actor]]),
+    fx:{lod:1,hdr:1,heal:(...xyz:[number,number,number])=>sparks.push(new Vector3(...xyz))},
+  });
+  const units=new Map([[u.id,u]]);
+  u.shield=u.maxShield=1000;
+  const end=view.shotEnd(40,36,u.x,u.y,units,u.id,true);
+  const contact=view.armorContact(end,units,'repair');
+  const p=contact(new Vector3(40,1,36)).clone();
+  assert.ok(actor.repair && actor.repair.mesh>=0);
+  view.localizedStatus(u,actor,true,0,.05);
+  view.localizedStatus(u,actor,true,0,0);
+  assert.equal(sparks.length,1,'a paused renderer must not replay the heal');
+  assert.ok(sparks[0].distanceTo(p)<1e-5);
+  actor.repair=undefined;
+  actor.repairPending=true;
+  view.localizedStatus(u,actor,true,0,.05);
+  assert.ok(sparks[1].y>rig.height*.65 && sparks[1].distanceTo(p)>1);
+});
+
+test('concurrent slow and disarm beams never terminate between a Titan’s legs',ctx=>{
+  const {rig,u}=scene(ctx);
+  const actor={rig,posed:true,frost:undefined as StatusPatch|undefined};
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    cam:{k:56},shotFrom:new Map(),curU:new Map(),prevU:new Map(),bu:new Map([[u.id,actor]]),
+  });
+  const units=new Map([[u.id,u]]);
+  u.slowSpot={...spot,moduleId:'slowbeam'};
+  for(const [id,z] of [['slowbeam',34],['slowbeam',39],['disarm',36]] as const){
+    const aim=view.shotEnd(40,z,u.x,u.y,units,u.id);
+    const p=view.armorContact(aim,units,id)(new Vector3(40,.44,z));
+    const socket=new ArmorSocket();
+    assert.ok(socket.near(rig,p).distanceTo(p)<1e-5 && socket.mesh>=0);
+    if(z===34)assert.ok(actor.frost && actor.frost.point.distanceTo(p)<1e-5);
+  }
 });
 
 test('simultaneous failures have independent particle sources and pooled rigs lose their glow',ctx=>{
