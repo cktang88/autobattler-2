@@ -2,7 +2,40 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Color, Vector3, type Mesh, type InstancedBufferGeometry} from 'three';
 import {BeamChannels, BeamProfile, fieldOnly} from '../src/client/render3d/beamChannels.ts';
-import {irisCatch} from '../src/client/render3d/fieldOptics.ts';
+import {irisCatch,voidArrival} from '../src/client/render3d/fieldOptics.ts';
+
+test('one collapse at the moving receiver as the void pulse arrives, none on a field or masked path',()=>{
+  for(const mode of ['open','shield','blocked','lost','live'] as const){
+    const fx=new BeamChannels({value:.002});
+    const plate=new Vector3(7,3,1);
+    let strikes=0, scars=0, clear=true;
+    const advance=(dt:number)=>fx.update(dt,1,undefined,undefined,(from,to,size)=>{
+      assert.ok(Math.abs(size-1.2)<1e-6);
+      assert.ok(to.equals(plate) && from.equals(new Vector3(1,2,0)));
+      strikes++;
+    });
+    fx.ignite(1,2,0,6,2,0,new Color(),.22,.225,1.8,undefined,{
+      profile:BeamProfile.Void,aperture:.11,focusScale:.8,output:2.25,
+      contact:(_,arrival)=>{if(arrival)scars++;return plate;},
+      tail:.29,openEnd:mode==='open',intercepted:mode==='shield',blocked:()=>!clear,
+    });
+    advance(.018);
+    advance(voidArrival-.021);
+    advance(0);
+    assert.equal(strikes,0);
+    assert.equal(scars,0);
+    if(mode==='lost')fx.clear();
+    if(mode==='blocked')clear=false;
+    plate.x+=.18;
+    advance(.037);
+    const expected=mode==='live'?1:0;
+    assert.equal(strikes,expected);
+    for(const dt of [0,.017,.054,.18,.38])advance(dt);
+    assert.equal(strikes,expected);
+    assert.equal(scars,expected);
+    fx.dispose();
+  }
+});
 
 test('tractor gets one quick double return and the siphon receives a slower stream',()=>{
   for(const tractor of [false,true]){

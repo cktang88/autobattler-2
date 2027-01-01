@@ -4,7 +4,7 @@ import * as T from 'three';
 import { CutterSpray } from './cutterSpray.ts';
 import { focusShader } from './focusPlasma.ts';
 import { projectorShader } from './beamOptics.ts';
-import { fieldShader, irisCatch } from './fieldOptics.ts';
+import { fieldShader, irisCatch, voidArrival } from './fieldOptics.ts';
 import { chargedWidth } from './beamGauge.ts';
 import { uploadPrefix } from './upload.ts';
 
@@ -47,7 +47,7 @@ export interface BeamOptions {
   /** Only repeating emitters have a key. Split rays remain independent. */
   key?: number;
   target?: number;
-  contact?: (from:T.Vector3) => T.Vector3 | null;
+  contact?: (from:T.Vector3,collapse?:boolean) => T.Vector3 | null;
   interval?: number;
   tail?: number;
 }
@@ -268,7 +268,7 @@ const fragment = /* glsl */ `
       if(family>=8.) {
         light=fieldPath(family,dye,x,y,age,phase,power,coverage,macro,aa,vHalo);
       } else if(family==4.) {
-        light=voidWake(x,y,age/.108,age,phase,aa,macro,dye,power,vPower.y*vHalo);
+        light=voidWake(x,y,age,phase,aa,macro,dye,power,vPower.y*vHalo);
       } else if (family==0. || family==5.) {
         float t = age / .078;
         if (t-x>.72) discard;
@@ -315,6 +315,9 @@ const fragment = /* glsl */ `
         float line=gauss(a*31.)*gauss(b*3.7);
         light*=.71;
         light+=tint*(.41+.64*pump)*line*(1.-cool);
+      } else if(hit && family==4.){
+        vec2 axis=dot(vAxis,vAxis)>.5 ? vAxis : vec2(1.,0.);
+        light+=voidContact(uv,axis,age,phase,vHalo);
       } else if (hit) {
         // Brief anisotropic ejecta flash. Its direction is fixed per shot.
         vec2 axis = vec2(cos(phase),sin(phase));
@@ -427,7 +430,8 @@ export class BeamChannels {
 
   update(dt:number, hdr:number,
          burn?:(a:T.Vector3,b:T.Vector3,charge:number,strength:number,vent:boolean,size:number,twin:T.Vector3)=>void,
-         illuminate?:ProjectorLight) {
+         illuminate?:ProjectorLight,
+         collapse?:(a:T.Vector3,b:T.Vector3,size:number)=>void) {
     let n=0;
     this.heat.clear();
     const [a,b,color,power,phase,optic] = this.streams;
@@ -456,7 +460,9 @@ export class BeamChannels {
       this.active[n] = f;
       const tip = left > 0 && f.emitter?.();
       if (tip) f.a.copy(tip);
-      const end = contact?.(f.a);
+      const strikeVoid=profile===BeamProfile.Void && lastAge<voidArrival && f.age>=voidArrival &&
+        !f.options.openEnd && !f.options.intercepted;
+      const end = contact?.(f.a,strikeVoid);
       if (end) f.b.copy(end);
       if (left>0 && f.options.occluded?.(f.a,f.b)) { this.unlink(f); continue; }
       const sustain = interval ? .085 : f.life*.62;
@@ -466,12 +472,14 @@ export class BeamChannels {
       const shaft = rise * envelope * (1+.34*peak);
       const mist = fade(left/(sustain*.78)) * rise;
       const cool = tail ? fade(-left/tail) : 0;
-      const arrival=profile===BeamProfile.Void ? .108 : profile===BeamProfile.Pulse || profile===BeamProfile.Prism ? .078 : 0;
-      const strike=arrival ? .22+.13*peak+.78*fade((f.age-arrival+.035)/.042) : 1;
+      const arrival=profile===BeamProfile.Void ? voidArrival : profile===BeamProfile.Pulse || profile===BeamProfile.Prism ? .078 : 0;
+      const strike=profile===BeamProfile.Void ? .086+.86*fade((f.age-arrival+.042)/.047) :
+        arrival ? .22+.13*peak+.78*fade((f.age-arrival+.035)/.042) : 1;
       const hit = f.options.openEnd ? 0 :
         strike*(.91+.68*Math.exp(-Math.abs(f.age-(arrival||.042))*27))*(tail ? 1-cool : envelope);
       f.focus += (level-f.focus)*(1-Math.exp(-step*22));
       const size=f.options.focusScale??1;
+      if(strikeVoid)collapse?.(f.a,f.b,size*Math.sqrt(f.options.output??1));
       const twin=(left>0 && f.options.twin?.(this.other))||f.a;
       const paired=twin.distanceToSquared(f.a)>1e-9;
       if (profile===BeamProfile.Focus && (!f.options.intercepted || paired)) {

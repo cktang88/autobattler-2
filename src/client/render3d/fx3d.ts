@@ -2024,13 +2024,15 @@ export class Fx3D {
       this.spill(ax,ay,az,size,.085,spill,this.hdr*.23);
       this.lights.pulse(this.eye,ax,ay+.06,az,size,.105,color,.56*this.hdr);
     }
+    // A void pilot threads the target before the pressure front arrives.
+    // Delay both its reflected light and the ejected metal until collapse.
+    if(options.profile===BeamProfile.Void && !options.intercepted)return;
     this.spill(bx,by,bz,size*1.56,.17,spill,this.hdr*(.27+scatter*.18));
     this.lights.pulse(this.eye,bx,by+.12,bz,size*1.45,.19,color,.83*this.hdr);
     if (!options.tail || options.intercepted || fieldOnly(options.profile)) return;
     // A cutting spot ejects a fan of incandescent droplets back along
     // the incident axis. Let the larger fragments cool in free fall.
-    const hot = options.profile===BeamProfile.Thermal ? .52 :
-      options.profile===BeamProfile.Void ? .81*(options.focusScale??1) : 0;
+    const hot = options.profile===BeamProfile.Thermal ? .52 : 0;
     const n = this.lodN((options.interval ? 2 : 5) + hot*9);
     const scale = .76 + .38*hot, wind = R(-1.8,1.8)*hot;
     for (let i=0;i<n;i++) {
@@ -2050,6 +2052,33 @@ export class Fx3D {
         lift,dz/range*.82+this.windZ,R(.37,.72),.092,.41+.53*hot,R(-.92,.92),1.9,.48,2,RAMPS.smokeLight);
     }
   }
+
+  // A violet collapse on the receiving face pulls ionized debris inward.
+  // Dense metal carries on out of the plate and falls under gravity.
+  private readonly voidStrike=(a:THREE.Vector3,b:THREE.Vector3,size:number)=>{
+    const k=clamp(size,.32,1.68), h=this.hdr*Math.sqrt(k);
+    const inv=1/Math.max(.001,a.distanceTo(b));
+    const dx=(a.x-b.x)*inv,dy=(a.y-b.y)*inv,dz=(a.z-b.z)*inv;
+    const x=b.x+.052*dx,y=b.y+.052*dy,z=b.z+.052*dz;
+    this.lights.pulse(this.eye,x+.25*dx,y+.25*dy,z+.25*dz,2.06*k,.139,0xaf8cff,1.72*h);
+    this.spill(x,y,z,2.14*k,.19,RAMPS.violetSpill,.51*h);
+    this.air?.add(x,y,z,.53*k,1.08*h);
+    const count=this.lodN(14*k);
+    for(let i=0;i<count;i++){
+      const depth=R(.82,4.1)*k,side=R(-3.71,3.71)*k;
+      const vx=depth*dx-side*dz,vz=depth*dz+side*dx;
+      if(i%3){
+        const life=R(.068,.126),vy=Math.max(-y/life,depth*dy+R(-3.5,4.9)*k);
+        this.add.emit(x+life*vx,y+life*vy,z+life*vz,-vx,-vy,-vz,life,
+          .038*k,.014*k,0,0,0,3,RAMPS.gravity,h*1.34);
+      }else{
+        this.add.emit(x,y,z,vx,depth*dy+R(.53,4.17),vz,R(.24,.49),
+          .053*k,.012*k,0,1.29,-13,3,RAMPS.molten,h);
+      }
+    }
+    if(this.lod>.44)this.alpha.emit(x,y,z,this.windX+.71*dx,1.43,this.windZ+.71*dz,
+      .55,.12*k,.82*k,R(-1.4,1.4),1.37,.42,2,RAMPS.smokeLight);
+  };
 
   // The pressure jet lights its own hood and adjacent armor. A paired
   // assembly shares one lamp and leaves the second free for the cut.
@@ -3384,7 +3413,7 @@ export class Fx3D {
       }
     }
     this.thermal.flush(this.time,this.hdr);
-    this.channels.update(dt, this.hdr, this.cutter,this.projector);
+    this.channels.update(dt, this.hdr, this.cutter,this.projector,this.voidStrike);
     this.add.update(dt);
     this.fire.update(dt);
     this.alpha.update(dt);

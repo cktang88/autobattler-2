@@ -3841,7 +3841,7 @@ export class FieldView3D implements BattleView {
       let remnant:ArmorSocket|undefined;
       const point = new THREE.Vector3();
       let depth=0, sampled=-1;
-      return from => {
+      return (from,collapse=false) => {
         if(!victim.alive && onArmor && this.opticalBodies?.get(view.rig)===target) {
           // Take a private copy. The shooter's next acquisition may reuse
           // its plate lock while this contact is still cooling on the wreck.
@@ -3885,6 +3885,7 @@ export class FieldView3D implements BattleView {
         // beams feeds the residual effect. A clear line through the legs
         // uses the closest plate instead of terminating in empty air.
         if((healing || (rig.S>=4 && !distant)) && !victim.cloaked){
+          const first=!linked;
           if(!linked){
             linked=true;
             if(!terminal && !distant && !healing)terminal=exposedPlate(rig,from,ceiling);
@@ -3899,14 +3900,19 @@ export class FieldView3D implements BattleView {
                 (view.frost??=new StatusPatch());
               patch.link(rig,spot,terminal,feed);
             }
+          }
+          point.copy(terminal!.pose(rig));
+          // The pilot illuminates the plate. Only the arriving pressure
+          // front can put a crater in it.
+          if(def?.pctHp ? collapse : first){
             const radius=def && !distant && victim.alive && opticalScar(def,victim.maxHp,focus);
             if(radius){
               const damage=view.damage??=new HullDamage();
-              damage.strike(rig,terminal,this.rt*DT,radius,true);
+              damage.strike(rig,terminal!,this.rt*DT,radius,true);
               rig.scars=damage.marks;
             }
           }
-          return point.copy(terminal!.pose(rig));
+          return point;
         }
         if(distant)return point;
         if (sampled!==this.curTick) {
@@ -4268,7 +4274,7 @@ export class FieldView3D implements BattleView {
             case 'gravity': break;
             case 'leech': fx.burnHit(hx, hy, hz, strike, 0.6); break;
             case 'prism': fx.burnHit(hx, hy, hz, strike * 0.6, 0.5); break;
-            case 'void': fx.beamMotes(x, y, z, hx, hy, hz, RAMPS.gravity, 5); break;
+            case 'void': break; // the packet releases metal on arrival
             case 'entropy': fx.beamMotes(x, y, z, hx, hy, hz, RAMPS.jam, 3); fx.burnHit(hx, hy, hz, strike, 0.5); break;
             case 'plasma': break; // the continuous column carries its own moving gas
             default: break;

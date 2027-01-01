@@ -2,6 +2,9 @@
 // drawing more energy back while its lock holds. The hot return at
 // the physical iris uses the very same clock as the moving packets.
 const tugTime=.082, drainTime=.158, drainCycle=.2;
+// Keep the travelling ion front, optical collapse and the first hot
+// metal in phase even when the presentation skips over the exact frame.
+export const voidArrival=.108;
 export function irisCatch(age:number,tractor:boolean) {
   const dt=age-(tractor?tugTime:drainTime);
   if(dt<-.032)return 0;
@@ -97,8 +100,10 @@ vec3 fieldPath(float id, vec3 dye, float x, float y, float age, float seed,
 // A void discharge has a violet penumbra and a pressure wake with a
 // blue forward edge. It flashes along the full path at release. The
 // compressive wave travels down the ionized channel after the flash.
-vec3 voidWake(float x,float y,float t,float age,float seed,float aa,float macro,
+vec3 voidWake(float x,float y,float age,float seed,float aa,float macro,
               vec3 dye,float power,float mist) {
+  float t=age/${voidArrival};
+  y*=1.+.38*macro*(1.-smoothstep(.025,.28,x));
   float front=gauss((t-x)*9.6);
   float wake=smoothstep(-.11,.06,t-x)*(1.-smoothstep(.13,.69,t-x));
   float shock=sin(x*26.-age*41.+seed)*sin(x*12.-age*18.+seed);
@@ -111,5 +116,27 @@ vec3 voidWake(float x,float y,float t,float age,float seed,float aa,float macro,
   vec3 bolt=white*core*(.52+1.41*front+.72*wake);
   bolt+=mix(dye,blue,front)*skin*aa*(.31+.63*wake+1.43*front);
   return (bolt*power+dye*haze*mist*(.173+.46*front))*(1.-smoothstep(.36,.72,t-x));
+}
+
+// The first pressure wave pinches inward across the struck face. A
+// much shorter white transverse flash exposes the spall at collapse.
+vec3 voidContact(vec2 p,vec2 axis,float age,float seed,float haze) {
+  float t=age-${voidArrival};
+  if(t<-.084 || t>.166)return vec3(0.);
+  float a=dot(p,axis), b=dot(p,vec2(-axis.y,axis.x));
+  float shock=gauss(t*40.);
+  float drag=gauss((t+.028)*25.);
+  float retreat=clamp(-t*16.,0.,1.);
+  float tear=sin(37.*a+seed+8.*b)*sin(21.*b-68.*t+seed);
+  float r=length(vec2(1.68*a,b));
+  float crest=gauss((r-.12-.44*retreat-.052*tear)*17.);
+  float sheet=gauss((a+.04-.14*retreat)*34.)*gauss(b*2.76);
+  float pinch=gauss((b-.17*a)*9.)*gauss((a+.13)*5.);
+  vec3 white=vec3(.92,.86,1.);
+  vec3 violet=vec3(.54,.037,1.);
+  vec3 lobe=violet*(.64+.52*tear)*crest*drag*haze;
+  lobe+=white*(1.48*sheet+.72*pinch)*shock;
+  lobe+=mix(violet,white,.46)*gauss(r*5.)*gauss((t-.023)*18.)*haze;
+  return lobe;
 }
 `;
