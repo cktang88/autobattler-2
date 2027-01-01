@@ -408,6 +408,7 @@ export class Rig {
   /** Per-airframe copies. A bay follows the simulation's home rearm
    * gate, independent of the cooldown on any other aircraft. */
   private bayPayload?: THREE.Object3D[];
+  private readonly poseLinks?: () => void;
 
   constructor(tpl: Template) {
     this.tpl = tpl;
@@ -430,6 +431,7 @@ export class Rig {
     });
     const map = new Map<THREE.Object3D, THREE.Object3D>();
     tpl.nodes.forEach((n, i) => { const o = this.objs[i]; if (o) map.set(n.src, o); });
+    this.poseLinks = u.linkage?.bind(node => map.get(node)!);
     this.all = u.turrets.map((tu) => ({
       ...tu,
       yaw: map.get(tu.yaw) as THREE.Group, pitch: map.get(tu.pitch) as THREE.Group, recoil: map.get(tu.recoil) as THREE.Group,
@@ -858,6 +860,7 @@ export class Rig {
     const tpl = this.tpl;
     for (const i of tpl.dynOrder) {
       const n = tpl.nodes[i], o = this.objs[i]!;
+      if (n.src === tpl.unit.linkage) this.poseLinks!();
       const order=this.lays.size && this.lays.get(o as THREE.Group);
       if (order) {
         const parent=n.parent===0 ? rm : tpl.nodes[n.parent].dyn
@@ -1347,6 +1350,12 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
   });
 
   // animated gear: nodes whose local matrix changes under animate()
+  // Unlike running gear, the lift links can hold still for a whole
+  // walking cycle. Their pose depends on the live per-instance barrel.
+  if (unit.linkage) for (const part of [unit.linkage, ...unit.linkage.children]) {
+    const node = nodes[index.get(part)!];
+    node.live = node.dyn = true;
+  }
   const snap = (): number[][] => nodes.map((n) => { if (n.src.matrixAutoUpdate) n.src.updateMatrix(); return Array.from(n.src.matrix.elements); });
   unit.animate(0, 0, 0);
   const rest = snap();

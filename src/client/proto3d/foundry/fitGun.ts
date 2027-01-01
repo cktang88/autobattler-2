@@ -3,6 +3,16 @@ import type { Turret } from '../weapons3d.ts';
 
 export type GunCast = (key:string,source:T.Group,parent:T.Group,x:number,y:number,z:number)=>void;
 
+// Bring the complete gun back over its pitch bearing. fitGun separates
+// the source into rigid sections, including spinning barrels and payloads.
+// Give each the same datum and move its locators by exactly that amount.
+export function balancePackage(gun:T.Group,offset:number) {
+  if(!offset)return;
+  gun.traverse(o=>{
+    if(o instanceof T.Group || o.name==='muzzle')o.position.x-=offset;
+  });
+}
+
 export function fitGun(t:Turret,index:number,gun:T.Group,bake:GunCast,length:number,breadth:number,chassis:string,tool=false) {
   const {pitch,recoil}=t;
   // The assembled length and diameter are independent. Read both

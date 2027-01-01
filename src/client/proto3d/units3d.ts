@@ -1,6 +1,8 @@
 import { foundryEnabled } from '../foundry-mode.ts';
 import { buildFoundryUnit } from './foundry/index.ts';
 import { geoDetail } from './geo.ts';
+import type { GunLinkage } from './gunLinkage.ts';
+export { GunLinkage } from './gunLinkage.ts';
 // Procedural 3D unit assembly from a Design: mobility stance -> chassis builder (chassis/registry.ts) -> running gear ->
 // turrets at mountOffsets(). See chassis/registry.ts for the builder architecture and conventions.
 // Unit-local frame: +X = forward, +Y = up, +Z = right (sim +y). 1 unit = 1 cell (5 m).
@@ -36,6 +38,8 @@ export interface Unit3D {
   design: Design;
   team: 0 | 1;
   turrets: Turret[];
+  /** Driven links that follow the final weapon pose, including recoil. */
+  linkage?: GunLinkage;
   L: number; W: number; S: number;
   flying: boolean;
   /** per-frame idle/locomotion animation (t = seconds, moving 0..1, dir = travel direction in the hull frame, rad) */
