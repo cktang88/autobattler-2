@@ -2,6 +2,7 @@ import { makeShell, type Frame, type Point, type Surface } from './hulls.ts';
 import { rotaryTools } from './rotaryTools.ts';
 import { slide } from './actuator.ts';
 import { viperBearing } from './viperMount.ts';
+import { strategicBearing } from './strategicMount.ts';
 import { collar, turn, type Bench } from './storeMachining.ts';
 import type { AirframeTools } from './aviation.ts';
 
@@ -68,14 +69,15 @@ export function flightSleeve(t:Bench,id:string,gun:string,y:number,z:number,r:nu
  * including the retreat of the breech when the gun looks up. */
 export function ventralBearing(id:string, hang:number, height:number, breadth:number, far:boolean) {
   if(id==='gunship')return viperBearing(hang,height,breadth,far);
-  if (!['drone','heavyheli','strategic','superfortress'].includes(id)) return;
+  if(id==='strategic')return strategicBearing(hang,height,breadth,far);
+  if (!['drone','heavyheli','superfortress'].includes(id)) return;
   const {tools,finish}=makeShell(far);
   const {pod,shaft}=rotaryTools(tools,far);
   const {disc,loft,attach}=tools;
   const h=height/breadth, seat=hang*h, y=seat-.018*h;
-  const light=id==='drone', swept=id==='strategic', transport=id==='superfortress';
+  const light=id==='drone', transport=id==='superfortress';
   const n=far?10:20;
-  const r=light?.399:swept?.437:.411;
+  const r=light?.399:.411;
   if(light){
     // The elevation drive needs more than just a clear bore. Undercut
     // the front of the *moving* thrust washer. The upper receiver can
@@ -118,37 +120,6 @@ export function ventralBearing(id:string, hang:number, height:number, breadth:nu
       shaft('trim',p(.51),p(.58),width,side,8);
       roller('steel',a[0],a[1],.33,a[2]+width*.52,width*1.43);
     };
-    if(swept){
-      // Low chine running back under the bomber's wedge nose. The
-      // access panel follows the taper, including a flush trunnion cap.
-      const nose=.229+.881*seat;
-      const cheek:Frame[]=[[-.471,y*.652,y*.733,.026,.302],[-.307,y*.163,y*.924,.053,.345],
-        [-.122,-.096,y*1.012,.064,.361],[.07,-.139,y*1.013,.072,.352],
-        [.332*nose,-.091,y*.896,.056,.347],[.738*nose,y*.129,y*.624,.043,.325],
-        [nose,y*.282,y*.342,.021,.301]];
-      pod('steel',cheek,side,.45,far?6:10);
-      loft('armor',[[-.369,y*.644,y*.771,.025,.386],[-.13,.014,y*.937,.052,.414],
-        [.134,-.068,y*.913,.064,.409],[.569*nose,-.007,y*.686,.052,.389],
-        [.908*nose,y*.256,y*.401,.031,.332]],side,.21);
-      if(far)continue;
-      // An inclined cold-air slot below the outer inspection panel.
-      loft('recess',[[.149,y*.164,y*.407,.017,.465],[.412*nose,y*.176,y*.419,.021,.449],
-        [.76*nose,y*.281,y*.347,.012,.393]],side,.19);
-      const shutter=makeShell(false);
-      shutter.tools.loft('steel',[[.162,y*.176,y*.383,.009,.482],[.437*nose,y*.194,y*.39,.011,.467],
-        [.699*nose,y*.284,y*.343,.008,.43]],side,.29);
-      attach(slide(shutter.finish(),'vent',-.042,.122*y,side*.008));
-      cap(.125,.448);
-      // A separate heel plate, a folded rim and a bright inspection
-      // pin carry the rake of the airframe down to the pivot.
-      loft('steel',[[-.337,.56*y,.733*y,.024,.401],[-.192,.216*y,.887*y,.036,.454],
-        [-.121,.258*y,.853*y,.031,.461],[.065,.668*y,.746*y,.016,.467]],side,.234);
-      shaft('trim',[-.05,y*.775,.485],[.388*nose,y*.669,.458],.012,side,7);
-      shaft('steel',[.135,-.039,.453],[.679*nose,.164*y,.406],.026,side,9,.014);
-      roller('recess',-.181,y*.494,.422,.491,.061,12);
-      roller('trim',-.181,y*.494,.491,.498,.032,6);
-      continue;
-    }
     if(id==='heavyheli'){
       // Valkyrie. A forked rear casting takes the load out to the two
       // nacelle bearings. The feed drum sits behind a forward bash guard.
