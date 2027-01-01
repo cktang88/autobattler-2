@@ -132,6 +132,8 @@ interface ClosingMotor {
 /** per-unit presentation state */
 interface UView {
   rig: Rig;
+  /** Interpolated station angles, overwritten before every pose. */
+  headings?: number[];
   motion?: ImpactMotion;
   posePass?: number;
   gunOnly?:boolean;
@@ -257,6 +259,8 @@ function flightShieldDistance(rig:Rig, rec:ProjRec) {
  *  x, z: drawn centre; ca, sa: facing; cx, cz: box centre offset (unit-local, x forward); hx, hz: half extents; y0, y1: base
  *  and top heights (world). */
 interface HullBox { x: number; z: number; ca: number; sa: number; cx: number; cz: number; hx: number; hz: number; y0: number; y1: number }
+interface HullCells { tick:number; count:number; cells:Map<number,SimUnit[]> }
+const contactReach=(rig:Rig)=>Math.max(rig.L,rig.W)*.75+1.5;
 /** where a round struck a hull (world x, height y, world z), its travel direction on the ground (nx, nz) and the unit;
  *  top: it came down on the roof */
 interface Impact { plate?:ArmorSocket; shield?:true; fuelKey?: number; x: number; y: number; z: number; nx: number; nz: number; slope?: number; unit: number; top: boolean }
@@ -743,7 +747,9 @@ export class FieldView3D implements BattleView {
   private deployUsed: Rig[] = [];
   private deployed: BoardUnit[] = [];
   private bu = new Map<number, UView>();
-  private aimCells?: {tick:number; cells:Map<number,SimUnit[]>};
+  private tickUnits?: Map<number, SimUnit>;
+  private aimCells?: HullCells;
+  private shotCells?: HullCells;
   private wrecks: Wreck[] = [];
   /** A cooling contact may outlive a combatant, but never its actual body. */
   private opticalBodies?: WeakMap<Rig,number>;
@@ -1424,7 +1430,9 @@ export class FieldView3D implements BattleView {
   private clearBattle(): void {
     for (const v of this.bu.values()) this.layer.release(v.rig);
     this.bu.clear();
+    this.tickUnits=undefined;
     this.aimCells=undefined;
+    this.shotCells=undefined;
     for (const w of this.wrecks) if (w.rig) this.layer.release(w.rig);
     this.wrecks = [];
     this.opticalBodies=undefined;
@@ -1589,9 +1597,14 @@ export class FieldView3D implements BattleView {
     this.alpha = this.curTick > this.prevTick ? (this.rt - this.prevTick) / (this.curTick - this.prevTick) : 1;
     this.boxes.clear();
 
-    const byId = new Map<number, SimUnit>();
-    for (const u of battle.units) byId.set(u.id, u);
+    // The same simulation step can feed several display frames. A
+    // delayed beam may retain a previous index, so never empty it in
+    // place. The playground can also spawn a block while paused.
+    const refresh=newTick || this.tickUnits?.size!==battle.units.length;
+    const byId=refresh ? new Map<number, SimUnit>() : this.tickUnits!;
+    this.tickUnits=byId;
     for (const u of battle.units) {
+      if(refresh)byId.set(u.id,u);
       if (!u.alive) continue;
       if (!this.bu.has(u.id)) this.bu.set(u.id, this.acquireActor(u));
     }
@@ -1952,7 +1965,6 @@ export class FieldView3D implements BattleView {
       }
       if(!needed)return;
     }
-    const mounts = u.mounts.map((m, i) => c && pr ? lerpAngle(pr.mounts[i] ?? m.angle, c.mounts[i] ?? m.angle, a) : m.angle);
     const h = this.baseHeight(u,rig,x,y);
     this.placeRig(rig,x,y,ang,h,u.leap>0);
     if (v.motion) {
@@ -1993,15 +2005,16 @@ export class FieldView3D implements BattleView {
     // A zero-time deployment preview precedes the first motor order.
     // Seat a Titan on its opening elevation before it can fire at tick 2.
     const opening=load && u.design.chassis==='titan' && this.curTick===1;
-    if(load && c && pr && this.curTick-this.prevTick===1) {
-      // Events occur at the new tick. Carry motor velocity through
-      // subframes so the waist has actually arrived at release. Other
-      // hulls still use ordinary snapshot interpolation.
-      for(let i=0;i<mounts.length;i++) {
-        if(i!==load.lead && !rig.turrets[i]?.shoulderArc)continue;
-        mounts[i]=lerpAngle(pr.mounts[i],c.mounts[i],1+a);
-      }
+    // Carry the shoulder motors through release on the new tick.
+    // Other stations use ordinary snapshot interpolation.
+    const mounts=v.headings??=[];
+    const motors=load && this.curTick-this.prevTick===1;
+    for(let i=0;i<u.mounts.length;i++){
+      const angle=u.mounts[i].angle;
+      const phase=motors && (i===load.lead || rig.turrets[i]?.shoulderArc) ? 1+a : a;
+      mounts[i]=c && pr ? lerpAngle(pr.mounts[i]??angle,c.mounts[i]??angle,phase) : angle;
     }
+    if(mounts.length>u.mounts.length)mounts.length=u.mounts.length;
     for (let i = 0; i < u.mounts.length; i++) {
       let bearing = mounts[i];
       const m = u.mounts[i]!, def = m.moduleId ? MODULE_BY_ID.get(m.moduleId) : undefined;
@@ -4327,11 +4340,13 @@ export class FieldView3D implements BattleView {
   private boxHit(rec: ProjRec, X: number, H: number, Z: number, byId: Map<number, SimUnit>, lx = NaN, lz = NaN, k=1): Impact | null {
     const px = rec.px, py = rec.lastH, pz = rec.py, dx = X - px, dy = H - py, dz = Z - pz;
     let best: Impact | null = null, bt = Infinity;
-    for (const u of byId.values()) {
+    const candidates=this.aimCandidates(X,Z,byId,true);
+    if(!candidates)return null;
+    for (const u of candidates) {
       if (!u.alive || u.side === rec.side || u.flying !== rec.air) continue;
       const v = this.bu.get(u.id);
       if (!v) continue;
-      const reach = Math.max(v.rig.L, v.rig.W) * 0.75 + 1.5;
+      const reach=contactReach(v.rig);
       if ((u.x - X) ** 2 + (u.y - Z) ** 2 > reach * reach) continue;
       const b = this.hullBox(u);
       if (!b || (!Number.isNaN(lx) && !inBox(b, lx, lz, 0.5))) continue;
@@ -4578,19 +4593,23 @@ export class FieldView3D implements BattleView {
     return id >= 0 ? this.unitHeight(id, byId, fallback) : fallback;
   }
 
-  /** Rail pre-aim and release query the same footprint. In a large fight
-   * bin those footprints once per simulation tick, only on demand, then
-   * visit a single local bin per gun. Preserve roster order for ties. */
-  private aimCandidates(x:number,y:number,byId:Map<number,SimUnit>){
+  /** Rails inspect the aim footprint. Flying rounds check the larger
+   * sweep of the interpolated hull. Build each grid once per tick on
+   * demand and preserve roster order for simultaneous hits. */
+  private aimCandidates(x:number,y:number,byId:Map<number,SimUnit>,flight=false){
     if(byId.size<32)return byId.values();
-    const grid=this.aimCells??={tick:-1,cells:new Map<number,SimUnit[]>()};
+    const name=flight ? 'shotCells' : 'aimCells';
+    const grid=this[name]??={tick:-1,count:0,cells:new Map<number,SimUnit[]>()};
     const cells=grid.cells, size=8;
-    if(grid.tick!==this.curTick){
+    if(grid.tick!==this.curTick || grid.count!==byId.size){
       grid.tick=this.curTick;
+      grid.count=byId.size;
       for(const list of cells.values())list.length=0;
       for(const u of byId.values()){
         if(!u.alive)continue;
-        const r=1+(this.bu.get(u.id)?.rig.radius??1);
+        const rig=this.bu.get(u.id)?.rig;
+        if(flight && !rig)continue;
+        const r=flight && rig ? contactReach(rig) : 1+(rig?.radius??1);
         const right=Math.floor((u.x+r)/size), bottom=Math.floor((u.y+r)/size);
         for(let j=Math.floor((u.y-r)/size);j<=bottom;j++){
           for(let i=Math.floor((u.x-r)/size);i<=right;i++){
