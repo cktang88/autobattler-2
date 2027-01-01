@@ -81,6 +81,8 @@ test('chain contacts carry the struck unit identity through a crowded fight', ()
     b.step();
     for(const e of b.events) if(e.t==='chain' && e.points.length>2) {
       const targets=e.points.slice(1).map(p=>p.target!);
+      for(let i=2;i<e.points.length;i++)
+        assert.equal(e.points[i].energy,e.points[i-1].energy!*.8);
       assert.equal(new Set(targets).size,targets.length);
       assert.ok(targets.every(id=>b.units[id]?.side!==e.side && b.units[id]?.design.id==='pack'));
       return;

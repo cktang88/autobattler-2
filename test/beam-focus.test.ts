@@ -26,6 +26,7 @@ test('Annihilator reports actual lock strength through saturation and resets on 
       ids.add(e.target);
       if (e.target !== victim) { start = battle.tick; victim = e.target; }
       assert.equal(e.focus, Math.min(1, (battle.tick - start) / (2.5 * TICK_RATE)));
+      assert.ok(Math.abs(e.energy!-60*(1+3*e.focus!))<1e-7);
       if (e.focus === 1) saturated = true;
     }
     if (ids.size === 2) break;

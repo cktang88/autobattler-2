@@ -37,7 +37,10 @@ test('a single or paired Prism picks only forward victims after traversing throu
         assert.equal(main.target,1);
         assert.equal(main.splitFrom,undefined);
         assert.deepEqual(branches.map(r=>r.target).sort(),front?[6,7,8]:[]);
-        for(const ray of branches) assert.equal(ray.splitFrom,main.target);
+        for(const ray of branches) {
+          assert.equal(ray.splitFrom,main.target);
+          assert.equal(ray.energy,main.energy);
+        }
       }
     }
     assert.equal(mounts.size,pair?2:1);

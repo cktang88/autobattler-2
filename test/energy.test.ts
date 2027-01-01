@@ -59,7 +59,11 @@ test('void lance: hits scale with the target\'s max hp (big vs a titan)', () => 
   const b = againstTitan('void');
   for (let i = 0; i < 1600 && !b.done; i++) {
     b.step();
-    for (const e of b.events) if (e.t === 'hit' && e.moduleId === 'voidlance') best = Math.max(best, e.damage);
+    for (const e of b.events) {
+      if (e.t === 'hit' && e.moduleId === 'voidlance') best = Math.max(best, e.damage);
+      if (e.t === 'beam' && e.moduleId === 'voidlance')
+        assert.equal(e.energy,20+.06*b.units[e.target!].maxHp);
+    }
   }
   const titan = b.units.find((u) => u.design.id === 'titan')!;
   assert.ok(best >= titan.maxHp * 0.04, `best void hit ${best.toFixed(0)} vs titan max hp ${titan.maxHp}`);

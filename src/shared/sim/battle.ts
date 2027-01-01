@@ -2519,7 +2519,8 @@ export class Battle {
       this.events.push(beam);
       // void lance: on top of its own damage, a share of the target's max hp (nothing to a scout, a lot to a titan)
       const pct = def.pctHp ? def.pctHp * lm : 0;
-      const hit = this.damage(t, raw + t.maxHp * pct, ap, airBonus, u.side, def.id, t.x, t.y, fx, lm, mx, my, cls);
+      beam.energy = raw + t.maxHp * pct;
+      const hit = this.damage(t, beam.energy, ap, airBonus, u.side, def.id, t.x, t.y, fx, lm, mx, my, cls);
       if (hit?.shieldHit) beam.shieldHit = true;
       if (def.split && def.split > 1) {
         // A nearby contact can be ahead of the trunnion yet behind the
@@ -2554,7 +2555,8 @@ export class Battle {
           const o = this.units[picks[k].j];
           const branch: typeof beam = { t: 'beam', moduleId: def.id, x1: mx, y1: my, x2: o.x, y2: o.y, target: o.id, splitFrom: t.id, side: u.side, unit: u.id, mount: mi };
           this.events.push(branch);
-          const splitHit = this.damage(o, raw + o.maxHp * pct, ap, airBonus, u.side, def.id, o.x, o.y, fx, lm, mx, my, cls);
+          branch.energy = raw + o.maxHp * pct;
+          const splitHit = this.damage(o, branch.energy, ap, airBonus, u.side, def.id, o.x, o.y, fx, lm, mx, my, cls);
           if (splitHit?.shieldHit) branch.shieldHit = true;
         }
       }
@@ -2701,7 +2703,7 @@ export class Battle {
     const jumps = w.def.chain ?? 0;
     for (let k = 0; k <= jumps && cur; k++) {
       const from = pts[pts.length - 1];
-      pts.push({ x: cur.x, y: cur.y, target: cur.id });
+      pts.push({ x: cur.x, y: cur.y, target: cur.id, energy: dmg });
       hit.push(cur.id);
       const strike = this.damage(cur, dmg, ap, airBonus, u.side, w.def.id, cur.x, cur.y, fx, lm, from.x, from.y, w.cls);
       if (strike?.shieldHit) pts[pts.length - 1].shieldHit = true;
@@ -2750,7 +2752,7 @@ export class Battle {
       this.damage(o, raw * k, ap, airBonus, u.side, w.def.id, o.x, o.y, fx, lm, mx, my, w.cls);
       k *= keep;
     }
-    this.events.push({ t: 'beam', moduleId: w.def.id, x1: mx, y1: my, x2: mx+c*visible, y2: my+s*visible, side: u.side, unit: u.id, mount: mi });
+    this.events.push({ t: 'beam', moduleId: w.def.id, energy:raw, x1: mx, y1: my, x2: mx+c*visible, y2: my+s*visible, side: u.side, unit: u.id, mount: mi });
   }
 
   private updateHeal(I: Internal, w: Wpn, m: MountState): void {
