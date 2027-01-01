@@ -68,6 +68,48 @@ test('muzzle flames follow posed barrels and opposing brake ports through elevat
   }
 }));
 
+test('the corona stays on the firing barrel with paired AC20s and the Scout HMG',()=>withEffects(fx=>{
+  const tip = new Vector3(1,.42,3);
+  for (const [kind,diameter] of [['ac',.005], ['gun',.007]] as const) {
+    for (const axis of [new Vector3(1,0,0), new Vector3(.5,.71,-.5).normalize()]) {
+      fx.clear();
+      fx.muzzleFx(tip.x,tip.y,tip.z,0,1,.31,kind,1,axis,0,diameter);
+      fx.update(.016);
+      assert.equal(fx.emitters.fire.n,0,'small arms left a detached fireball');
+      const particles=fx.emitters.add;
+      const {iPos,iTex,iSR}=particles.mesh.geometry.attributes;
+      let count=0;
+      for(let i=0;i<particles.n;i++){
+        if(Math.floor(iTex.getX(i))!==9) continue;
+        const offset=new Vector3().fromBufferAttribute(iPos,i).sub(tip);
+        assert.ok(offset.dot(axis)>0 && offset.cross(axis).length()<1e-5,'corona left the jet');
+        assert.ok(iSR.getX(i)<.39,'halo exceeds the space between the Raider arms');
+        count++;
+      }
+      assert.equal(count,2,'ignition and scattered light');
+    }
+  }
+  fx.clear();
+  fx.muzzleFx(tip.x,tip.y,tip.z,1,0,.69,'ac',1,undefined,0,.039);
+  assert.equal(fx.emitters.fire.n,1,'a full-size autocannon lost its flare');
+}));
+
+test('small automatic weapons vent a thin wisp that clears before heavy-gun smoke',()=>withEffects(fx=>{
+  const dir=new Vector3(1,0,0);
+  fx.ventBore(1,.32,0,dir,1,.007,true);
+  fx.ventBore(3,.32,0,dir,1,.091);
+  fx.update(.033);
+  const particles=fx.emitters.alpha;
+  const {iCol,iSR,iPos}=particles.mesh.geometry.attributes;
+  assert.equal(particles.n,2);
+  assert.ok(iPos.getX(0)>1 && iPos.getX(0)<1.1);
+  assert.ok(iCol.getW(0)<.17 && iCol.getW(1)>.2);
+  assert.ok(iSR.getX(0)<.083);
+  fx.update(.42);
+  assert.equal(particles.n,1);
+  assert.ok(iPos.getX(0)>2);
+}));
+
 test('scatter pressure fans stay forward and centred on the posed tube', () => withEffects(fx => {
   const tip = new Vector3(1,2,3);
   for (const axis of [new Vector3(.43,-.7,.21).normalize(), new Vector3(0,1,0)]) {

@@ -548,10 +548,13 @@ export function station(system:string, width:number, paired:boolean, far:boolean
     // the recoiling receiver, with the feed box balancing them to port.
     // Fit the cheek gap to the outboard feed or focusing carriage.
     const gap=kind==='hmg'?.243:kind==='twinmg'?.217:kind==='mg'?.208:kind==='flamer'?.193:.179
-    ring(.003,.215,.025,'steel')
+    ring(.003,.215,.025,'carbide')
     ring(.019,.193,.014,'recess')
-    ring(.031,.194,.010,'titanium')
-    ring(.044,.183,.017,'steel')
+    ring(.031,.194,.010,'blued')
+    // A taper above the seal deflects debris. The recessed cap leaves
+    // room under the recoil heel when the gun tracks an aircraft.
+    piece(new T.CylinderGeometry(.117,.187,.015,far?12:40),'carbide',0,.042,0)
+    if(!far)ring(.05,.106,.005,'recess')
     const cheek=gap+.077
     for(const s of sides){
       // Carry the cheeks on the outer flange, leaving the full swept

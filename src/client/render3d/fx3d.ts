@@ -32,6 +32,8 @@ const GROUND_SPILL_Y = .002;
 // luminous part to the brake's vicinity. The pressure wave carries on.
 const BRAKE_CANT = .09;
 const ventLength = (q: number) => Math.min(.85, q * .8);
+// World-space liner diameter, after fitting a weapon to its station.
+const smallBore = (diameter: number) => diameter > 0 && diameter <= .016;
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /* ------------------------------------------------------------------------------------------------ colour ramps */
@@ -105,6 +107,7 @@ export const RAMPS = {
   // Incandescent oil condenses into a dense soot column, then dilutes.
   sootColumn: [.52, .113, .019, .52, .034, .031, .029, .79, .133, .128, .119, 0],
   blowback: [.54, .50, .45, .47, .41, .42, .44, .30, .34, .36, .39, 0],
+  powderMist: [.49, .47, .44, .16, .39, .4, .41, .068, .32, .34, .36, 0],
   /** thick black smoke of a critically damaged / burning hull */
   blackSmoke: [0.05, 0.045, 0.04, 0.42, 0.08, 0.075, 0.07, 0.32, 0.15, 0.14, 0.13, 0],
   /** electrical smoke off high-tech hulls: blue-grey */
@@ -1833,9 +1836,9 @@ export class Fx3D {
 
   /** Local scattering uses the additive particle batch and the ground light
    * pool. Only the strongest two sources need real-time point lighting. */
-  private spill(x: number, y: number, z: number, size: number, life: number, ramp: Ramp, strength: number): void {
+  private spill(x: number, y: number, z: number, size: number, life: number, ramp: Ramp, strength: number, lift = .08): void {
     if (!(strength > 0)) return;
-    this.add.emit(x, y + 0.08, z, 0, 0, 0, life, size * 0.84, size, 0, 0, 0, 9, ramp, strength);
+    this.add.emit(x, y + lift, z, 0, 0, 0, life, size * 0.84, size, 0, 0, 0, 9, ramp, strength);
     if (y > size * 0.72 || size < 1.4) return;
     const energy = strength * 0.47 * (1 - y / size);
     this.pools.add(x, z, GROUND_SPILL_Y, size * 0.88, size * 1.35, life, ramp[0] * energy, ramp[1] * energy, ramp[2] * energy);
@@ -1881,7 +1884,9 @@ export class Fx3D {
       this.tongue(x - nx*inset, y - ny*inset, z - nz*inset, (nx * f + px * c - pz * ny * up) * inv, (ny * f + flat * up) * inv, (nz * f + pz * c + px * ny * up) * inv,
         brake ? ventLength(q) * R(.9, 1.05) : q * R(.46, .82), R(2.6, 3.6), life * (brake ? 1.05 : .95), RAMPS.exhaust, h);
     }
-    // A detached knot of still-burning gas moves forward after the sharp flash has vanished.
+    // A detached knot of still-burning gas moves forward after the
+    // sharp flash has vanished. Small bores burn out inside the jet.
+    if (!axial) return;
     this.fire.emit(x + nx * len * 0.27, y + ny * len * 0.27, z + nz * len * 0.27, nx * axial * 6, q * 0.65 + ny * axial * 6, nz * axial * 6,
       life * 2.15, q * 0.31, q * 0.9, R(-3, 3), 5, 0, 1, RAMPS.fireball, h * 0.76);
   }
@@ -2319,7 +2324,6 @@ export class Fx3D {
     // Keep a burst's reflected light on the fork and the first armor
     // plate. A small gun should never wash out its whole vehicle.
     const pool = rapid ? Math.min(.85+s*2.4,.32+jet*5) : .85+s*2.4;
-    this.spill(x, y, z, pool, rapid ? .072 + .054*coupling : .14 + s*.08, cool ? RAMPS.ionSpill : RAMPS.blastSpill, gain * .48);
     // Match the posed barrel, including the pitch of artillery and banked
     // aircraft. Culled shooters fall back to the simulation's horizontal ray.
     const l = Math.hypot(dx, dz) || 1, h = this.hdr;
@@ -2330,6 +2334,12 @@ export class Fx3D {
     if (kind==='gauss') flashLead = (diameter || .058) * 2.25;
     if (pressure || smooth) flashLead = (diameter || .07) * 2.1;
     if (scatter) flashLead = (diameter || .04) * 2.8;
+    // The offset used for ground-level blasts moves a small gun's
+    // corona onto its neighbour. Centre it on the gas jet instead.
+    const compact = rapid && smallBore(diameter);
+    if (compact) this.spill(x + nx*flashLead, y + ny*flashLead, z + nz*flashLead,
+      Math.min(pool, jet*4.9), .052 + .045*coupling, RAMPS.blastSpill, gain * .42, 0);
+    else this.spill(x, y, z, pool, rapid ? .072 + .054*coupling : .14 + s*.08, cool ? RAMPS.ionSpill : RAMPS.blastSpill, gain * .48);
     this.lights.pulse(this.eye, x + nx*flashLead, y + ny*flashLead, z + nz*flashLead,
       rapid ? pool*1.28 : 1.1+s*3.8, (rapid ? .058+.04*coupling : .085+s*.055) / (1+flashLead*.5), cool ? 0x80dfff : 0xffaf61, gain / (1 + flashLead));
     const flat = Math.hypot(nx, nz);
@@ -2338,7 +2348,7 @@ export class Fx3D {
       case 'gatling': {
         // The posed rig already picked and rotated the firing tube.
         this.gunFlash(x, y, z, nx, nz, jet * (0.65 + 0.48 * k),
-          3, false, h, 0.95, 0.048, RAMPS.ignition, ny);
+          3, false, h, 0.95, 0.048, RAMPS.ignition, ny, compact ? 0 : undefined);
         if (Math.random() < 0.38 * k * this.lod) {
           const sideV = R(-1.7, 1.7);
           this.add.emit(x, y, z, px * sideV + nx * 3, R(0.5, 1.8) + ny * 3, pz * sideV + nz * 3,
@@ -2473,12 +2483,12 @@ export class Fx3D {
         break;
       }
       case 'ac': {
-        this.gunFlash(x, y, z, nx, nz, jet, 2, true, h * .63, 1.05, .031+.013*coupling, RAMPS.ignition, ny);
+        this.gunFlash(x, y, z, nx, nz, jet, 2, true, h * .63, 1.05, .031+.013*coupling, RAMPS.ignition, ny, compact ? 0 : jet);
         break;
       }
       case 'gun': {
         if (!diameter) { this.muzzle(x, y, z, dx, dz, s, direction); break; }
-        this.gunFlash(x,y,z,nx,nz,jet,3,false,h*.64,1.17,.039,RAMPS.ignition,ny);
+        this.gunFlash(x,y,z,nx,nz,jet,3,false,h*.64,1.17,.039,RAMPS.ignition,ny,compact ? 0 : jet);
         break;
       }
       default: this.muzzle(x, y, z, dx, dz, s, direction); break;
@@ -3001,8 +3011,17 @@ export class Fx3D {
     if (kind === 'elec' && Math.random() < 0.3) this.add.emit(x, y, z, R(-1.5, 1.5), R(0.5, 2.2), R(-1.5, 1.5), R(0.12, 0.25), 0.05, 0.015, 0, 1.5, -9, 3, RAMPS.emp, this.hdr);
   }
 
-  ventBore(x: number, y: number, z: number, dir: THREE.Vector3, heat: number, bore: number): void {
+  ventBore(x: number, y: number, z: number, dir: THREE.Vector3, heat: number, bore: number, automatic = false): void {
     const jet = .24 + .56 * heat, drift = Math.sin(this.time * 9 + x + z) * .11;
+    if (automatic && smallBore(bore)) {
+      // A belt-fed gun leaves a short veil of propellant. Keep each
+      // wisp narrow and let it disperse before it forms a smoke column.
+      const throat = .011 + bore * 1.32;
+      this.alpha.emit(x, y, z, dir.x * jet + this.windX*.42 + drift, .083 + dir.y * jet,
+        dir.z * jet + this.windZ*.42 - drift, R(.17,.27) + .14*heat, throat, throat*3.8 + .067*heat,
+        R(-1.9,1.9), 3.9, .83, Math.random() < .5 ? 1 : 2, RAMPS.powderMist);
+      return;
+    }
     const throat = .035 + bore * 1.5;
     this.alpha.emit(x, y, z, dir.x * jet + this.windX * .3 + drift, .25 + dir.y * jet,
       dir.z * jet + this.windZ * .3 - drift, .49 + heat * .58, throat, throat * 3 + .13 * heat,

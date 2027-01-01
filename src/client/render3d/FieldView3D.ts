@@ -2183,7 +2183,8 @@ export class FieldView3D implements BattleView {
       if (glow > 0) this.fx.heatGlow(m.x, m.y, m.z, st.s, glow);
       if (vent) {
         const dir = rig.muzzleDir(i, _v3b, barrel);
-        if (dir) this.fx.ventBore(m.x, m.y, m.z, dir, heat, roundDiameter(rig,i) || st.rw);
+        const bore = roundDiameter(rig,i) || st.rw;
+        if (dir) this.fx.ventBore(m.x, m.y, m.z, dir, heat, bore, AUTOMATIC.has(st.fam));
       }
     }
   }

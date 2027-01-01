@@ -32,12 +32,23 @@ export function scoutCell(h:Tooling, far:boolean) {
   loft('armor',[[-.198,.156,.184,.146],[-.157,.186,.209,.152],
     [.072,.194,.212,.141],[.109,.192,.204,.13]],1,.2)
   disc('recess',0,.194,0,.108,.018,n)
-  disc('steel',0,.205,0,.101,.009,n)
+  disc('carbide',0,.205,0,.101,.009,n)
   if(!far){
-    disc('trim',0,.212,0,.088,.003,n)
-    for(let i=0;i<12;i++){
-      const a=i*Math.PI/6
-      disc('steel',.096*Math.cos(a),.214,.096*Math.sin(a),.0039,.004,6)
+    // Four replaceable clamps around the stationary outer race. Keep
+    // their raised lips clear of the .079-radius rotating flange.
+    disc('recess',0,.212,0,.088,.003,n)
+    for(let i=0;i<4;i++){
+      const angle=i*Math.PI/2
+      h.shell('blued',Array.from({length:11},(_,j)=>{
+        const a=angle+(j-5)*.15, c=Math.cos(a),s=Math.sin(a)
+        const p=(r:number,y:number):Point=>[r*s,y,r*c]
+        return [p(.085,.211),p(.085,.218),p(.1,.218),p(.106,.214),p(.106,.211)]
+      }))
+      for(const d of [-.55,.55]){
+        const x=.094*Math.sin(angle+d),z=.094*Math.cos(angle+d)
+        disc('recess',x,.217,z,.0064,.002,10)
+        disc('steel',x,.218,z,.004,.004,6)
+      }
     }
     // Ventilated skid plate rises above both axle reduction cases.
     loft('steel',[[-.396,-.08,-.062,.086],[-.25,-.106,-.067,.125],
