@@ -1731,6 +1731,8 @@ export class FieldView3D implements BattleView {
    * other. No time, ammunition or movement advances here. */
   private acquireActor(u:SimUnit):UView {
     const rig=this.layer.acquire(u.design, this.teamOf(u.side));
+    // Joining or seeking into a battle should not restore factory paint.
+    if (!u.flying && u.odometer>0 && this.map) rig.collectSoil(this.map.id,u.odometer);
     const posed=u.mounts.some(m=>m.target>=0) ||
       (rig.S>=2 && !this.offscreen(u.x,u.y,rig.radius+Math.max(rig.height,rig.radius)));
     if(posed)this.primeRig(u,rig);
@@ -1851,6 +1853,10 @@ export class FieldView3D implements BattleView {
     v.burnHit = undefined;
     if (!u.burning) { v.burn=undefined; v.burns=undefined; }
     const dist = v.seen ? Math.min(2, Math.hypot(x - v.lx, y - v.ly)) : 0;
+    // Accumulate even outside the lens. Ignore reassignment, fast
+    // forward snaps and airborne strides when measuring ground travel.
+    if (!u.flying && !u.leap && dt>0 && dist>0 && dist<2 && this.map)
+      rig.collectSoil(this.map.id,dist,this.surface?.loose(x,y));
     // travel this frame in the hull frame (forward / toward local +z = the field's +90 deg side): walkers stride the
     // way they move (a spider strafing, legs backing up), wheels roll backwards in reverse
     const mdx = dist > 0 ? x - v.lx : 0, mdy = dist > 0 ? y - v.ly : 0, ca0 = Math.cos(ang), sa0 = Math.sin(ang);

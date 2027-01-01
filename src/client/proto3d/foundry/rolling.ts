@@ -40,7 +40,7 @@ const roll=/* glsl */`
     float weight = drive.y==0. ? 1. : 1.-smoothstep(drive.x,drive.y,abs(position.z));
     vec3 axis = vec3(springPose.y,springPose.z,-springPose.x);
     vec3 scaleToHub = scaleXYZ/scaleXYZ.y;
-    vec3 arm = position * scaleToHub - vec3(0.,odometer.w,0.);
+    vec3 arm = position * scaleToHub - vec3(0.,fract(odometer.w),0.);
     vec3 diff = cross(axis,arm);
     // Retain the second order rotation for long supports at full travel.
     diff += .5*cross(axis,diff);

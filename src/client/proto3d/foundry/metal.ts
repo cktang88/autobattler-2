@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { strokeOf } from './actuator.ts';
 import { cutVertex, cutFragment } from './cutScar.ts';
+import { contactFragment, contactVertex } from './groundLoad.ts';
 import { scarVertex, scarFragment, scarVaryings } from './scarShader.ts';
 import { plateAtlas, stampFaces } from './plates.ts';
 import { finishDetail, surfaceUniforms } from '../surface3d.ts';
@@ -116,10 +117,14 @@ export function finish(m:T.MeshStandardMaterial) {
 
       `).replace('#include <begin_vertex>','vec3 transformed=movingPoint;');
     }
-    const cutDecl='#ifndef FIELD_COAT\nvarying vec4 vKerf;\n#endif\n';
+    const ground=shader.defines?.GROUND_LOAD;
+    const cutDecl='#ifndef FIELD_COAT\nvarying vec4 vKerf;\n#endif\n'
+      +(ground?'varying vec3 vGround;\n':'');
+    if (ground && !shader.defines?.ROLLING_GEAR)
+      shader.vertexShader='attribute float pickup,soilWord;\n'+shader.vertexShader;
     const scarDecl=scars ? scarVaryings : '';
     shader.vertexShader=cutDecl+scarDecl+(scars?'attribute highp uvec4 scarA, scarB;\n':'')
-      +shader.vertexShader.replace('#include <project_vertex>',(scars?scarVertex:'')+cutVertex+'\n#include <project_vertex>');
+      +shader.vertexShader.replace('#include <project_vertex>',(ground?contactVertex:'')+(scars?scarVertex:'')+cutVertex+'\n#include <project_vertex>');
     shader.fragmentShader=cutDecl+scarDecl+`
       #ifdef MECHANISM
       varying vec3 incandescence;
@@ -132,6 +137,7 @@ export function finish(m:T.MeshStandardMaterial) {
       #include <roughnessmap_fragment>
       // Optical glass reuses the two finish channels for local lens
       // coordinates, with a negative second component to identify it.
+      float dirt=0.;
       bool objective=coating.y<0.;
       float stockId=objective?0.:max(0.,floor(-coating.x+.0001));
       roughnessFactor=objective?.104:stockId>0.?fract(-coating.x):coating.x;
@@ -186,11 +192,13 @@ export function finish(m:T.MeshStandardMaterial) {
         roughnessFactor=clamp(roughnessFactor+mask*(dry-.5)*.19+.2*silt,.16,.92);
         roughnessFactor=mix(roughnessFactor,.235,chip*.82);
         ${stockShader}
+        ${ground?contactFragment:''}
       }
       #endif
     `).replace('#include <metalnessmap_fragment>',`
       #include <metalnessmap_fragment>
       metalnessFactor=objective?.267:stockId>0.?coating.y:min(.92,coating.y);
+      metalnessFactor*=1.-dirt;
       if(stockId==1.)metalnessFactor+=.54*roll;
       // Preserve sky fill at tactical distance, particularly on the underside
       // of recoiling guns. Scale with surface reflectance to keep slots dark.
@@ -276,6 +284,9 @@ export function scarredPaint(source:T.MeshStandardMaterial) {
 
 const paint = new T.MeshStandardMaterial({});
 finish(paint);
+export const contactPaint = new T.MeshStandardMaterial();
+contactPaint.defines={...contactPaint.defines,GROUND_LOAD:1};
+finish(contactPaint);
 export const mechanismPaint = new T.MeshStandardMaterial();
 mechanismPaint.defines = { ...mechanismPaint.defines, MECHANISM: 1 };
 finish(mechanismPaint);

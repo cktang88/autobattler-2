@@ -11,7 +11,7 @@ import { fieldAlloy } from './fieldAlloy.ts';
 import { MechanismBatch, mechanismTravel } from './mechanism-batch.ts';
 import { ScarBatch, type ArmorScar } from './scar-batch.ts';
 import { appendShoeContacts, shoeContacts, type ShoeContact } from './shoe-contact.ts';
-import { actuatorPaint, distantPaint, mechanismPaint, paintFormation, scarredPaint } from '../proto3d/foundry/metal.ts';
+import { actuatorPaint, contactPaint, distantPaint, mechanismPaint, paintFormation, scarredPaint } from '../proto3d/foundry/metal.ts';
 import {trainSteer} from '../proto3d/foundry/train.ts';
 import { rollingVertex } from '../proto3d/foundry/rolling.ts';
 import { buildFoundryUnit, foundryScale } from '../proto3d/foundry/index.ts';
@@ -449,6 +449,29 @@ export class Rig {
   sodo = 0;
   /** Signed forward displacement and accumulated hull turn for independently driven sides. */
   driveDistance = 0;
+  /** Distance packs material into the running gear. Keep the unquantized
+   * load when the unit leaves the detail pass or the camera. */
+  soil = 0;
+  soilWord = 0;
+  collectSoil(map:string, distance:number, moisture=.5) {
+    if (!(distance>0) || this.frozen || this.flying || this.tpl.design.chassis==='longarm' ||
+        !(this.tpl.walks || this.tpl.suspension.rolling)) return;
+    const wet=THREE.MathUtils.clamp(moisture,0,1);
+    // Loose sand clings even on the ridgelines. Paved yards can only
+    // throw a thin film of road spray through standing water.
+    let bed:number,pickup:number;
+    switch(map) {
+      case 'plains':  bed=0; pickup=.054+.154*wet; break;
+      case 'basin':   bed=1; pickup=.102+.042*wet; break;
+      case 'steppe':  bed=2; pickup=.122+.125*wet; break;
+      case 'bastion': bed=3; pickup=.085*wet; break;
+      default: return;
+    }
+    // Seven bits of coverage, two for the substrate. The exponential
+    // response gives the same result across frame rates and replay speeds.
+    this.soil+=(1-this.soil)*-Math.expm1(-distance*pickup);
+    this.soilWord=this.soil>0 ? Math.round(127*this.soil)*4+bed : 0;
+  }
   // Local time includes the unit's phase offset. Only close batches
   // with live actuators evaluate the motors or upload a clock.
   machineTime = 0;
@@ -1151,7 +1174,8 @@ const rollingPaint=new WeakMap<THREE.Material,THREE.Material>();
 function rollingMaterial(src:THREE.Material){
   const hit=rollingPaint.get(src);
   if(hit)return hit;
-  const m=src.clone();
+  const m=src.clone() as THREE.MeshStandardMaterial;
+  m.defines={...m.defines,GROUND_LOAD:1,ROLLING_GEAR:1};
   m.onBeforeCompile=(shader,renderer)=>{
     src.onBeforeCompile(shader,renderer);
     shader.vertexShader=rollingVertex(shader.vertexShader);
@@ -1159,6 +1183,23 @@ function rollingMaterial(src:THREE.Material){
   m.customProgramCacheKey=()=>src.customProgramCacheKey()+'|drive';
   rollingPaint.set(src,m);
   return m;
+}
+
+// The neutral sole and lower shin keep their splash line on the part as
+// it lifts or pivots. Bake it once, never from the current world height.
+const pickupCache=new WeakMap<THREE.Mesh,THREE.BufferAttribute>();
+function pickupMask(src:THREE.Mesh,rest:THREE.Matrix4,span:number) {
+  const cached=pickupCache.get(src);
+  if (cached) return cached;
+  const pos=src.geometry.attributes.position, e=rest.elements;
+  const contact=new Uint8Array(pos.count);
+  for(let i=0;i<contact.length;i++) {
+    const y=pos.getX(i)*e[1]+pos.getY(i)*e[5]+pos.getZ(i)*e[9]+e[13];
+    contact[i]=Math.round(255*(1-THREE.MathUtils.smoothstep(y/span,.009,.146)));
+  }
+  const a=new THREE.BufferAttribute(contact,1,true);
+  pickupCache.set(src,a);
+  return a;
 }
 
 class Pool {
@@ -1172,6 +1213,7 @@ class Pool {
   private cameraCount = 0;
   private shadowCount = 0;
   private tint!: THREE.InstancedBufferAttribute;
+  private boots?: {gear:THREE.BufferGeometry[]; load:THREE.InstancedBufferAttribute};
   private rolling?: {
     gear:THREE.BufferGeometry[];
     travel:THREE.InstancedBufferAttribute; spring:THREE.InstancedBufferAttribute; height:number;
@@ -1226,6 +1268,10 @@ class Pool {
         im.geometry = this.rolling.gear[j];
         im.material = rollingMaterial(src.material as THREE.Material);
       }
+      if (!want && this.boots?.gear[j]) {
+        im.geometry = this.boots.gear[j];
+        im.material = contactPaint;
+      }
     });
   }
 
@@ -1255,13 +1301,19 @@ class Pool {
     });
   }
 
+  private releaseGear() {
+    this.boots?.gear.forEach(g=>g.dispose());
+    this.boots=undefined;
+    this.rolling?.gear.forEach(g=>g.dispose());
+    this.rolling=undefined;
+  }
+
   private build(cap: number): void {
     for (const m of this.meshes) if (m) { this.group.remove(m); m.dispose(); }
     this.meshes = [];
     this.mechanisms?.clear();
     this.scars?.clear();
-    this.rolling?.gear.forEach(g=>g.dispose());
-    this.rolling=undefined;
+    this.releaseGear();
     this.cap = cap;
     // Each draw in a pool uses exactly the same instance order. Send the
     // status/heat stream once, independent of wheel and gun count.
@@ -1280,24 +1332,36 @@ class Pool {
         this.mechanisms.add(j, src, cap);
         if (!this.far) this.mechanisms.bind(j, im);
       }
-      if(this.look==='normal' && src.geometry.attributes.drive && this.detailOverride!==true){
+      const boot=this.tpl.design.chassis!=='longarm' && src.geometry.attributes.alloy &&
+          !src.geometry.attributes.drive && !src.geometry.attributes.machine &&
+          /^(?:shoe|shin|toe)-?\d+$|^(?:roadBlade|splitter)$/.test(src.name);
+      if(this.look==='normal' && (src.geometry.attributes.drive || boot) && this.detailOverride!==true){
         // A pool owns its instance stream, even when several pools draw the
         // same template. The immutable vertex data stays shared.
         const geometry=new THREE.BufferGeometry();
         geometry.setIndex(src.geometry.index);
         for(const [name,a] of Object.entries(src.geometry.attributes))geometry.setAttribute(name,a);
-        // Articulated trucks have independent pivots, but use the same
-        // suspension scale and share a single instance stream per pool.
-        this.rolling??={
-          gear:[],
-          travel:new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4).setUsage(THREE.DynamicDrawUsage),
-          spring:new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4).setUsage(THREE.DynamicDrawUsage),
-          height:new THREE.Vector3().setFromMatrixScale(this.tpl.nodes[this.tpl.meshNode[j]].rel).y,
-        };
-        geometry.setAttribute('odometer',this.rolling.travel);
-        geometry.setAttribute('springPose',this.rolling.spring);
-        this.rolling.gear[j]=geometry;
-        if(!this.far){im.geometry=geometry;im.material=rollingMaterial(mat);}
+        if(boot) {
+          this.boots??={gear:[],load:new THREE.InstancedBufferAttribute(new Uint16Array(cap),1).setUsage(THREE.DynamicDrawUsage)};
+          geometry.setAttribute('soilWord',this.boots.load);
+          const rel=this.tpl.nodes[this.tpl.meshNode[j]].rel;
+          geometry.setAttribute('pickup',pickupMask(src,rel,Math.min(this.tpl.unit.W,this.tpl.unit.L)));
+          this.boots.gear[j]=geometry;
+          if (!this.far) { im.geometry=geometry; im.material=contactPaint; }
+        } else {
+          // Articulated trucks have independent pivots, but use the same
+          // suspension scale and share a single instance stream per pool.
+          this.rolling??={
+            gear:[],
+            travel:new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4).setUsage(THREE.DynamicDrawUsage),
+            spring:new THREE.InstancedBufferAttribute(new Float32Array(cap*4),4).setUsage(THREE.DynamicDrawUsage),
+            height:new THREE.Vector3().setFromMatrixScale(this.tpl.nodes[this.tpl.meshNode[j]].rel).y,
+          };
+          geometry.setAttribute('odometer',this.rolling.travel);
+          geometry.setAttribute('springPose',this.rolling.spring);
+          this.rolling.gear[j]=geometry;
+          if(!this.far){im.geometry=geometry;im.material=rollingMaterial(mat);}
+        }
       }
       // All motion is in the instance attributes. Skip local matrix recomposition.
       im.matrixAutoUpdate = false;
@@ -1403,12 +1467,20 @@ class Pool {
     const c = this.tint.array as Float32Array;
     let tintChanged = false;
     const rolling=!this.far&&this.rolling;
+    const boots=!this.far&&this.boots;
+    let soilChanged=false;
     const detailed=!this.far && this.look==='normal' && this.tpl.unit.root.name==='foundry';
     const markable=detailed && this.tpl.unit.S>=2 && this.detailOverride!==true;
     for (let i = 0; i < n; i++) {
       const r = this.rigs[i], k = i * 3;
+      if (boots && boots.load.array[i]!==r.soilWord) {
+        boots.load.array[i]=r.soilWord;
+        soilChanged=true;
+      }
       if(rolling){
-        rolling.travel.setXYZW(i,r.driveDistance,r.driveTurn,r.steer,this.tpl.midY*.32/rolling.height);
+        // Scarred suspension already consumes all 16 WebGL2 inputs. Use
+        // the whole part for terrain and the fraction for the hub pivot.
+        rolling.travel.setXYZW(i,r.driveDistance,r.driveTurn,r.steer,r.soilWord+this.tpl.midY*.32/rolling.height);
         r.writeSuspension(rolling.spring,i,rolling.height);
       }
       const red = Math.fround(r.tr), green = Math.fround(r.tg), blue = Math.fround(r.tb);
@@ -1445,6 +1517,7 @@ class Pool {
         (this.scars ??= new ScarBatch()).write(meshes, this.cap, visible, i, r.scars);
     }
     if (markable) this.scars?.flush(meshes, visible);
+    if (boots && soilChanged) uploadPrefix(boots.load,n);
     if (rolling) {
       uploadPrefix(rolling.travel,n);
       uploadPrefix(rolling.spring,n);
@@ -1463,7 +1536,7 @@ class Pool {
     this.rigs.length = 0;
   }
 
-  dispose(): void { this.mechanisms?.clear(); this.scars?.clear(); this.rolling?.gear.forEach(g=>g.dispose()); for (const m of this.meshes) if (m) { this.group.remove(m); m.dispose(); } this.meshes = []; }
+  dispose(): void { this.mechanisms?.clear(); this.scars?.clear(); this.releaseGear(); for (const m of this.meshes) if (m) { this.group.remove(m); m.dispose(); } this.meshes = []; }
 }
 
 const sig = (d: Design, team: number) => `${+foundryEnabled()}|${team}|${d.id}|${d.chassis}|${d.mobility}|${d.mounts.join(',')}`;
@@ -1692,6 +1765,7 @@ export class UnitLayer {
     r.inFormation = false;
     r.inMiniature = false;
     r.machineTime = 0;
+    r.soil = r.soilWord = 0;
     r.surface = undefined;
     r.inDetail = false;
     r.cut=undefined;
