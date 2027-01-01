@@ -4478,6 +4478,7 @@ export class FieldView3D implements BattleView {
         if (!tdx && !tdz) { const a = Math.random() * Math.PI * 2; tdx = Math.cos(a); tdz = Math.sin(a); }
         const st = poweredStyle(e.moduleId,e.energy);
         if (v) {
+          if(!e.shieldHit && st.def?.impulse && v.posed && v.rig.S>=4 && v.rig.tpl.walks)v.rig.braceImpact();
           v.dmgT = this.time;
           const cutter = e.moduleId==='annihilator';
           if (e.fuelParcel!==undefined && !e.shieldHit && v.posed && su?.burnSpots?.length) {
@@ -4512,7 +4513,14 @@ export class FieldView3D implements BattleView {
           });
           break;
         }
-        if (this.offscreen(e.x, e.y, 2, yh)) break;
+        const bodyOutside=this.offscreen(e.x,e.y,2,yh);
+        if(bodyOutside){
+          // A foot can fill the lens while the walker's torso is out of
+          // shot. Recheck only a paired tool on two live, posed rigs.
+          const tool=this.toolOrigin;
+          if(st.fam!=='melee' || e.shieldHit || !tool || tool.target!==e.unit || tool.moduleId!==e.moduleId ||
+             !v?.posed || v.rig.S<4 || !v.rig.tpl.walks || !this.posedRig(tool.unit)) break;
+        }
         const s = contactPower(st.s, st.blast);
         // Scars are independent of the transient particle budget. A row
         // of rifles can perforate several pieces of armor in one volley.
@@ -4529,7 +4537,7 @@ export class FieldView3D implements BattleView {
             Math.min(.62,.085+.225*s),st.fam==='plasmaOrb'||st.fam==='plasma');
         }
         if (this.hitBudget <= 0) break;
-        this.hitBudget--;
+        if(!bodyOutside)this.hitBudget--;
         if(round && (st.def?.projectile==='bullet'||st.def?.projectile==='shell') &&
           !this.curP.has(round.id) && !this.withheld?.has(round.id)){
           (this.lastFlights??=[]).push({round,record,st,x:e.x,y:yh,z:e.y});
@@ -4580,7 +4588,11 @@ export class FieldView3D implements BattleView {
               const attacker=this.posedRig(tool.unit), victim=this.posedRig(victimId);
               const tip=attacker?.muzzleWorld(tool.mount,_v3), axis=attacker?.muzzleDir(tool.mount,_v3b);
               if(!tip || !axis || !victim)return;
-              const mesh=toolPlate(victim,tip,axis,st.s);
+              const mesh=toolPlate(victim,tip,axis,st.s,vis==='ram'?attacker:undefined);
+              if(bodyOutside){
+                if(mesh<0 || this.hitBudget<=0 || this.offscreen(tip.x,tip.z,.3,tip.y))return;
+                this.hitBudget--;
+              }
               if(mesh>=0 && v && damaging && victim.S>=4 && !victim.inFormation &&
                  Math.max(victim.L,victim.W)*this.cam.k>70){
                 (v.damage??=new HullDamage()).strike(victim,{mesh,point:tip},this.rt*DT,

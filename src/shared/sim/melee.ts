@@ -28,13 +28,19 @@ const shoes = new Map<string, Shoe[]>([
   ['scorpion',   four([1.39, 1.05, .10, .08], [-1.42, 1.04, .10, .08])],
 ]);
 
+// At bumper height the outer rubber extends past the sloping toe cap.
+// Stop the Scout there so the wheels stay out of the steel. Other tools
+// approach the higher armor on their existing adjustable stroke.
+const titanSoles:Shoe[]=[[.11,2.81,1.34,.7],[-.51,-2.81,1.34,.7]];
+
 /** Pick the same low plate for pursuit, traverse and the final reach check.
  * Measure from the nose to break near ties in favor of the current
  * approach and keep a bearing even under an overhanging outrigger. */
 export function meleeFoot(u: SimUnit, t: SimUnit, out: {x: number; y: number}): boolean {
   // Anchored castles borrow a Monolith chassis but have a continuous base.
   if (t.design.mobility !== 'titanlegs' && t.design.mobility !== 'spider') return false;
-  const feet = shoes.get(t.design.chassis);
+  const feet = t.design.chassis==='titan' && u.design.chassis==='scout'
+    ? titanSoles : shoes.get(t.design.chassis);
   if (!feet || t.flying) return false;
   const dx = u.x - t.x, dy = u.y - t.y;
   const c = Math.cos(t.angle), s = Math.sin(t.angle);

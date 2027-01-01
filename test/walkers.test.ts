@@ -93,6 +93,38 @@ test('legs do not twitch: jitter leaves the feet still, reversing does not whip 
   assert.ok(rev < step * 6, `a foot jumps ${rev.toFixed(3)} per frame when the walk reverses (step ${step.toFixed(3)})`);
 });
 
+test('a stopped giant absorbs a small shove without launching a stride under the attacker',()=>{
+  const d=D('melee','titan','titanlegs',[null,null,null,'reactive',null]);
+  const layer=new UnitLayer(), rig=layer.acquire(d,0);
+  try{
+    const dt=1/60;
+    rig.locomote(0,false,0,dt);
+    rig.braceImpact();
+    for(let i=1;i<=27;i++)rig.locomote(.028*.86**(i-1),true,i*dt,dt);
+    assert.equal(rig.mv,0);
+    assert.equal(rig.wodo,0);
+    // A fresh advance after the pressure pulse still takes a full step.
+    rig.locomote(.03,true,.55,dt);
+    rig.locomote(.03,true,.55+dt,dt);
+    const pace=rig.mv;
+    rig.braceImpact();
+    rig.locomote(.03,true,.55+2*dt,dt);
+    assert.ok(rig.mv>pace,'a moving leg must not stop in mid-air');
+    layer.release(rig);
+    const next=layer.acquire(d,0);
+    next.braceImpact();
+    for(let i=1;i<=8;i++)next.locomote(.05,true,i*dt,dt);
+    assert.ok(next.mv>0,'a sustained push needs a recovery step');
+    layer.release(next);
+    const parked=layer.acquire(d,0);
+    parked.braceImpact();
+    layer.release(parked);
+    const fresh=layer.acquire(d,0);
+    fresh.locomote(.04,true,dt,dt);
+    assert.ok(fresh.mv>0,'a new walker must not inherit the old brace');
+  }finally{layer.dispose();}
+});
+
 test('shoe contacts follow each walking instance in the existing shadow draw', async () => {
   const { foundryEnabled, setFoundryEnabled } = await import('../src/client/foundry-mode.ts');
   const previous = foundryEnabled();

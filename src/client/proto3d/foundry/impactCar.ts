@@ -1,8 +1,15 @@
 // A nose-drive conversion for the Scout. The two longitudinal castings
 // stop inboard of the wishbone pick-ups. The lower cassette is sprung
 // with the chassis. Its bright rods stay in the glands even at full throw.
-import { makeShell } from './hulls.ts'
+import { makeShell, type Frame } from './hulls.ts'
 import { coachwork } from './coachwork.ts'
+
+// A low tooth can pass under a raised shoe. The raked armor behind
+// it is also a working face, shared with the contact probe.
+export const ramCrown:Frame[]=[
+  [.561,.013,.054,.062],[.61,.034,.082,.084],
+  [.65,.044,.078,.051],[.684,.026,.056,.025],
+]
 
 export const impactCar = (far:boolean) => {
   const base = makeShell(far), slide = makeShell(far)
@@ -24,8 +31,7 @@ export const impactCar = (far:boolean) => {
   // The moving anvil is bowed to put the centre tooth into contact first.
   head.loft('steel',[[.53,-.04,.019,.068],[.573,-.057,.052,.165],[.606,-.052,.067,.149],
     [.66,-.023,.059,.073],[.683,-.02,.045,.045]])
-  head.loft('armor',[[.561,.013,.054,.062],[.61,.034,.082,.084],
-    [.65,.044,.078,.051],[.684,.026,.056,.025]])
+  head.loft('armor',ramCrown)
   head.loft('steel',[[.625,-.016,.064,.037],[.697,-.009,.052,.036],
     [.738,.008,.039,.023],[.763,.018,.032,.012]])
   head.loft('trim',[[.731,.026,.042,.023],[.765,.019,.033,.011]])

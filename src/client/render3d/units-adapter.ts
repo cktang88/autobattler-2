@@ -435,6 +435,8 @@ export class Rig {
   wodo = 0;
   wsign = 1;
   walkHold = 0;
+  private braceUntil = 0;
+  private braceTravel = 0;
   /** set once anything moved off the template's rest pose (gear animated, a turret aimed or kicked) */
   dirty = false;
   /** per design mount: which barrel / tube fires next (multi-barrel guns and launchers take turns) */
@@ -522,6 +524,15 @@ export class Rig {
       this.ductPhase + (fall > 0 ? step * Math.exp(-1.7 * fall) : step);
   }
 
+  /** A small impulse skids the loaded pads together. Starting a fresh
+   * stride for that displacement can swing a toe over the attacker. */
+  braceImpact(): void {
+    if(this.S<4 || !this.tpl.walks || this.mv>.14 || this.flying || this.braceUntil>this.machineTime)return;
+    this.braceUntil=this.machineTime+.5;
+    this.braceTravel=Math.min(.32,this.W*.065);
+    this.dirty=true;
+  }
+
   /** locomotion: call once per frame with the distance travelled this frame, whether the sim says it's moving, and
    *  (ground units) the travel this frame in the hull frame: fwd along the facing, lat toward local +z. Walkers
    *  stride the way they travel (a spider strafing, legs backing up); wheels roll by the signed distance (backwards
@@ -529,6 +540,13 @@ export class Rig {
   locomote(dist: number, moving: boolean, t: number, dt: number, fwd = dist, lat = 0, turn = 0): void {
     this.machineTime=t;
     const tpl = this.tpl;
+    if(this.braceUntil>t){
+      this.braceTravel-=dist+Math.abs(turn)*this.radius*.5;
+      if(this.braceTravel>0){
+        moving=false;
+        dist=fwd=lat=turn=0;
+      }else this.braceUntil=0;
+    }
     const train = tpl.design.chassis==='centipede' && !tpl.walks;
     if (train) turn=Math.atan2(Math.sin(turn),Math.cos(turn));
     // Load transfer: a short acceleration impulse compresses the rear suspension,
@@ -778,6 +796,7 @@ export class Rig {
    *  and the pool hands them out in the opposite order each time, so same-design units swapped those stale poses
    *  frame to frame: their turrets and legs flickered between two poses while standing still. */
   restPose(): void {
+    this.braceUntil=this.braceTravel=0;
     this.blockedMask=0; this.lays.clear(); this.guided=false; this.joints=undefined;
     const tpl = this.tpl;
     if (tpl.animates) tpl.unit.animate(0, 0, 0);

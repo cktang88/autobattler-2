@@ -2,6 +2,7 @@ import * as T from 'three';
 import {surfaceStop, toolStop} from './bore-clearance.ts';
 import type { Rig } from './units-adapter.ts';
 import type { Turret } from '../proto3d/weapons3d.ts';
+import { ramCrown } from '../proto3d/foundry/impactCar.ts';
 
 const bounds = new WeakMap<Rig['tpl'],T.Box3>();
 const inverse = new T.Quaternion(), direction = new T.Vector3();
@@ -86,7 +87,7 @@ const from = new T.Vector3(), to = new T.Vector3(), contact = new T.Vector3();
 /** Test the short working edge at full extension. A legal hit against
  * a unit's footprint can be wholly between its legs. Only a physical
  * contact moves the effect to the steel, never the tool or the victim. */
-export function toolPlate(victim:Rig, tip:T.Vector3, axis:T.Vector3, calibre:number) {
+export function toolPlate(victim:Rig, tip:T.Vector3, axis:T.Vector3, calibre:number, ram?:Rig) {
   const parts=victim.tpl.solids;
   from.copy(tip).addScaledVector(axis,-(.056+.16*calibre));
   to.copy(tip).addScaledVector(axis,.018+.024*calibre);
@@ -99,6 +100,19 @@ export function toolPlate(victim:Rig, tip:T.Vector3, axis:T.Vector3, calibre:num
     from.copy(tip).addScaledVector(direction,-span);
     to.copy(tip).addScaledVector(direction,span);
     mesh=surfaceStop(parts,victim,from,to,true);
+  }
+  if(mesh<0 && ram && victim.S>=4 && victim.tpl.walks && ram.tpl.design.chassis==='scout'){
+    // The fixed nose can dive under a walker's toe as the Scout brakes.
+    // Walk back along the anvil's actual rising edge to the crest, in
+    // the moving slide frame. Never raise the chassis to fake contact.
+    const frame=ram.turrets[0]?.recoil.matrixWorld, length=ram.tpl.unit.L;
+    if(!frame || ram.tpl.unit.root.name!=='foundry')return -1;
+    for(let i=ramCrown.length-1;i>1 && mesh<0;i--){
+      const a=ramCrown[i], b=ramCrown[i-1];
+      from.set(a[0]*length,a[2]*length,0).applyMatrix4(frame);
+      to.set(b[0]*length,b[2]*length,0).applyMatrix4(frame);
+      mesh=surfaceStop(parts,victim,from,to,true);
+    }
   }
   if(mesh>=0)tip.copy(to);
   return mesh;

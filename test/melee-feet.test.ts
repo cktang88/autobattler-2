@@ -62,6 +62,23 @@ test('a turning walker cannot keep an old foot in reach', () => {
   assert.ok(b.events.some(e => e.t === 'fire' && e.unit === u.id && e.target === t.id));
 });
 
+test('the fixed Scout bumper stops at the outer sole before the Titan reaches its wheels',()=>{
+  const b=duel(rangeRig('scout',['ram']),rangeRig('titan',[null,null,null,'reactive']),Math.PI/2);
+  const [u,t]=b.units;
+  while(!b.done && b.tick<80){
+    const {x,y,angle}=t,dx=u.x-x,dy=u.y-y;
+    b.step();
+    const shot=b.events.find(e=>e.t==='fire' && e.unit===u.id);
+    if(!shot || shot.t!=='fire')continue;
+    const fore=dx*Math.cos(angle)+dy*Math.sin(angle);
+    const toe=(shot.aimX!-x)*Math.cos(angle)+(shot.aimY!-y)*Math.sin(angle);
+    assert.ok(fore-1.45>.42,'front axle crossed the rubber toe');
+    assert.ok(Math.abs(toe-1.45)<1e-5);
+    return;
+  }
+  assert.fail('Scout did not reach the toe');
+});
+
 test('a tug castle uses its pedestal even though it borrows the Monolith chassis', () => {
   const b = duel(rangeRig('scout', ['ram']), castleDesign('hmg'), Math.PI / 2, 10);
   b.setRadius(1, 3.5);

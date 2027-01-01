@@ -32,9 +32,35 @@ test('a chisel stops on the actual working edge and cannot snap to a distant pla
   assert.ok(Math.abs(tip.z-.06)<1e-6);
 });
 
-function contact(moduleId:string,steel:boolean,energy?:number,splash=false) {
+test('a braking Scout can wedge the raised face of its anvil under a walker shoe',()=>{
   const {rig,pose}=target();
+  rig.tpl.walks=true;
+  const slide=new Matrix4().makeTranslation(1.44,0,0);
+  const ram={tpl:{design:{chassis:'scout'},unit:{L:1,root:{name:'foundry'}}},turrets:[
+    {recoil:{matrixWorld:slide}},
+  ]} as unknown as Rig;
+  const tip=new Vector3(.765,.025,0).applyMatrix4(slide),axis=new Vector3(1,0,0);
+  pose[0].makeTranslation(2.25,.568,0);
+  // The point clears the sole. Only the raked face behind it bites.
+  assert.equal(toolPlate(rig,tip,axis,.5),-1);
+  const contact=tip.clone();
+  assert.equal(toolPlate(rig,contact,axis,.5,ram),0);
+  assert.ok(Math.abs(contact.y-.068)<1e-6);
+  assert.ok(contact.x>2.09 && contact.x<2.124);
+  rig.tpl.walks=false;
+  assert.equal(toolPlate(rig,tip,axis,.5,ram),-1);
+  rig.tpl.walks=true;
+  slide.makeTranslation(1.44,-.025,0);
+  tip.y=0;
+  assert.equal(toolPlate(rig,tip,axis,.5,ram),-1);
+});
+
+function contact(moduleId:string,steel:boolean,energy?:number,splash=false,crop?:'torso'|'all') {
+  const {rig,pose}=target();
+  rig.tpl.walks=true;
   const hot:number[][]=[],rings:number[][]=[],dust:number[][]=[];
+  let braced=0;
+  rig.braceImpact=()=>{braced++;};
   const noop=()=>{};
   const fx=Object.assign(Object.create(Fx3D.prototype),{
     proj:{hdr:1},heat:{at:()=>0},lights:{pulse:noop},debris:{add:noop},
@@ -43,12 +69,14 @@ function contact(moduleId:string,steel:boolean,energy?:number,splash=false) {
   });
   const receiver={posed:true,rig};
   const driver={posed:true,rig:{
+    tpl:{design:{chassis:'test'}},
     muzzleWorld:(_:number,p:Vector3)=>p.set(2.01,.31,0),
     muzzleDir:(_:number,p:Vector3)=>p.set(1,0,0),
   }};
   const view=Object.assign(Object.create(FieldView3D.prototype),{
     fx,bu:new Map<number,unknown>([[0,driver],[1,receiver]]),time:1,rt:20,
-    cam:{k:80},hitBudget:10,offscreen:()=>false,unitHeight:()=>3,afterPose:[],
+    cam:{k:80},hitBudget:10,unitHeight:()=>3,afterPose:[],
+    offscreen:(_x:number,_z:number,_pad:number,height:number)=>crop==='all' || (crop==='torso' && height>1),
     toolOrigin:{unit:0,target:splash?2:1,mount:0,moduleId},
   });
   const raw=energy??MODULE_BY_ID.get(moduleId)!.damage!;
@@ -59,7 +87,7 @@ function contact(moduleId:string,steel:boolean,energy?:number,splash=false) {
   for(const action of view.afterPose)action();
   const marks=view.bu.get(1).damage?.marks??[];
   const width=Math.max(0,...hot.map(a=>a[7]));
-  return {hot,rings,dust,marks,width};
+  return {hot,rings,dust,marks,width,budget:view.hitBudget,braced};
 }
 
 const tools=['ram','hammer','drill','chainsaw','buzzsaw','claw','shockprod','plasmablade'];
@@ -77,8 +105,26 @@ test('only steel contact sheds hot fragments or leaves a local wound',()=>{
   }
 });
 
+test('a visible tool and foot spend one impact even when the torso is outside the lens',()=>{
+  for(const id of tools){
+    const cropped=contact(id,true,undefined,false,'torso');
+    assert.ok(cropped.hot.length>0,id);
+    assert.equal(cropped.budget,9,id);
+    for(const rejected of [
+      contact(id,false,undefined,false,'torso'),
+      contact(id,true,undefined,false,'all'),
+      contact(id,true,undefined,true,'torso'),
+    ]){
+      assert.equal(rejected.budget,10,id);
+      assert.equal(rejected.hot.length+rejected.dust.length+rejected.rings.length,0,id);
+    }
+  }
+});
+
 test('one heavy blow outshines a cutter and retains its energy when damage is capped',()=>{
   const hammer=contact('hammer',true),ram=contact('ram',true);
+  assert.equal(ram.braced,1);
+  assert.equal(contact('buzzsaw',true).braced,0);
   assert.ok(hammer.width>ram.width);
   assert.ok(hammer.hot.length>ram.hot.length);
   for(const id of tools.slice(2))assert.ok(ram.width>contact(id,true).width,id);
