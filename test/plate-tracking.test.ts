@@ -160,7 +160,9 @@ test('equal-height walkers hold the upper fighting compartment from every side',
     const source=layer.acquire(design,0), target=layer.acquire(design,1);
     source.update(0);
     target.update(0);
-    const drive=source.turrets[slot], pin=new Vector3().setFromMatrixPosition(drive.pitch.matrixWorld);
+    const drive=source.turrets[slot];
+    assert.ok(drive);
+    const pin=new Vector3().setFromMatrixPosition(drive.pitch.matrixWorld);
     for(let i=0;i<16;i++){
       const a=i*Math.PI/8;
       pin.x=22*Math.cos(a);
@@ -194,7 +196,7 @@ test('peer sights respect foreground arms, hard stops, reach and the size of the
   assert.equal(sight({height:1} as Rig)?.mesh,1);
   assert.equal(sight(body,1.8)?.mesh,1);
   assert.equal(sight(body,undefined,9)?.mesh,1);
-  assert.equal(sight(body,undefined,0,{elevation:()=>.024} as Rig['turrets'][number])?.mesh,1);
+  assert.equal(sight(body,undefined,0,{elevation:()=>.024} as unknown as Rig['turrets'][number])?.mesh,1);
   meshes[2].position.y=2.8;
   root.updateMatrixWorld(true);
   assert.equal(sight(body)?.mesh,2);
