@@ -789,6 +789,17 @@ class Flats {
 
 /* ------------------------------------------------------------------------------------------------- debris */
 
+// Keep the flight and the cast shadow intact as a torn plate crosses
+// the lens. Once it spans a large fraction of the view, taper its
+// silhouette about its own centre before it can clip the near plane.
+const looseVertex = /* glsl */ `
+  #include <begin_vertex>
+  float width = max(length(instanceMatrix[0].xyz),length(instanceMatrix[2].xyz));
+  float depth = -(modelViewMatrix * instanceMatrix[3]).z;
+  float screens = 2. * depth / max(.0001, projectionMatrix[1][1] * width);
+  transformed *= smoothstep(2.1, 13.5, screens);
+`;
+
 /** A torn strip with a crimped seam and a tapered, twisted tip. At full
  * thickness the same die makes a clod of earth, all in one instanced draw. */
 function shardGeometry(): THREE.BufferGeometry {
@@ -826,11 +837,11 @@ class Debris {
     const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.62, metalness: 0.45, flatShading: true });
     mat.onBeforeCompile = (sh) => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float iHeat; varying float vHeat;')
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvHeat = iHeat * (.56 + .58 * smoothstep(.1, .56, abs(position.x)));');
+        .replace('#include <begin_vertex>', looseVertex+'\nvHeat = iHeat * (.56 + .58 * smoothstep(.1, .56, abs(position.x)));');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vHeat;')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(2.6, 0.9, 0.22) * vHeat * vHeat * 2.0;');
     };
-    mat.customProgramCacheKey = () => 'fxDebris2';
+    mat.customProgramCacheKey = () => 'fxDebris3';
     this.mesh = new THREE.InstancedMesh(geo, mat, cap);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.setColorAt(0, new THREE.Color(1, 1, 1));
@@ -841,7 +852,7 @@ class Debris {
   private colors: Float32Array;
   /** tone: grey level, or an rgb paint colour; heat 0..1: glows orange-hot, cooling over ~0.6 s */
   add(x: number, y: number, z: number, vx: number, vy: number, vz: number, size: number, tone: number | readonly [number, number, number], heat = 0, armour = false, loose = false): void {
-    // Running gear must leave room in this pool for fresh armour hits.
+    // Loose soil must leave room in this pool for fresh armour hits.
     if (loose && this.n >= this.cap*.6) return;
     const i = this.n < this.cap ? this.n++ : Math.floor(Math.random() * this.cap);
     const o = i * shardStride, a = this.a;
@@ -852,7 +863,8 @@ class Debris {
     // Derive the strip's aspect from the launch spin once. Cooling and
     // losing momentum must never change a fragment into a different shape.
     a[o + 12] = size * (metal ? 1.2 + .035 * a[o+9] : .94);
-    a[o + 13] = loose ? R(.62,.95) : R(1.6,3.2);
+    // Give a high ejection time to return to the bed before it crumbles.
+    a[o + 13] = loose ? Math.max(R(.62,.95),vy/7+.36) : R(1.6,3.2);
     a[o + 14] = 0; a[o + 15] = heat;
     a[o + 16] = size * (metal ? .21 + .012 * a[o+10] : .82);
     a[o + 17] = size * (metal ? .48 + .032 * a[o+11] : .87);
@@ -948,7 +960,10 @@ class Scrap {
   constructor(cap: number) {
     this.cap = cap;
     this.a = new Float32Array(cap * 13);
-    this.mesh = new THREE.InstancedMesh(tornPlate(), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, metalness: 0.3 }), cap);
+    const mat=new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, metalness: 0.3 });
+    mat.onBeforeCompile=sh=>{ sh.vertexShader=sh.vertexShader.replace('#include <begin_vertex>',looseVertex); };
+    mat.customProgramCacheKey=()=>'fxScrap1';
+    this.mesh = new THREE.InstancedMesh(tornPlate(), mat, cap);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.setColorAt(0, new THREE.Color(1, 1, 1));
     this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.castShadow = true; this.mesh.receiveShadow = true;
@@ -1956,13 +1971,12 @@ export class Fx3D {
   private dust: number[] = [0.55, 0.46, 0.34, 0.32, 0.5, 0.42, 0.32, 0.18, 0.45, 0.38, 0.3, 0];
   /** travel dust behind heavy ground units: the ground tone, lighter and airier than the hit / blast dust */
   private travelDust: number[] = [0.82, 0.74, 0.6, 0.3, 0.78, 0.7, 0.57, 0.18, 0.74, 0.66, 0.54, 0];
-  /** darker, denser ground colour for thrown-up earth */
-  private dirt: number[] = [0.3, 0.24, 0.17, 0.75, 0.32, 0.26, 0.19, 0.55, 0.36, 0.3, 0.22, 0];
   private biome: keyof typeof spoil = 'basin';
   private dirtRgb: [number, number, number] = [0.3, 0.24, 0.17];
 
   constructor() {
     this.group.name = 'fx';
+    this.scars.mesh.name = 'blast-scars';
     this.beams.mesh.name = 'arc-ribbons';
     this.group.add(this.channels.mesh,this.thermal.mesh);
     this.group.add(...this.lights.lights);
@@ -2083,12 +2097,13 @@ export class Fx3D {
   setGround(rgb: [number, number, number], biome: keyof typeof spoil = 'basin'): void {
     this.biome = biome;
     this.scars.soil.set(...rgb); this.wake.soil.set(...rgb);
+    if (biome==='bastion') this.scars.bank.set(.14,.15,.16);
+    else this.scars.bank.fromArray(spoil[biome].clod);
     const k = 0.8;
     this.dust = [rgb[0] * k, rgb[1] * k, rgb[2] * k, 0.32, rgb[0] * k * 0.92, rgb[1] * k * 0.92, rgb[2] * k * 0.92, 0.18, rgb[0] * 0.8, rgb[1] * 0.8, rgb[2] * 0.8, 0];
     const lt = (c: number, w: number) => c * (1 - w) + w; // lifted toward white so it reads against its own ground
     this.travelDust = [lt(rgb[0], 0.4), lt(rgb[1], 0.4), lt(rgb[2], 0.4), 0.3, lt(rgb[0], 0.35), lt(rgb[1], 0.35), lt(rgb[2], 0.35), 0.18, lt(rgb[0], 0.3), lt(rgb[1], 0.3), lt(rgb[2], 0.3), 0];
     this.dirtRgb = [rgb[0] * 0.55, rgb[1] * 0.5, rgb[2] * 0.45];
-    this.dirt = [rgb[0] * 0.5, rgb[1] * 0.45, rgb[2] * 0.4, 0.78, rgb[0] * 0.55, rgb[1] * 0.5, rgb[2] * 0.45, 0.55, rgb[0] * 0.6, rgb[1] * 0.55, rgb[2] * 0.5, 0];
   }
 
   clear(): void {
@@ -3205,31 +3220,58 @@ export class Fx3D {
     this.rings.add(x, z, 0.08, r * 0.3, r * 1.95, 0.29, 0.29 * this.hdr, 0.26 * this.hdr, 0.21 * this.hdr);
   }
 
-  /** earth thrown up by a shell that buried itself before going off (artillery) */
+  /** The pressure front lifts loose grains at the perimeter before
+   * the denser pieces of earth from the centre can catch it. */
+  private groundSurge(x:number,z:number,r:number,phase:number,count:number) {
+    const snow=this.biome==='steppe', dry=this.biome==='basin', deck=this.biome==='bastion';
+    const loose=this.surface?.loose(x,z)??0;
+    const spread=dry ? 1.13 : snow ? .68+.49*loose : deck ? .42 : 1-.47*loose;
+    const life=dry ? 1.41 : snow ? .86 : deck ? .39 : 1-.52*loose;
+    const tint=spoil[this.biome].fines;
+    for(let i=0;i<count;i++) {
+      const a=phase+i*6.283/count+R(-.23,.23), dx=Math.cos(a), dz=Math.sin(a);
+      const start=r*R(.41,.68), speed=r*R(3.7,5.8);
+      const px=x+dx*start, pz=z+dz*start;
+      const w=spread*r*R(.74,1.37);
+      this.alpha.emit(px,(this.surface?.height(px,pz)??0)+.09,pz,
+        dx*speed+this.windX,R(.31,.85)*spread,dz*speed+this.windZ,
+        life*R(.72,1.19),w*.21,w,R(-1.8,1.8),3.56,-.23,1+(i&1),tint);
+    }
+  }
+
+  /** Excavation by a shell that burst in the bed. A handful of
+   * coherent jets carry the coarse fragments beyond the fireball.
+   * Fines peel off more slowly and drift downwind on the return. */
   dirtGeyser(x: number, z: number, r: number): void {
-    const ground = this.surface?.height(x,z) ?? 0;
-    const n = this.lodN(Math.min(15, 4 + r * 3)), axis = R(0, 6.283);
-    for (let i = 0; i < n; i++) {
-      const a = axis + i * 2.39996, sp = (i % 3 === 0 ? 0.35 : 1.65) * r;
-      this.alpha.emit(x, ground+.15, z, Math.cos(a) * sp, (i % 3 === 0 ? 7 : 4) * Math.sqrt(r), Math.sin(a) * sp, R(0.64, 1.1), r * 0.12, r * 0.68, R(-1, 1), 1.2, -6, 1 + (i & 1), this.dirt);
-    }
-    // Group fine dirt in tight cones around a handful of ejection paths.
-    // Fragments at the leading edge travel faster and separate from the soil.
-    const fans = this.lodN(Math.min(6, 3 + r));
-    for (let i = 0; i < fans; i++) {
-      const a = axis + i * 6.283 / fans + R(-0.25, 0.25);
-      const rise = Math.sqrt(r) * R(3.6, 7.2), speed = r * R(1.35, 3.25);
-      for (let j = 0; j < 3; j++) {
-        const d = a + R(-0.11, 0.11), k = 0.69 + 0.25 * j;
-        const w = r * (0.45 - j * 0.103);
-        this.alpha.emit(x, ground+.09, z, Math.cos(d) * speed * k, rise * k, Math.sin(d) * speed * k,
-          R(0.35, 0.66), w * 0.19, w, 0, 1.4, -11, 7, this.dirt);
+    const map=this.biome, palette=spoil[map];
+    const snow=map==='steppe', dry=map==='basin', deck=map==='bastion';
+    const loose=this.surface?.loose(x,z)??0;
+    const wet=map==='plains' ? loose : 0;
+    const drag=snow ? 1.61 : dry ? 1.04 : .45;
+    const size=snow ? .64+.55*loose : deck ? .44 : 1;
+    const phase=R(0,6.283), fans=this.lodN(Math.min(7,3+r*1.4));
+    for(let i=0;i<fans;i++) {
+      const a=phase+i*6.283/fans+R(-.24,.24), dx=Math.cos(a), dz=Math.sin(a);
+      const rise=Math.sqrt(r)*R(2.97,5.36)*(deck ? .57 : 1-.18*wet);
+      const speed=r*R(3.45,5.41)*(deck ? .66 : 1-.18*wet);
+      const lip=r*R(.29,.52), px=x+dx*lip, pz=z+dz*lip;
+      const y=(this.surface?.height(px,pz)??0)+.06;
+      const width=r*size;
+      for(let j=0;j<3;j++) {
+        const d=a+R(-.13,.13), k=.72+j*.26, w=width*(.247-j*.078);
+        this.alpha.emit(px,y,pz,Math.cos(d)*speed*k,rise*k,Math.sin(d)*speed*k,
+          R(.39,.76),w*.28,w,R(-1,1),drag,-11.8,12,palette.spray);
       }
-    }
-    const nd = this.lodN(2 + Math.round(r * 2));
-    for (let i = 0; i < nd; i++) {
-      const a = Math.random() * 6.283, sp = R(1, 3) + r;
-      this.debris.add(x, ground+.2, z, Math.cos(a) * sp, R(5, 9), Math.sin(a) * sp, R(0.06, 0.12) * (0.7 + r * 0.3), this.dirtRgb);
+      // Dry powder hangs in the air. Wet spoil falls as a cohesive
+      // mass. A fractured concrete deck leaves just a thin grey mist.
+      this.alpha.emit(px,y,pz,dx*speed*.81+this.windX,rise*.47,dz*speed*.81+this.windZ,
+        R(.81,1.31)*(dry?1.45:deck?.58:1-.38*wet),width*.21,width*1.26,
+        R(-1.4,1.4),2.13,-.66,1+(i&1),palette.fines);
+      // Fewer chips break free from a slab. They bounce for longer.
+      if (deck && (i&1)) continue;
+      const chip=R(.049,.10)*(.72+r*.28)*(1+.42*wet);
+      this.debris.add(px,y,pz,dx*speed*.77,rise*1.13,dz*speed*.77,chip,
+        deck ? .13 : palette.clod,0,false,!deck);
     }
   }
 
@@ -3256,7 +3298,11 @@ export class Fx3D {
     for (let i = 0; i < nk; i++) { const a = Math.random() * 6.283, sp = R(3, 8) * life; this.add.emit(x, y + 0.1, z, Math.cos(a) * sp, R(1.5, 5.5), Math.sin(a) * sp, R(0.22, 0.5) * life, 0.05 + r * 0.04, 0.02, 0, 1.0, -10, 3, RAMPS.spark, h); }
     this.puff(x, y + 0.15 + r * 0.2, z, R(-0.2, 0.2) + this.windX, R(0.4, 0.9), R(-0.2, 0.2) + this.windZ, R(1.2, 2.0) * life, r * 0.7, r * 2.0, R(-0.4, 0.4), 1.2, 0, 1, RAMPS.blastSmoke);
     if (ramp === RAMPS.fire && r > 0.4 && Math.random() < r) this.firebrands(x, y + 0.1, z, 1 + Math.round(r), r * 0.6);
-    if (marked) this.addScorch(x, z, r * 0.8);
+    if (marked) {
+      this.addScorch(x,z,r*.8);
+      if(ramp===RAMPS.fire && r>.19 && y-(this.surface?.height(x,z)??0)<.03)
+        this.groundSurge(x,z,r,R(0,6.283),this.lodN(2+2*r));
+    }
     this.trauma = Math.min(1, this.trauma + 0.01 + r * 0.03);
   }
 
@@ -3747,10 +3793,7 @@ export class Fx3D {
         }
       }
       if (q >= 0.7) this.firebrands(x, cy, z, Math.min(9, lodN(2 + r * 2)), r, face);
-      if (!air) for (let i = 0, n = lodN(5 + r * 2); i < n; i++) {
-        const a = phase + i * 6.283 / n, sp = r * R(3, 5);
-        this.puff(x, ground+.14, z, Math.cos(a) * sp, R(0, 0.55), Math.sin(a) * sp, R(0.72, 1.28), r * 0.34, r * 1.12, R(-0.5, 0.5), 3, 0, 1 + (i & 1), this.dust);
-      }
+      if (!air) this.groundSurge(x,z,r,phase,lodN(3+r*1.35));
     }
     if (debris) {
       const nc = lodN(3 + Math.round(r * 2));
@@ -3848,7 +3891,9 @@ export class Fx3D {
   scorchMark(x: number, z: number, r: number): void { this.addScorch(x, z, r); }
 
   private addScorch(x: number, z: number, r: number): void {
-    this.scars.add(x, 0.021, z, this.time, r * R(0.78, 1.05), r * 0.91, 0, Math.random() * 4);
+    const wet=this.surface?.loose(x,z)??0;
+    const quench=this.biome==='steppe' ? .5+.5*wet : this.biome==='plains' ? .86*wet : 0;
+    this.scars.add(x, 0.021, z, this.time, r * R(0.78, 1.05), r * 0.91, quench, Math.random() * 4);
   }
 
   /* ------------------------------------------------------------------------------------------------ update */

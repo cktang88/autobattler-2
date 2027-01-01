@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import { test, type TestContext } from 'node:test';
+import { Matrix4, Mesh, Vector3 } from 'three';
+import { STANDARD_FIELD } from '../src/shared/grid.ts';
+import { FieldSurface } from '../src/client/render3d/fieldSurface.ts';
+import { Fx3D } from '../src/client/render3d/fx3d.ts';
+
+function effects(ctx: TestContext) {
+  const globals = globalThis as { document?: unknown };
+  const saved = globals.document;
+  const proxy = new Proxy({}, { get: () => () => ({ addColorStop() {} }) });
+  globals.document ??= { createElement: () => ({ getContext: () => proxy }) };
+  const fx = new Fx3D();
+  ctx.after(() => { fx.dispose(); if (saved === undefined) delete globals.document; });
+  return fx;
+}
+
+test('a buried charge lifts fans of earth from the actual slope, with longer suspension in dust', ctx => {
+  const fx = effects(ctx), { alpha, debris } = fx.emitters;
+  const x = 38, z = 70;
+  for (const map of ['plains','basin','steppe','bastion'] as const) {
+    fx.clear();
+    const surface = map === 'bastion' ? null : new FieldSurface(map, STANDARD_FIELD);
+    ctx.after(() => surface?.texture.dispose());
+    fx.setSurface(surface);
+    fx.setGround([.52,.46,.34],map);
+    fx.dirtGeyser(x,z,1.7);
+    fx.update(0);
+    const { iPos, iVel, iTex, iCol } = alpha.mesh.geometry.attributes;
+    assert.ok(alpha.n > 8 && alpha.n <= 28 && debris.mesh.count > 0);
+    let grains = 0;
+    for (let i = 0; i < alpha.n; i++) {
+      const px = iPos.getX(i), pz = iPos.getZ(i);
+      const floor = surface?.height(px,pz) ?? 0;
+      assert.ok(Math.abs(iPos.getY(i) - floor - .06) < 1e-5);
+      assert.ok(iVel.getY(i) > 0 && (px-x)*iVel.getX(i) + (pz-z)*iVel.getZ(i) > 0);
+      if (Math.floor(iTex.getX(i)) === 12) {
+        grains++;
+        if (map === 'steppe') assert.ok(iCol.getZ(i) > .95);
+        if (map === 'plains') assert.ok(iCol.getZ(i) < .1);
+      }
+    }
+    assert.ok(grains > 0);
+    for (let i = 0; i < 22; i++) fx.update(.05);
+    if (map === 'basin') assert.ok(alpha.n > 0);
+    if (map === 'plains' || map === 'bastion') assert.equal(alpha.n,0);
+    if (map === 'bastion') assert.ok(debris.mesh.count > 0);
+  }
+});
+
+test('a fast clod reaches the bed and stays where it landed', ctx => {
+  const { debris } = effects(ctx).emitters;
+  const m = new Matrix4(), p = new Vector3();
+  debris.add(0,.06,0,5,8,0,.1,.3,0,false,true);
+  for (let i = 0; i < 73; i++) debris.update(1/60);
+  assert.equal(debris.mesh.count,1);
+  debris.mesh.getMatrixAt(0,m);
+  p.setFromMatrixPosition(m);
+  assert.ok(p.x > 5.5 && p.y > 0 && p.y < .03);
+  debris.update(.1);
+  debris.mesh.getMatrixAt(0,m);
+  assert.ok(p.equals(new Vector3().setFromMatrixPosition(m)));
+});
+
+test('each crater cools in its own material, and airbursts and deck hits leave no crater', ctx => {
+  const fx = effects(ctx);
+  const mesh = fx.group.getObjectByName('blast-scars');
+  assert.ok(mesh instanceof Mesh);
+  const { geometry } = mesh;
+  for (const map of ['plains','steppe','basin'] as const) {
+    fx.clear();
+    const surface = new FieldSurface(map, STANDARD_FIELD);
+    ctx.after(() => surface.texture.dispose());
+    fx.setSurface(surface);
+    fx.setGround([.52,.46,.34],map);
+    const x = 68, z = 47, bed = surface.height(x,z);
+    fx.explosion(x,z,1.1,'fire',bed+.21,true,1,undefined,true,{y:bed+.26,top:true,nx:0,nz:0});
+    fx.explosion(x,z,1.1,'fire',bed+2.4);
+    fx.pop(x,bed+.07,z,.31,undefined,false);
+    assert.equal(geometry.instanceCount,0);
+    fx.explosion(x,z,1.1);
+    fx.pop(38,0,70,.31);
+    assert.equal(geometry.instanceCount,2);
+    const dry = geometry.attributes.params.getZ(0), loose = geometry.attributes.params.getZ(1);
+    if (map === 'basin') assert.equal(dry + loose,0);
+    else assert.ok(loose > dry + .4);
+  }
+});

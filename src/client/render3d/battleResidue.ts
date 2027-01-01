@@ -30,12 +30,14 @@ const common = /* glsl */ `
 const scarVertex = /* glsl */ `
   attribute vec4 origin;
   attribute vec4 params;
+  varying float quench;
   void main() {
     p = position.xy * 2.0;
     age = max(0.0, clockS - origin.w);
     opacity = 1.0 - smoothstep(longevity * 0.74, longevity, age);
     seed = params.w;
     tint = soil;
+    quench = params.z;
     vec3 center = origin.xyz;
     center.xz += p * params.xy * step(0.001, opacity);
     if (fieldExtent.x > 0.) {
@@ -49,6 +51,8 @@ const scarVertex = /* glsl */ `
 `;
 
 const scarFragment = /* glsl */ `
+  uniform vec3 bank;
+  varying float quench;
   void main() {
     // Displace a radial cross section with chipped aggregate and radial
     // ejecta. The near crater wall and the outer berm face opposite ways.
@@ -62,20 +66,27 @@ const scarFragment = /* glsl */ `
     vec2 fracture = mat2(.82,.57,-.57,.82) * (q * 4.47)
                   + vec2(.68*rough+.27*spokes, .21*rough-.52*spokes);
     float grit = texture2D(noiseMap, fracture).r - 0.5;
-    float d = r + rough * 0.22 + grit * 0.14 + spokes * 0.19 * r;
-    float floorK = 1.0 - smoothstep(0.16, 0.52, d);
-    float lip = 1.0 - smoothstep(0.015, 0.145, abs(d - 0.46));
-    float ash = 1.0 - smoothstep(0.25, 0.91, d + 0.24 * spokes);
-    float slope = dot(dir, sun.xz) * (2.0 * smoothstep(0.41, 0.53, d) - 1.0);
-    float cover = (0.88 * floorK + lip * 0.47 + ash * 0.49) * (1.0 - smoothstep(0.76, 1.0, r));
+    // Displaced ground collects on a broken ridge. Keep a dark scarp on
+    // the inside and scatter smaller pieces beyond it, along the rays.
+    float chips = texture2D(noiseMap, fracture * 2.8 + grit).r - .5;
+    float d = r + rough * .25 + grit * .14 + spokes * .47 * r + .065 * chips;
+    float floorK = 1. - smoothstep(.13, .44, d);
+    float lip = 1. - smoothstep(.008, .123, abs(d - .47));
+    float ash = 1. - smoothstep(.24, .87, d + .4 * spokes);
+    float scatter = smoothstep(.12, .48, chips + .64 * grit - .3 * spokes);
+    float slope = dot(dir, sun.xz) * (2. * smoothstep(.36, .5, d) - 1.);
+    float cover = (.71 * floorK + lip * .49 + ash * .38 + scatter * .45) * (1. - smoothstep(.7, 1., r));
     if (cover < 0.004) discard;
-    vec3 albedo = mix(tint * 0.081 + vec3(0.017, 0.012, 0.008), tint * 0.24, lip);
-    albedo *= max(0.1, 0.71 + grit + 0.37 * rough + slope * 0.94);
-    // Craters retain heat near the broken lip as the centre cools.
-    float pockets = smoothstep(0.14, 0.36, grit + rough * 0.59 + spokes * 0.33);
+    vec3 ashTint = tint * .052 + vec3(.012,.009,.007);
+    float bankMix = smoothstep(.39,.52,d) * (.63 * lip + .44 + .39 * scatter);
+    vec3 albedo = mix(ashTint,bank,clamp(bankMix,0.,1.));
+    albedo *= max(.1,.69 + grit + .42 * rough + chips + slope * .89);
+    // The exposed pockets cool first in meltwater and damp loam.
+    float pockets = smoothstep(.19,.49,grit + rough * .59 + spokes * .33 + chips * .71);
     float pulse = 0.86 + 0.14 * sin(age * 8.1 + spokes * 18.0 + seed);
-    float hot = exp(-age * 0.94) * floorK + exp(-age * 0.43) * lip * pulse;
-    albedo += vec3(2.8, 0.19, 0.009) * pockets * hot;
+    float cooling = age * (1. + 2.3 * quench);
+    float hot = exp(-cooling * 1.86) * floorK + exp(-cooling * 1.04) * lip * pulse;
+    albedo += vec3(1.92, .185, .014) * pockets * hot;
     gl_FragColor = vec4(albedo, min(0.81, cover) * opacity);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -152,6 +163,7 @@ export class BattleResidue {
   readonly mesh: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   readonly wind = new THREE.Vector2(0.64, 0.26);
   readonly soil = new THREE.Vector3(0.46, 0.4, 0.31);
+  readonly bank = new THREE.Vector3(.26,.114,.051);
   private readonly origin: THREE.InstancedBufferAttribute;
   private readonly params: THREE.InstancedBufferAttribute;
   private next = 0;
@@ -168,7 +180,7 @@ export class BattleResidue {
     geo.instanceCount = 0;
     const mat = new THREE.ShaderMaterial({
       uniforms: { ...heights.uniforms, clockS: { value: 0 }, longevity: { value: 1e8 }, noiseMap: { value: noise },
-        soil: { value: this.soil }, sun: { value: sun }, wind: { value: this.wind } },
+        soil: { value: this.soil }, bank: { value: this.bank }, sun: { value: sun }, wind: { value: this.wind } },
       vertexShader: surfaceGLSL + common + (scar ? scarVertex : plumeVertex),
       fragmentShader: common + (scar ? scarFragment : plumeFragment),
       transparent: true, depthWrite: false, polygonOffset: scar, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
