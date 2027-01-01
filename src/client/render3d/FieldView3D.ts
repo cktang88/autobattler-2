@@ -5856,6 +5856,7 @@ export class FieldView3D implements BattleView {
         const roof=this.lastBlast?.contact?.unit===e.unit && this.lastBlast.moduleId===e.moduleId
           ? this.lastBlast.contact : undefined;
         const charge=vis && v?.posed && !e.flying && sz>=3 ? hullCharge(v.rig) : undefined;
+        let falling: WreckDamage | undefined;
         // aircraft not blown to bits catch fire and fall out of the sky (syncFallers flies them down)
         if (e.flying && v && lv < 3 && vis && v.posed) {
           this.bu.delete(e.unit);
@@ -5886,7 +5887,11 @@ export class FieldView3D implements BattleView {
             const body=lv<3 ? v?.rig : undefined;
             const site=charge??roof?.plate;
             const deck=site && (()=>body ? site.pose(body) : site.point);
-            const delay=fx.bigExplosion(e.x,e.y,e.flying ? Math.max(1,sz*.8) : sz+(lv-1)*.6,y,paint,e.flying||!!roof,deck,scorch);
+            // A bracing arm changes when the knees will touch. Solve
+            // that stop before timing the secondary magazine failure.
+            if (charge && body && sz>=4 && body.tpl.design.mobility==='titanlegs')
+              falling=this.toWreck(e.unit,body,e.x,e.y,du?.angle??0,lv,e.kind,false,0,charge,!!roof);
+            const delay=fx.bigExplosion(e.x,e.y,e.flying ? Math.max(1,sz*.8) : sz+(lv-1)*.6,y,paint,e.flying||!!roof,deck,scorch,falling?.landAt);
             if (!e.flying && sz>=4) {
               // The stage count depends on the local heat and quality.
               if (delay) this.shake.add(e.x,e.y,sz*.9,delay);
@@ -5918,7 +5923,8 @@ export class FieldView3D implements BattleView {
           fx.scatter(e.x,e.y,e.flying ? 1.2 : .2+(this.surface?.height(e.x,e.y)??0),scraps,r0*(lv===3 ? 3.2 : 2)+.4,
             sharedBlast ? .16 : .14+sz*.07,e.kind==='energy' ? .5 : 0,paint);
         }
-        if (v && !e.flying) this.toWreck(e.unit, v.rig, e.x, e.y, byId.get(e.unit)?.angle ?? 0, lv, e.kind,false,0,charge,!!roof);
+        if (falling) break;
+        if (v && !e.flying) this.toWreck(e.unit, v.rig, e.x, e.y, du?.angle ?? 0, lv, e.kind,false,0,charge,!!roof);
         else if (v) { this.layer.release(v.rig); this.bu.delete(e.unit); }
         break;
       }
@@ -5951,7 +5957,7 @@ export class FieldView3D implements BattleView {
 
   /** The final shot determines which side collapses and where the wreck burns.
    *  A seek restores the settled, cooled pose without replaying the blast. */
-  private toWreck(id: number, rig: Rig, x: number, y: number, angle: number, lv: WreckLevel, kind: DeathKind, catchUp = false, nose = 0, charge?:ArmorSocket, roof=false): void {
+  private toWreck(id: number, rig: Rig, x: number, y: number, angle: number, lv: WreckLevel, kind: DeathKind, catchUp = false, nose = 0, charge?:ArmorSocket, roof=false): WreckDamage | undefined {
     const last=this.bu.get(id), incoming=last?.strikeAngle;
     this.bu.delete(id);
     const S = rig.S;
@@ -5983,6 +5989,7 @@ export class FieldView3D implements BattleView {
     else if (!roof && !rig.flying && (kind!=='energy' || lv!==0 || S<3))
       this.fx.scorchMark(damage.x, damage.z, Math.max(.18, damage.radius * 1.9));
     this.wrecks.push({ id, rig, x, z: y, smoke, S, fire, damage, charge, seed: damage.seed, hx, hz, deck, lv, smoke0: smoke, ang: angle, born: this.rt * DT });
+    return damage;
   }
 
   destroy(): void {

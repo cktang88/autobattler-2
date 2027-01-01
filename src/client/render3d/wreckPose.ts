@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type { Rig } from './units-adapter.ts';
 import type { DeathKind, WreckLevel } from '../../shared/sim/types.ts';
+import { gravity } from '../../shared/sim/artillery.ts';
 import { breachData, openingWord, seatPuncture } from './wreckMetal.ts';
 import { supportAirframe } from './airframeContact.ts';
 import { ArmorSocket } from './statusPatch.ts';
@@ -58,6 +59,19 @@ function variation(id:number,x:number,z:number) {
 }
 
 const temp = new T.Matrix4(), vec = new T.Vector3();
+
+// Keep the beam seated until the cut opens. As support fails, the
+// pelvis is already moving down at 3 m/s. Gravity takes it the rest of
+// the way to the knee stops. The final 6% is suspension compression.
+const release = .05, initialSpeed = .6, kneeStop = .94;
+function touchdown(root:Travel, hip:number) {
+  // Sample the midpoint of the hip pins after the low arm has braced.
+  // A gun catching the ground shortens the travel even on level ground.
+  const tilt = (q:T.Quaternion) => vec.set(0,hip,0).applyQuaternion(q).y;
+  const drop = kneeStop*(root.from.y-root.to.y) + tilt(root.start)-tilt(root.end);
+  return release+(Math.sqrt(initialSpeed**2+2*gravity*Math.max(.12,drop))-initialSpeed)/gravity;
+}
+
 const heights = new Uint32Array(256);
 function seatGun(rig:Rig, i:number, lift:Lift) {
   const yaw = lift.node;
@@ -158,7 +172,6 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
     grade=new T.Quaternion().setFromAxisAngle(vec.set(0,1,0),-heading);
     if (slope) grade.premultiply(slope);
     damage.supports=foldLegs(rig,grade);
-    if(collapse && damage.supports) damage.landAt=.28+.09*rig.S;
   }
   const tilt=((walker?.24:.066)+level*(walker?.12:.057))*(thin ? .79+.51*((seed*13)%1) : 1);
   // An aircraft already past vertical finishes its tumble on the roof.
@@ -235,7 +248,7 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
         // while one still above its stop coasts through the impact.
         const q=joint.start;
         const drop=2*(q.x*q.y+q.z*q.w)-Math.sin(t.pitch.rotation.z);
-        joint.lag=free*.64*T.MathUtils.smoothstep(drop,0,.28)-.24*T.MathUtils.smoothstep(-drop,0,.20);
+        joint.lag=free*.64*T.MathUtils.smoothstep(drop,0,.28)-.28*T.MathUtils.smoothstep(-drop,0,.20);
       }
       t.pitch.updateMatrix();
     }
@@ -268,6 +281,7 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
       joint.node.quaternion.copy(joint.start);
       joint.node.updateMatrix();
     }
+    if(damage.supports) damage.landAt=touchdown(collapse[0],damage.supports[0].height);
   }
   rig.update(0);
   if(rig.flying)supportAirframe(rig,collapse ? 0 : 1);
@@ -284,23 +298,28 @@ export function updateWreck(rig:Rig,w:WreckDamage,dt:number) {
   if(w.collapse) {
     // The cutter releases its lock in 45 ms. Roll into the failed side
     // before the heavier waist falls through the rest of its travel.
+    const duration=w.landAt ? w.landAt-release : .19+.076*rig.S;
     const t=rig.flying ? Math.min(1,w.age/(.19+.042*rig.S)) :
-      Math.min(1,(w.age-.05)/(w.landAt ? w.landAt-.05 : .19+.076*rig.S));
+      Math.min(1,(w.age-release)/duration);
     if(t>0) {
       // Failed legs accelerate into the stops. The heavier waist keeps
       // rotating through the contact, then settles against the crumple.
       const tail=w.landAt ? Math.min(1,Math.max(0,(w.age-w.landAt)/.19)) : 1;
       const bleed=w.landAt ? T.MathUtils.smoothstep(w.age,w.landAt+.036,w.landAt+.36) : 1;
       const spring=tail===1 ? 0 : Math.sin(tail*Math.PI)*(1-tail);
-      const slide=rig.flying ? t*(2-t) : w.landAt ? t*t*(.94+.06*tail)-.026*spring : t*t*(2-t);
+      // Integrate from the absolute clock so a slow frame and a replay
+      // sampled at 60 Hz reach the same pose on the contact frame.
+      const speed=.5*gravity*duration;
+      const fall=t*(initialSpeed+speed*t)/(initialSpeed+speed);
+      const slide=rig.flying ? t*(2-t) : w.landAt ? fall*(kneeStop+(1-kneeStop)*tail)-.026*spring : t*t*(2-t);
       for (const joint of w.collapse) {
         const node=joint.node;
         if(t===1 && bleed===1) {
           node.position.copy(joint.to);
           node.quaternion.copy(joint.end);
         } else {
-          const lean=rig.flying ? slide : !w.landAt ? t : node===rig.root ? t*(.62+.38*t)-.044*spring :
-            .84*t*t+.16*tail*(2-tail)+.1*spring;
+          const lean=rig.flying ? slide : !w.landAt ? t : node===rig.root ? .62*t+.38*fall-.044*spring :
+            .84*fall+.16*tail*(2-tail)+.1*spring;
           node.position.lerpVectors(joint.from,joint.to,slide);
           const lag=joint.lag??0;
           // A grounded barrel rebounds with the frame, before the
@@ -310,7 +329,7 @@ export function updateWreck(rig:Rig,w:WreckDamage,dt:number) {
         }
         node.updateMatrix();
       }
-      if(w.supports)for(const leg of w.supports)leg.bend(t*t,.92+.08*bleed);
+      if(w.supports)for(const leg of w.supports)leg.bend(fall,.92+.08*bleed);
       rig.frozen=false;rig.update(0);
       if(rig.flying)supportAirframe(rig,slide);
       rig.frozen=true;

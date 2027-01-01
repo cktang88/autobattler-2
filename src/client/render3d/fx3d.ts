@@ -2821,13 +2821,18 @@ export class Fx3D {
         const lip=r*R(.44,.62), px=x+c*lip, pz=z+s*lip;
         const y=(this.surface?.height(px,pz)??0)+.043;
         const v=r*R(2.34,4.04), size=r*R(.34,.58);
+        // On the apron a flat skirt of mist spreads across the paving,
+        // with smaller ballistic curls at its rim. The elongated grit
+        // streak only suits a contact that throws solid earth.
+        const cloud=1+(i&1);
         this.alpha.emit(px,y,pz,c*v+this.windX*.18,R(.48,.96),s*v+this.windZ*.18,
-          life*R(.79,1.11),size*.51,size*(wet?1.96:2.52),R(-1,1),2.91,-.19,1+(i&1),palette.fines);
+          life*R(.79,1.11),size*(wet?.86:.51),size*2.52,R(-1,1),2.91,-.19,wet?13+cloud:cloud,palette.fines);
         if(!detail)continue;
         const up=R(1.54,3.38), gravity=wet ? 12 : 10;
-        this.alpha.emit(px,y,pz,c*v,up,s*v,2*up/gravity,size*.4,size*1.17,R(-1,1),1.2,-gravity,7,palette.spray);
+        this.alpha.emit(px,y,pz,c*v,up,s*v,2*up/gravity,size*(wet?.73:.4),size*(wet?1.55:1.17),
+          R(-1,1),1.2,-gravity,wet?cloud:7,palette.spray);
         for(let j=0;j<3;j++) {
-          const side=v*R(-.41,.41), rise=up*R(.63,1.22), w=r*R(.032,.068);
+          const side=v*R(-.41,.41), rise=up*R(.63,1.22), w=r*R(.032,.068)*(wet?1.32:1);
           this.alpha.emit(px,y,pz,c*v-s*side,rise,s*v+c*side,2*rise/gravity,w,w*.72,0,.54,-gravity,12,palette.spray);
         }
       }
@@ -4033,7 +4038,7 @@ export class Fx3D {
 
   /** multi-stage blast for big hulls: chain of secondaries, a rolling fireball and a final cook-off */
   bigExplosion(x: number, z: number, size: number, y = 0, paint?: readonly [number, number, number], air = false,
-    deck?: ()=>THREE.Vector3, scorch = true): number {
+    deck?: ()=>THREE.Vector3, scorch = true, landAt?:number): number {
     const r = 0.6 + size * 0.7;
     // A walker can lose most of its height between magazine failures.
     // Resolve the machinery deck at ignition, never latch its first pose.
@@ -4045,15 +4050,18 @@ export class Fx3D {
     ignite(0,0,r,true,1);
     // Ammunition cooks off progressively along a fracture through the hull.
     const stages = size <= 1 ? 0 : Math.min(5, this.lodN((size - 1) * 1.6 / (1 + this.heat.at(x, z) * 0.12)));
+    // Keep the first magazine vent immediate. Allow the knee strike
+    // and its dust to read separately from the final flash.
+    const beat=landAt && stages>1 ? Math.max(.145,(landAt-.45)/(stages-1)) : .145;
     const axis = R(0, 6.283);
     for (let i = 0; i < stages; i++) {
-      const t = 0.1 + i * 0.145 + R(0, 0.055);
+      const t = 0.1 + i * beat + R(0, 0.055);
       const a = axis + R(-0.2, 0.2), d = size * ((i + 0.5) / stages - 0.5);
       const secondary = r * R(0.38, 0.63);
       this.later.push({ t: this.time + t, fn: () => ignite(Math.cos(a)*d, Math.sin(a)*d, secondary, i===0, .56) });
     }
     if (size < 4) return 0;
-    const delay = .21 + stages*.145;
+    const delay = Math.max(.21+stages*.145,landAt ? landAt+.21 : 0);
     this.later.push({ t: this.time+delay, fn: () => ignite(0,0,r*1.13,true,1) });
     return delay;
   }

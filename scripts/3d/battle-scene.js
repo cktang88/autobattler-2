@@ -108,14 +108,15 @@ function frame(zoom,sample=0) {
   if(status?.fall){
     const {fall,yaw:[a,b]}=status, tick=battle.tick-status.start+sample;
     // Carry the orbit through the second volley. Slide across the line of
-    // fire to clear the five muzzles, lowering with the knees at ticks 11–33.
+    // fire to clear the five muzzles, lowering with the failed supports.
     const ease=v=>.5-.5*Math.cos(Math.PI*Math.min(1,Math.max(0,v)));
     const t=Math.min(1,Math.max(0,tick/72)), travel=.5*(t+ease(t));
     const slide=fall.slide[0]+(fall.slide[1]-fall.slide[0])*travel;
     const yaw=view.cam.yaw=view.cam.tyaw=a+(b-a)*travel;
     const magnification=status.zoom+(fall.zoom-status.zoom)*travel;
     view.focusOn(subject.x+Math.cos(yaw)*slide,subject.y+Math.sin(yaw)*slide,magnification,true);
-    const drop=ease((tick-11)/22);
+    const damage=view.wrecks.find(w=>w.id===subject.id)?.damage;
+    const drop=damage?.landAt ? ease((damage.age-.15)/damage.landAt) : 0;
     view.lensHeight=status.height+(fall.height-status.height)*drop;
     // Separate the incoming line from the near arm, then follow the
     // visible contact as the guard skids and the hydraulics bleed down.

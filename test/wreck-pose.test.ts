@@ -26,6 +26,7 @@ import { exposedPlate } from '../src/client/render3d/plateTarget.ts';
 import { nearestPlate } from '../src/client/render3d/bore-clearance.ts';
 import { FieldSurface } from '../src/client/render3d/fieldSurface.ts';
 import { STANDARD_FIELD } from '../src/shared/grid.ts';
+import { gravity } from '../src/shared/sim/artillery.ts';
 
 setFoundryEnabled(true);
 const layer = new UnitLayer();
@@ -210,11 +211,18 @@ test('the initial blast and delayed magazines follow a collapsing walker instead
     view.handleEvent({t:'death',unit:1,x:48,y:31,size:rig.S,flying:false,moduleId:'cannon',kind:'kinetic',wreck:1},
       new Map([[1,{angle:0,side:1}]]));
     const [wreck]=view.wrecks;
+    assert.equal(view.wrecks.length,1);
     assert.ok(wreck.charge.mesh>=0 && wreck.damage.collapse);
     assert.equal(entries.length,1);
     assert.ok(entries[0]>rig.height*.5);
     assert.ok(later.length>=2);
     assert.deepEqual(jolts,rig.S>=4 ? [Math.max(...later.map(e=>e.t))] : []);
+    if(rig.S>=4){
+      const {landAt}=wreck.damage;
+      assert.ok(landAt>1.3);
+      assert.ok(later.slice(0,-1).every(e=>e.t<landAt-.22));
+      assert.ok(jolts[0]>landAt+.18 && jolts[0]<landAt+.3);
+    }
     let previous=0;
     for(const {t,fn} of later.sort((a,b)=>a.t-b.t)){
       updateWreck(rig,wreck.damage,t-previous);
@@ -438,6 +446,31 @@ const bipeds:[string,(string|null)[]][]=[
   ['monolith',['siegeplasma','cannon',null,null]],
 ];
 
+test('the measured hip drop sets the clock and the fall accelerates into contact',()=>{
+  for(const [chassis,mounts] of bipeds){
+    let short=0;
+    for(const level of [0,2] as const){
+      const rig=layer.acquire({id:chassis,name:chassis,chassis,mobility:'titanlegs',mounts},0);
+      rig.root.position.set(13,0,17);
+      rig.update(0);
+      const w=cripple(rig,1,13,17,0,level,'kinetic',0,0,false,true);
+      assert.ok(w.landAt && w.supports);
+      const hip=w.supports[0].height;
+      const height=()=>new THREE.Vector3(0,hip,0).applyQuaternion(rig.root.quaternion).y+rig.root.position.y;
+      const start=height(), span=w.landAt-.05;
+      updateWreck(rig,w,.05+span*.5);
+      const mid=height();
+      updateWreck(rig,w,w.landAt-w.age);
+      const drop=start-height();
+      assert.ok((start-mid)/drop<.4,chassis+' lost its acceleration');
+      assert.ok(Math.abs(drop-(.6*span+.5*gravity*span*span))<.001,chassis+' wrong contact time');
+      if(level===0)short=w.landAt;
+      else assert.ok(w.landAt>short+.06,chassis+' should take longer to fall farther');
+      layer.release(rig);
+    }
+  }
+});
+
 test('a falling biped closes both knees, keeps its pads grounded and lands once',()=>{
   for(const [chassis,mounts] of bipeds) {
     const design:Design={id:chassis,name:chassis,chassis,mobility:'titanlegs',mounts};
@@ -465,7 +498,8 @@ test('a falling biped closes both knees, keeps its pads grounded and lands once'
         fx:{dustPuff(x:number,z:number){dust.push(x,z);}},
         shake:{add(_x:number,_z:number,strength:number){shakes.push(strength);}},
       });
-      for(let frame=0;frame<68;frame++) {
+      const frames=Math.ceil((d.landAt+.4)*60);
+      for(let frame=0;frame<frames;frame++) {
         view.syncWrecks(1/60);
         for(const y of feet(rig))assert.ok(y>=-.001,chassis+' shoe '+y);
         if(d.age>.06)for(const k of knees)assert.ok(k.y>0,chassis+' knee '+k.y);
@@ -557,8 +591,9 @@ test('a sliding heel clears the shin guard, and a depressed barrel catches befor
     rig.all[0].pitch.rotation.z=downhill?-.69:-.47;
     rig.update(1/60);
     const w=cripple(rig,downhill?25:1,x,z,heading,2,'kinetic',heading+(downhill?2.467:1.57),0,false,true);
-    for(const frame of [30,34,35,36,37,44,49,56,68]){
-      updateWreck(rig,w,frame/60-w.age);
+    assert.ok(w.landAt);
+    for(const delay of [-.24,-.16,-.14,-.13,-.11,-.05,0,.08,.19,.4]){
+      updateWreck(rig,w,w.landAt+delay-w.age);
       for(const [i,part] of rig.tpl.meshes.entries()){
         if(!/^(shoe|shin|0slide)/.test(part.name))continue;
         rig.meshMatrix(i,m);
@@ -568,10 +603,10 @@ test('a sliding heel clears the shin guard, and a depressed barrel catches befor
           p.fromBufferAttribute(pos,k).applyMatrix4(m);
           min=Math.min(min,p.y-field.height(p.x,p.z));
         }
-        assert.ok(min>(field===crest?-.003:-.00001),[chassis,part.name,frame,min].join(' '));
-        if(frame===68 && part.name.startsWith('shoe'))assert.ok(min<.01,chassis+' unloaded sole '+min);
-        if(frame>=44 && chassis==='titan' && part.name.startsWith('shin'))
-          assert.ok(min<.048,'unsupported knee '+[part.name,frame,min].join(' '));
+        assert.ok(min>(field===crest?-.003:-.00001),[chassis,part.name,delay,min].join(' '));
+        if(delay===.4 && part.name.startsWith('shoe'))assert.ok(min<.01,chassis+' unloaded sole '+min);
+        if(delay>=0 && chassis==='titan' && part.name.startsWith('shin'))
+          assert.ok(min<.048,'unsupported knee '+[part.name,delay,min].join(' '));
       }
     }
     layer.release(rig);

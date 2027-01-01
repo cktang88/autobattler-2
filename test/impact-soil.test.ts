@@ -69,14 +69,21 @@ test('each collapsing knee drives spray off its own contact rim and spares dista
       assert.equal(alpha.n,near?40:8);
       assert.equal(debris.mesh.count,0);
       const grains=[];
+      let mist=0;
       for(let i=0;i<alpha.n;i++) {
         const px=iPos.getX(i), pz=iPos.getZ(i);
         assert.ok(Math.abs(iPos.getY(i)-(surface?.height(px,pz)??0)-.043)<1e-5);
         assert.ok(iVel.getY(i)>0 && (px-x)*iVel.getX(i)+(pz-z)*iVel.getZ(i)>0);
-        if(Math.floor(iTex.getX(i))===12)grains.push(iCol.getW(i));
+        const tile=Math.floor(iTex.getX(i));
+        if(tile===12)grains.push(iCol.getW(i));
+        if(map==='bastion' && (tile===14 || tile===15))mist++;
+        if(map==='bastion')assert.notEqual(tile,7,'the wet apron ejected streaks of solid dirt');
       }
       assert.equal(grains.length,near?24:0);
-      if(map==='bastion')assert.ok(grains.every(a=>a<.5));
+      if(map==='bastion'){
+        assert.equal(mist,8);
+        assert.ok(grains.every(a=>a<.5));
+      }
       for(let i=0;i<16;i++)fx.update(.05);
       if(map==='bastion')assert.equal(alpha.n,0);
       if(map==='basin')assert.ok(alpha.n>0);
