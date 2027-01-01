@@ -2631,10 +2631,12 @@ export class FieldView3D implements BattleView {
     }
     const seed=rec?.seed ?? p.id*.618, age=rec ? this.time-rec.born : 0;
     if(st.fam==='sniper'){
+      // Keep the long exposure of the fast rifle round. All three
+      // layers meet at the nose and share its white tip at field zoom.
       const tail=Math.min(1.57*st.trace,.25+flown*.4);
-      stroke(tail,w*2.2,1.02,.43,.11);
-      stroke(tail*.72,w*.74,3.84,2.46,.81);
-      stroke(.19,w*1.12,4.7,4.1,2.73);
+      stroke(tail,w*1.28,.37,.16,.05);
+      stroke(tail*.72,w*.54,1.14,.76,.25);
+      stroke(.15,w*.69,1.55,1.29,.87);
     }else if(automatic){
       const spin=st.fam==='gatling' ? .6+.4*(rec?.k ?? 1) : 1;
       const copper=rec?.team===1;

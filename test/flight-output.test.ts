@@ -8,7 +8,7 @@ import type { SimProjectile } from '../src/shared/sim/types.ts';
 
 // Record the real submission from one horizontal tube. Each exposure
 // uses a fresh rig so belt phase and the pellet marker are identical.
-function fly(kind:SimProjectile['kind'],moduleId:string,dmg:number,posed=true) {
+function fly(kind:SimProjectile['kind'],moduleId:string,dmg:number,posed=true,boreDiameter=.07) {
   const samples:number[][]=[], shells:number[][]=[];
   const noop=()=>{};
   const record=(...args:number[])=>samples.push(args);
@@ -19,7 +19,7 @@ function fly(kind:SimProjectile['kind'],moduleId:string,dmg:number,posed=true) {
       shell:(_:string,...args:number[])=>shells.push(args)}};
   const rig={
     root:{position:new Vector3(),scale:new Vector3(1,1,1)},
-    turrets:[{boreDiameter:.07,store:{diameter:.059,length:.47}}],
+    turrets:[{boreDiameter,store:{diameter:.059,length:.47}}],
     muzzleWorld:(_:number,out:Vector3)=>out.set(1,4,0),
     muzzleDir:(_:number,out:Vector3)=>out.set(1,0,0),
   };
@@ -74,6 +74,26 @@ test('shot energy changes the luminous wake without moving the shell, driving ba
   const motor=fly('rocket','rockets',84,false).rec.motor;
   assert.equal(motor.length,.47);
   assert.equal(motor.diameter,.059);
+});
+
+test('the fast rifle leaves a longer streak but a dimmer tip than the larger Gauss slug',()=>{
+  // Carriage and Longarm apertures at 20 pixels per cell. The head
+  // of each ribbon adds to the same pixel, including the blue team tint.
+  function profile({samples}:ReturnType<typeof fly>){
+    let tip=0, length=0;
+    for(const [x,y,z,a,b,c,w,r,g,blue,,exposure] of samples){
+      length=Math.max(length,Math.hypot(a-x,b-y,c-z));
+      const peak=r>g && g>blue ? 1.28*r : Math.max(r,g,blue);
+      const width=Math.max(w,2.42*Math.sqrt(exposure)/20);
+      tip+=peak*Math.sqrt(exposure*w/width);
+    }
+    return {tip,length};
+  }
+  const rifle=profile(fly('bullet','sniper',224,true,.0236));
+  const boosted=profile(fly('bullet','sniper',224*1.6,true,.0236));
+  const slug=profile(fly('shell','gauss',384,true,.0579));
+  assert.ok(rifle.length>slug.length);
+  assert.ok(rifle.tip>0 && rifle.tip<boosted.tip && boosted.tip<slug.tip);
 });
 
 test('flame and orb expansion starts outside the aperture',()=>{
