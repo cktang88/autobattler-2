@@ -68,6 +68,27 @@ test('small-unit camera detail follows the projected hull and does not flap near
   assert.equal(rank(104), undefined);
 });
 
+test('deployment preserves hero details on a near titan and scouts under inspection', async () => {
+  const { FieldView3D } = await import('../src/client/render3d/FieldView3D.ts');
+  const { FOV } = await import('../src/client/render3d/view3d.ts');
+  const view = Object.assign(Object.create(FieldView3D.prototype), {
+    camera: new THREE.PerspectiveCamera(), v3: new THREE.Vector3(), cssH: 720, level: 0, cam: { k: 14 },
+  });
+  const rig = {
+    S: 5, L: 10, W: 7, height: 8, inFormation: false,
+    tpl: { design: {chassis: 'titan'}, unit: {root: {name: 'foundry'}} },
+  };
+  const focal = view.cssH / (2 * Math.tan(FOV * Math.PI / 360));
+  const rank = (px: number) => view.farRank(rig, 0, 0, -focal/px, true);
+  assert.equal(rank(14), false);
+  assert.equal(rank(7), true);
+  Object.assign(rig,{S:1,L:.85,W:.78,height:.54});
+  assert.equal(rank(14), 'formation');
+  assert.equal(rank(48), false);
+  view.level = 2;
+  assert.equal(rank(48), true);
+});
+
 test('low quality keeps the first formation together through pinch zoom and promotes near members', async () => {
   const { FieldView3D } = await import('../src/client/render3d/FieldView3D.ts');
   const { FOV } = await import('../src/client/render3d/view3d.ts');

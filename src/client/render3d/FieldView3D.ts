@@ -1390,7 +1390,9 @@ export class FieldView3D implements BattleView {
       rig.update(dt);
       const look: Look = u.invalid ? 'invalid' : u.ghost ? 'ghost' : u.dim ? 'cloak' : 'normal';
       rig.look = look;
-      this.layer.submit(rig, look);
+      // Match the first battle frame at the same lens. A nearby titan
+      // can span a hundred pixels with whole squads still in the distance.
+      this.layer.submit(rig, look, this.farRank(rig, u.x, rig.root.position.y, u.y, true));
       if (u.selected) {
         this.selectionMatrix.makeScale((rig.W + .28) * 1.25, 1, (rig.L + .28) * 1.25).setPosition(u.x,.066,u.y);
         this.selectionMarks.setMatrixAt(nSel++, this.selectionMatrix);
@@ -3663,7 +3665,7 @@ export class FieldView3D implements BattleView {
 
   // Perspective can put an entire battlefield behind a single close hull.
   // Use the same screen-space detail cut for fallen and moving vehicles.
-  private farRank(rig: Rig, x: number, h: number, z: number): boolean | 'formation' | 'miniature' | undefined {
+  private farRank(rig: Rig, x: number, h: number, z: number, deploying = false): boolean | 'formation' | 'miniature' | undefined {
     // A fixed preset applies before the first upload. Automatic quality
     // is measured in render(), one frame after the rigs are submitted.
     const level = typeof this.quality === 'number' ? this.quality : this.level;
@@ -3703,6 +3705,9 @@ export class FieldView3D implements BattleView {
     // A 0.7-cell scout at 43 px/cell only covers 30 pixels. Keep its
     // animated field mesh until individual links and feed parts resolve.
     // Separate thresholds keep a bobbing camera from swapping every frame.
+    // Deployment has no combat effects to budget for. Retain the near
+    // assembly when inspecting a small chassis, even in a mixed squad.
+    if (deploying && projected >= LOD_NEAR_K) return false;
     if (rig.S <= 2 && rig.tpl.unit.root.name === 'foundry' && rig.tpl.design.chassis !== 'longarm') {
       const extent = Math.max(rig.L, rig.W, rig.height);
       const threshold = Math.max(43, (rig.S === 1 ? 56 : 78) / extent);
