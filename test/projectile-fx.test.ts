@@ -1,7 +1,33 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Mesh, InstancedBufferGeometry } from 'three';
-import { ProjLayer } from '../src/client/render3d/fx3d.ts';
+import { ProjLayer, SHELL_PAT, type ShellLook } from '../src/client/render3d/fx3d.ts';
+
+test('a shock mortar lights only its exposed moving waist, including after a camera hitch',()=>{
+  const layer=new ProjLayer();
+  const batch=layer.group.children.find(o=>o instanceof Mesh && o.geometry instanceof InstancedBufferGeometry);
+  assert.ok(batch instanceof Mesh);
+  const geo=batch.geometry as InstancedBufferGeometry;
+  const band:ShellLook={body:[.13,.15,.18],band:[.3,.75,2.4],pat:SHELL_PAT.pulse,glow:[0,0,0],heat:0};
+  const round=(x:number,y:number,visible=1)=>layer.shell('bomb',x,y,4,.6,.8,0,.27,.1,1,band,1,visible);
+  layer.begin(0);
+  round(1,1,.5);
+  layer.end();
+  assert.equal(geo.instanceCount,0);
+  for(const step of [.016,.033,.19]){
+    layer.begin(step);
+    round(1+step,2+step);
+    layer.end();
+    assert.equal(geo.instanceCount,1);
+    const tip=geo.getAttribute('iB');
+    assert.ok(Math.abs(tip.getX(0)-(1+step+.27*.08*.6))<1e-6);
+    assert.ok(Math.abs(tip.getY(0)-(2+step+.27*.08*.8))<1e-6);
+    assert.equal(tip.getZ(0),4);
+  }
+  layer.begin(.191);
+  layer.end();
+  assert.equal(geo.instanceCount,0);
+});
 
 test('tracers and exhaust share a bounded batch and clear between volleys', () => {
   const layer = new ProjLayer();

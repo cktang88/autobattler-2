@@ -1186,15 +1186,20 @@ void main() {
     // The hot armature sheds a short, flaring collar of copper vapour.
     // It expands off-axis as the pressure shell overtakes the flash.
     float kick = exp(-local * (driver ? 17. : 19.));
-    float chamber = x / (driver ? 1.86 : .78);
+    // The driver's much wider pressure field is mostly clear air. Keep
+    // hot metal in a short jet near the armature. Vary each lip along
+    // the axis, so noise across the radius cannot fold into bright ribs.
+    float chamber = x / (driver ? .99 : .78);
     float taper = smoothstep(0., .36, chamber) * exp(-chamber*chamber*.9);
-    float cone = .035 + (.2 + .28 * fringe) * clamp(chamber,.0,1.) + .11*(1.-kick);
-    float curl=eddy(x*6.1+v*9.8-age*11.+seed)*.61+fringe*.39;
-    float copper=gaussian(abs(v)-cone-(curl-.5)*.21,.029+.046*large+pixel)*taper*kick;
-    float collar = gaussian(v,.24 + .21 * fringe) * taper * kick;
+    float curl=eddy(x*6.1+sign(v)*7.3-age*11.+seed);
+    float cone = .035 + (.26 + .14 * small) * clamp(chamber,.0,1.) + .11*(1.-kick);
+    if(driver) cone *= .48;
+    float copper=gaussian(abs(v)-cone-(curl-.5)*.038,.025+.03*large+pixel)*taper*kick;
+    float collar = gaussian(v,(driver ? .14 : .24) + .21 * fringe) * taper * kick;
     vec3 hot = vec3(2.2, .73, .16) * vIon.b;
     vec3 plume = hot * (.42*collar + 1.28*copper) + white * (.18*collar + .12*copper);
-    plume*=mix(1.,.33+1.28*curl,detail);
+    plume*=mix(1.,.14+1.35*curl*fringe+.47*small,detail);
+    if(driver) plume*=mix(1.,.28+1.39*smoothstep(.24,.68,curl*.7+fringe*.3),detail);
     // The expanding pressure front tears around vortices. Weight the
     // two sides independently and let it break up quickly at the breech.
     float expansion = 1. - exp(-10. * local);
@@ -1295,6 +1300,7 @@ const _shadowRamp = [0, 0, 0, 0.3, 0, 0, 0, 0.3, 0, 0, 0, 0];
 
 /** Paint scheme of a big shell (per instance): how its band colour is laid over the body. */
 export const SHELL_PAT = { plain: 0, jacket: 1, driving: 2, pulse: 3, rings: 4, molten: 6, ...MOTOR_PAINT } as const;
+const SHOCK_BAND = .08; // forward of centre, in shell lengths
 /** A big round's look: body paint, band paint + scheme, glow colour (base tracer, and the nose with `heat` > 0). Linear rgb;
  *  band / glow may exceed 1 (they're emissive). Shared constants: no per-shell allocation. */
 export interface ShellLook {
@@ -1400,7 +1406,7 @@ if (shPat == 1) { // turned steel, paired driving bands, threaded fuze collar
   shE = shM * 0.45;
 } else if (shPat == 3) { // pulsing energy band round the waist (and glowing fin edges)
   float pu = 0.55 + 0.45 * sin(uTime * 15.0 + vSeed * 1.7);
-  shM = sBand(shX, 0.08, 0.09) * (1.0 - shFin) + shFin * step(0.42, length(vLoc.yz));
+  shM = shellBand(shX, ${SHOCK_BAND}, .079, shPixel) * (1.0 - shFin) + shFin * step(0.42, length(vLoc.yz));
   shE = shM * (0.6 + 2.2 * pu);
 } else if (shPat == 4) { // hazard rings: two bands under the nose, one at the base, painted fins
   shM = (sBand(shX, 0.16, 0.035) + sBand(shX, 0.06, 0.025) + sBand(shX, -0.32, 0.035)) * (1.0 - shFin) + shFin;
@@ -1455,7 +1461,6 @@ class ShellSet {
     this.mesh.frustumCulled = false; this.mesh.count = 0;
   }
   add(m: THREE.Matrix4, L: ShellLook, tint: number, visible: number, deployment?: number): void {
-    if (this.n >= this.cap) return;
     const i = this.n++;
     m.toArray(this.mesh.instanceMatrix.array as unknown as number[], i * 16);
     const c = this.mesh.instanceColor!.array as Float32Array;
@@ -1547,7 +1552,16 @@ export class ProjLayer {
   /** a big painted round (artillery / siege shell, finned bomb, rocket) centred at c, pointing along (dx,dy,dz), spun
    *  `roll` rad about its axis; `tint` darkens / brightens the body paint (team shade) */
   shell(shape: ShellShape, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, len: number, d: number, roll: number, look: ShellLook, tint = 1, visible = 1, deployment?: number): void {
-    this.shells[shape].add(this.basis(cx, cy, cz, dx, dy, dz, len, d, roll), look, tint, visible, deployment);
+    const set = this.shells[shape];
+    if (set.n >= set.cap) return;
+    set.add(this.basis(cx, cy, cz, dx, dy, dz, len, d, roll), look, tint, visible, deployment);
+    // The shock band scatters light only where the shell is this frame.
+    // A timed particle would stay suspended when the round moved on.
+    if (look.pat === SHELL_PAT.pulse && visible >= 1) {
+      const x = len * SHOCK_BAND, gain = .46 * this.hdr;
+      this.streaks.corona(cx+dx*x, cy+dy*x, cz+dz*x, d*1.63,
+        look.band[0]*gain, look.band[1]*gain, look.band[2]*gain);
+    }
   }
   end(): void {
     this.streaks.end();
@@ -2425,14 +2439,17 @@ export class Fx3D {
       return projectorFlash(this,kind==='siegeplasma',x,y,z,dx,dz,direction,diameter,s);
     // Booster ignition happens at the departing motor, never in the pod.
     if (kind === 'rocket' || kind === 'missile') return;
-    const cool = kind === 'gauss' || kind === 'sniper';
+    const cool = kind === 'gauss';
+    const sniper = kind === 'sniper';
     // Closely paired autocannons light the same patch of armour. A hot,
     // short pulse keeps the flash local to each tube during a burst.
     const pressure=kind==='concussion';
     const smooth=kind==='smoothbore';
     const scatter=kind==='blast' || kind==='darts';
     const rapid = kind==='gun' || kind==='ac' || kind==='gatling';
-    const jet = rapid ? rapidFlash(kind,s,diameter) : 0;
+    const jet = rapid ? rapidFlash(kind,s,diameter)
+      : sniper ? gasReach(.12+s*.8,.16+12*(diameter || .021))
+      : cool ? gasReach(.11+.79*s,.15+11*(diameter || .058)) : 0;
     const coupling = rapid ? jet / rapidFlash(kind,s,0) : 1;
     const gain = this.hdr * k * (.25+.75*coupling) * (MUZZLE_GAIN[kind]??1);
     // Keep a burst's reflected light on the fork and the first armor
@@ -2444,17 +2461,19 @@ export class Fx3D {
     const nx = direction?.x ?? dx / l, ny = direction?.y ?? 0, nz = direction?.z ?? dz / l;
     // A large bore vents enough powder for the luminous centre to sit
     // out in the jet. A point light inside the brake clips its entire face.
-    if (rapid) flashLead=jet*.33;
+    if (rapid || sniper) flashLead=jet*.33;
     if (kind==='gauss') flashLead = (diameter || .058) * 2.25;
     if (pressure || smooth) flashLead = (diameter || .07) * 2.1;
     if (scatter) flashLead = (diameter || .04) * 2.8;
-    // The offset used for ground-level blasts moves a small gun's
-    // corona onto its neighbour. Centre it on the gas jet instead.
+    // Centre the corona on the same luminous gas as the point light.
+    // Keep the howitzer's raised cloud above the top of its muzzle brake.
     const compact = rapid && smallBore(diameter);
-    if (compact) this.spill(x + nx*flashLead, y + ny*flashLead, z + nz*flashLead,
-      Math.min(pool, jet*3.24), .052 + .045*coupling, RAMPS.blastSpill, gain * .42, 0);
-    else this.spill(x, y, z, pool, rapid ? .072 + .054*coupling : .14 + s*.08, cool ? RAMPS.ionSpill : RAMPS.blastSpill, gain * .48);
-    this.lights.pulse(this.eye, x + nx*flashLead, y + ny*flashLead, z + nz*flashLead,
+    const lx=x+nx*flashLead, ly=y+ny*flashLead, lz=z+nz*flashLead;
+    if (compact || sniper || cool) this.spill(lx, ly, lz, Math.min(pool, jet*3.24),
+      .052 + .045*coupling, cool ? RAMPS.ionSpill : sniper ? RAMPS.exhaust : RAMPS.blastSpill, gain * .42, 0);
+    else this.spill(lx, ly, lz, pool, rapid ? .072 + .054*coupling : .14 + s*.08,
+      RAMPS.blastSpill, gain * .48, kind==='ordnance' ? .08 : 0);
+    this.lights.pulse(this.eye, lx, ly, lz,
       rapid ? pool*1.28 : 1.1+s*3.8, (rapid ? .058+.04*coupling : .085+s*.055) / (1+flashLead*.5), cool ? 0x80dfff : 0xffaf61, gain / (1 + flashLead));
     const flat = Math.hypot(nx, nz);
     const px = flat > 1e-5 ? -nz / flat : 0, pz = flat > 1e-5 ? nx / flat : 1;
@@ -2554,7 +2573,7 @@ export class Fx3D {
         break;
       }
       case 'gauss': {
-        const d=diameter || .058, reach=gasReach(.11+.79*s,.15+11*d);
+        const d=diameter || .058, reach=jet;
         // The armature ionizes the gas at the exit, then a narrow fan
         // of blue-white metal peels away from the travelling sleeve.
         this.tongue(x,y,z,nx,ny,nz,reach,5.2,.061,RAMPS.railFlash,h*1.14);
@@ -2572,7 +2591,7 @@ export class Fx3D {
         break;
       }
       case 'sniper': { // a long thin tongue, muzzle-brake side jets and a puff of dust
-        const q=gasReach(.12+s*.8,.16+12*(diameter || .021));
+        const q=jet;
         this.gunFlash(x, y, z, nx, nz, q, 2, true, h, 1.6, .06, RAMPS.ignition, ny);
         this.puff(x+nx*q*.67,y+ny*q*.67,z+nz*q*.67,nx*1.5,.2+ny*1.5,nz*1.5,
           R(.6,1),q*.35,q*1.22,R(-1,1),2.5,0,1,RAMPS.smokeLight);
@@ -3079,7 +3098,7 @@ export class Fx3D {
     const x=ax+ux*lead, y=ay+uy*lead, z=az+uz*lead;
     const arc=gasScale(s,mega ? 1.31 : rifle ? .49 : .75);
     const power=(mega ? .54 : rifle ? .48 : .34)*arc;
-    this.spill(x,y,z,(rifle?1.1:1.8)+2.3*s,.118,rifle ? RAMPS.ionSpill : RAMPS.blastSpill,h*power*r);
+    this.spill(x,y,z,(rifle?1.1:1.8)+2.3*s,.118,rifle ? RAMPS.ionSpill : RAMPS.blastSpill,h*power*r,0);
     this.lights.pulse(this.eye,x,y,z,1.9+2.8*s,.114,rifle ? 0xbceaff : 0xffab67,h*power*r);
     if (rifle) _rc.setRGB(.32,.71,1);
     else _rc.setRGB(.095,.45,1);

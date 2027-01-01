@@ -126,6 +126,43 @@ test('the corona stays on the firing barrel with paired AC20s and the Scout HMG'
   assert.equal(fx.emitters.fire.n,1,'a full-size autocannon lost its flare');
 }));
 
+test('the muzzle glow and reflected light agree on the firing axis and propellant',()=>withEffects(fx=>{
+  const tip = new Vector3(2,1,3);
+  const axis = new Vector3(.4,.68,-.53).normalize();
+  const {add,lights}=fx.emitters;
+  const check=(kind:string,blue:boolean)=>{
+    fx.update(.016);
+    const lamp=lights.lights.find(l=>l.intensity>0);
+    assert.ok(lamp,kind);
+    const {iPos,iCol,iTex}=add.mesh.geometry.attributes;
+    // The first particle scatters the muzzle light. Check the shader
+    // payload, independently of any additional sparks or brake wisps.
+    assert.equal(Math.floor(iTex.getX(0)),9,kind);
+    const p=new Vector3().fromBufferAttribute(iPos,0);
+    assert.ok(p.distanceTo(lamp.position)<1e-5,kind+' scattering shifted off the light');
+    assert.ok(p.sub(tip).cross(axis).length()<1e-5,kind+' scattering left the bore');
+    assert.equal(iCol.getZ(0)>iCol.getX(0),blue,kind);
+    assert.equal(lamp.color.b>lamp.color.r,blue,kind);
+    if(kind==='sniper'){
+      assert.ok(lamp.position.distanceTo(tip)>.024);
+      fx.update(.115);
+      assert.equal(lamp.intensity,0);
+      for(let i=0;i<add.n;i++)assert.notEqual(Math.floor(iTex.getX(i)),9,'lingering halo');
+    }
+  };
+  for(const kind of ['sniper','gauss','smoothbore','flak','ac','blast','concussion','mortar'] as const){
+    fx.clear();
+    fx.muzzleFx(tip.x,tip.y,tip.z,0,-1,.58,kind,1,axis,kind==='flak' ? .096 : 0,.024);
+    check(kind,kind==='gauss');
+  }
+  const target=tip.clone().addScaledVector(axis,17);
+  for(const load of ['rifle','heavy','driver'] as const){
+    fx.clear();
+    fx.railShot(tip.x,tip.y,tip.z,target.x,target.y,target.z,.72,load,.05);
+    check(load,load==='rifle');
+  }
+}));
+
 test('small automatic weapons vent a thin wisp that clears before heavy-gun smoke',()=>withEffects(fx=>{
   const dir=new Vector3(1,0,0);
   fx.ventBore(1,.32,0,dir,1,.007,true);

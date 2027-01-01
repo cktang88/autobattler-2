@@ -66,7 +66,7 @@ import { prepareWeapon } from '../proto3d/weapons3d.ts';
 import { BeamProfile, beamDuration } from './beamChannels.ts';
 import { burstRadius, contactPower, opticalScar, plateCharge } from './impactScale.ts';
 import { fuelFlight, fuelImpact, onNozzle, plasmaFlight, plasmaImpact, boltFlight, boltRelease, boltHue, pulseFlight, pulseHue } from './thermalJets.ts';
-import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type Ramp, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
+import { Fx3D, RAMPS, SHELL_PAT, type MuzzleKind, type ShellLook, type TrailKind, type WispKind } from './fx3d.ts';
 import { Overlay, rgb } from './ui3d.ts';
 import { ShieldPool, clipShield, onShield, shieldEntry, shieldStrike, shieldSection } from './shields.ts';
 import { UnitOutline } from './outline3d.ts';
@@ -453,7 +453,6 @@ const ROUND_TINT: Partial<Record<Fam, [number, number, number]>> = {
  *  rocket family gets its own colours on its own silhouette, so you can tell what's incoming. */
 const look = (body: [number, number, number], band: [number, number, number], pat: number, glow: [number, number, number] = [0, 0, 0], heat = 0): ShellLook => ({ body, band, pat, glow, heat });
 const pulseWeapon=(id?:string)=>id==='empcannon'||id==='plasmaorb';
-const EMP_HALO: Ramp = [0.9, 1.5, 2.4, 0.8, 0.4, 0.8, 1.6, 0.6, 0.05, 0.2, 0.5, 0];
 const LOOK = {
   /** Turned steel and a brass driving band to match the loaded shells. */
   longTom: look([.125, .145, .16], [.72, .415, .125], SHELL_PAT.jacket, [2.4, .95, .25]),
@@ -3169,13 +3168,16 @@ export class FieldView3D implements BattleView {
             case 'mortar': { // stubby finned bomb lobbed high, turning on its fins; the shock mortar's waist band pulses electric blue
               const shock = !!st.def?.stun;
               const d = rec.fitted ? rec.diameter : Math.max(0.09, st.rw * 1.45), len = d * 2.7;
-              proj.shell('bomb', X, H, Z, dx, dy, dz, len, d, age * 8 + rec.seed, shock ? LOOK.shock : LOOK.mortar);
+              proj.shell('bomb', X, H, Z, dx, dy, dz, len, d, age * 8 + rec.seed, shock ? LOOK.shock : LOOK.mortar, 1,
+                inTube ? Math.min(1,.5+lipDistance/len) : 1);
               if (inTube) break;
-              if (shock) {
-                this.fx.glow(X, H, Z, (.2 + .1 * sz)*spread, dt * 2.2, EMP_HALO);
-                if (Math.random() < fdt * 3) this.fx.arcs(X, H, Z, d * 1.2*spread, d * 1.2*spread);
-              } else this.fx.glow(bx(len * 0.5), by(len * 0.5), bz(len * 0.5), (.18 + .1 * sz)*spread, dt * 2.2, RAMPS.exhaust);
-              trailAlong(len * 0.5, 'heavyShell', (.55 + sz)*spread, .2);
+              // Its charged band rides on the shell. Only a trace of
+              // condensation remains in the air before it discharges.
+              if (shock) trailAlong(len*.5,'contrail',Math.min(.62,d*5.5)*spread,.13);
+              else {
+                this.fx.glow(bx(len * 0.5), by(len * 0.5), bz(len * 0.5), (.18 + .1 * sz)*spread, dt * 2.2, RAMPS.exhaust);
+                trailAlong(len * 0.5, 'heavyShell', (.55 + sz)*spread, .2);
+              }
               break;
             }
             default: { // howitzer / barrage / doomsday: a big painted shell, a glowing base-bleed tracer and a lazy grey streamer
