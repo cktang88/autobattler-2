@@ -23,7 +23,10 @@ export function finish(m:T.MeshStandardMaterial) {
     shader.uniforms.finishDetail=finishDetail;
     shader.uniforms.coatWear=surfaceUniforms.sdB;
     shader.uniforms.plateAtlas={value:plateAtlas()};
-    shader.vertexShader='attribute vec2 stamping; varying vec2 plateUV; attribute vec3 bevel; varying vec3 rim; attribute vec3 alloy; varying vec3 albedo; varying vec3 millP; varying vec2 coating;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n plateUV=stamping; rim=bevel; albedo=alloy; millP = position; coating=uv;');
+    // On a subpixel bevel MSAA can shade a pixel whose center lies
+    // outside the triangle. Sample alloy color inside its coverage so
+    // extrapolated negative albedo cannot produce a bright green glint.
+    shader.vertexShader='attribute vec2 stamping; varying vec2 plateUV; attribute vec3 bevel; varying vec3 rim; attribute vec3 alloy; centroid varying vec3 albedo; varying vec3 millP; varying vec2 coating;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n plateUV=stamping; rim=bevel; albedo=alloy; millP = position; coating=uv;');
     if(m.defines?.MECHANISM){
       shader.vertexShader=`
         attribute vec4 machine;
@@ -132,7 +135,7 @@ export function finish(m:T.MeshStandardMaterial) {
       varying vec2 plateUV;
       uniform sampler2D plateAtlas, coatWear;
       uniform float finishDetail;
-      varying vec3 rim; varying vec3 albedo; varying vec3 millP; varying vec2 coating;
+      varying vec3 rim; centroid varying vec3 albedo; varying vec3 millP; varying vec2 coating;
     `+shader.fragmentShader.replace('#include <color_fragment>', 'diffuseColor.rgb *= albedo;\n#include <color_fragment>').replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       // Optical glass reuses the two finish channels for local lens
