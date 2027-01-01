@@ -15,6 +15,7 @@ import { flakCurtain, flakStandoff, graze, pressureWake, spall, ventGas } from '
 import { Booster } from './booster.ts';
 import { MotorApproach, TerminalRun, approachGap, motorStep, steerMotor } from './motorApproach.ts';
 import { batteryLane, breechBlast, incendiaryHit, lightMotor, nuclearHit, payloadScale, payloadWake, purgeLauncher, rocketMotor, salvoHit, splitCarrier, spreadSalvo } from './heavyPayload.ts';
+import { barrageFlash, barrageTube } from './barrage.ts';
 import { GravityRelease, dispenserCell, dropSurface, dropSocket } from './gravity-release.ts';
 import { gravityRoll, STORE_FINISH, vaneDeployment } from './gravityBody.ts';
 import { DispenserWave, gravityImpact, gravityShock, type DropCue } from './gravityImpact.ts';
@@ -1549,7 +1550,9 @@ export class FieldView3D implements BattleView {
       // The fire control alternates four mouths. Each is considerably
       // smaller than the other guns of the same mount class.
       const lead=(bore||st.rw)*(siege?7:flak?4:0);
-      this.fx.muzzleFx(x, y, z, ca, sa, st.s * st.flash * (flak?.56:1), st.muzzle, spin, direction, lead, bore);
+      if (e.moduleId === 'barrage' && rig && m)
+        barrageFlash(this.fx, rig, e.mount, bore || st.rw, st.s * st.flash);
+      else this.fx.muzzleFx(x, y, z, ca, sa, st.s * st.flash * (flak?.56:1), st.muzzle, spin, direction, lead, bore);
       if (direction && (flak || siege || e.moduleId==='avenger'))
         ventGas(this.fx,e.moduleId,x,y,z,direction,bore||st.rw,spin,st.s*st.plume);
       if (direction && (e.moduleId==='doomsday' || e.moduleId==='clusterhow'))
@@ -2296,7 +2299,7 @@ export class FieldView3D implements BattleView {
       const glow=sp && sp.k>=.15 && temp>.4
         ? sp.k * (1 - (now-sp.t)/1.2) * THREE.MathUtils.smoothstep(temp,.4,1) : 0;
       if (!vent && glow <= 0) continue;
-      const barrel = this.lastBarrel.get(key) ?? 0;
+      const barrel = u.mounts[i].moduleId === 'barrage' ? Math.floor(Math.random() * 3) : this.lastBarrel.get(key) ?? 0;
       const m = rig.muzzleWorld(i, _v3, barrel);
       if (!m) continue;
       const st = styleOf(u.mounts[i].moduleId ?? '');
@@ -2500,8 +2503,23 @@ export class FieldView3D implements BattleView {
       // previous sample, so returning c twice leaves it suspended in world
       // space while the gun recoils. Reconstruct only the missing fraction
       // of this first interval. The launch is rebased to the real muzzle.
-      if (p.kind==='arc' && styleOf(p.moduleId).fam==='bomb' && c.progress<=DT/BOMB_FALL+1e-5)
-        return {...c,progress:c.progress*this.alpha};
+      if (p.kind === 'arc' && !p.bomblet && c.progress < 1) {
+        const st = styleOf(p.moduleId);
+        if (st.fam === 'bomb') return c.progress <= DT / BOMB_FALL + 1e-5 ? { ...c, progress: c.progress * this.alpha } : c;
+        // Preserve the Thunderhead's bespoke magazine exit. For the
+        // other launchers, advance from the lip as the cradle retracts.
+        if (p.moduleId === 'howitzer' && p.src !== undefined && this.bu.get(p.src)?.rig.tpl?.design?.chassis === 'longarm') return c;
+        if (p.sx !== undefined && p.sy !== undefined && p.tx !== undefined && p.ty !== undefined) {
+          const path = p.total ?? Math.max(.3, Math.hypot(p.tx - p.sx, p.ty - p.sy));
+          if (c.progress <= (st.def?.projectileSpeed ?? 15) * DT / path + 1e-5) {
+            const progress = c.progress * this.alpha;
+            // Recover launch height from z(k) = (z0 + 4Hk)(1-k).
+            // This also covers underslung grenades fired from an aircraft.
+            const z = (1 - progress) * (c.z / (1 - c.progress) + 4 * (p.arcH ?? 0) * (progress - c.progress));
+            return { ...c, progress, z, x: lerp(p.sx,c.x,this.alpha), y: lerp(p.sy,c.y,this.alpha) };
+          }
+        }
+      }
       if ((p.kind === 'shell' || p.kind === 'orb' || p.kind==='flame' || p.kind==='bullet') && c.progress < 1 && p.sx !== undefined && p.sy !== undefined &&
           p.tx !== undefined && p.ty !== undefined) {
         const path = Math.max(.3, Math.hypot(p.tx-p.sx,p.ty-p.sy));
@@ -2756,7 +2774,9 @@ export class FieldView3D implements BattleView {
         const rack = st.fam === 'bomb' ? rig ?? this.bu.get(p.src!)?.rig : undefined;
         const cell = st.fam === 'bomb' ? dispenserCell(p.id-(p.shot ?? p.id), st.def?.pellets ?? 1,
           rack?.muzzleCount?.(p.mount!) ?? st.def?.barrels ?? 1) : undefined;
-        const bi = cell?.tube ?? (p.shot !== undefined ? this.shotBarrels.get(p.shot) : undefined)
+        const salvoIndex = p.moduleId === 'barrage' && p.shot !== undefined ? p.id - p.shot : -1;
+        const bi = salvoIndex >= 0 && rig ? barrageTube(rig, p.mount!, salvoIndex >> 1)
+          : cell?.tube ?? (p.shot !== undefined ? this.shotBarrels.get(p.shot) : undefined)
           ?? (booster && rig ? rig.nextBarrel(p.mount!) : this.lastBarrel.get(key) ?? 0);
         const tip = rig?.muzzleWorld(p.mount!, _v3, bi);
         const bomblet = !!p.bomblet;
@@ -2894,6 +2914,13 @@ export class FieldView3D implements BattleView {
         if (!initialAge && tip && (p.kind === 'shell' || (fitted && p.kind === 'arc') || projector)) {
           rec.bore = { mount:p.mount!, tube:bi };
         }
+        if (salvoIndex >= 0 && bz) {
+          // Derive the second casing's setback from this liner and the
+          // actual launch tangent. Both fly on simulation progress, so a
+          // replay seek or slow frame cannot stagger the damage events.
+          const tangent = 2 * Math.hypot(bz.cx - sx, bz.cy - y0, bz.cz - sz0);
+          rec.k0 = salvoIndex & 1 ? Math.min(.25, (length + diameter) / tangent) : 0;
+        }
         if (burner && key>=0) rec.fuelKey=key;
         seen.set(p.id, rec);
         if (cell) {
@@ -2942,6 +2969,8 @@ export class FieldView3D implements BattleView {
         ? this.unitHeight(p.aimUnit, byId) : this.aimHeightAlong(pos.x, pos.y, pos.angle, byId, p.side, rec.hEnd, rec.air);
       const st = rec.st, sz = st.s;
       const kp = Math.min(pos.progress, 1);
+      // The tandem round is inside the tube until its own exit plane.
+      if (p.moduleId === 'barrage' && kp < rec.k0) continue;
       const age = this.time - rec.born;
       if(p.kind==='flame' && rec.release && p.src!==undefined && p.mount!==undefined &&
           p.tx!==undefined && p.ty!==undefined && age>0 && this.shotBarrels.size){
@@ -2967,7 +2996,11 @@ export class FieldView3D implements BattleView {
       // A point-blank piercing round can already be past its target in
       // the first snapshot. Show the firing pose once before continuing.
       const arrival=rec.arrival??1;
-      const q = rec.k0 >= arrival ? Number(age > 0) : clamp((kp - rec.k0) / (arrival - rec.k0), 0, 1);
+      let q = rec.k0 >= arrival ? Number(age > 0) : clamp((kp - rec.k0) / (arrival - rec.k0), 0, 1);
+      // Give a tandem pair equal exit speeds. Repay the bore spacing
+      // gradually once the rounds fan apart, reaching each original aim
+      // point on the original tick. A linear catch-up can clip the leader.
+      if (p.moduleId === 'barrage' && rec.bz) q -= rec.k0 * q * (1 - q);
       let X = pos.x, Z = pos.y, H = lerp(rec.y0, rec.hEnd, q);
       if (rec.bomblet) {
         // The carrier may have hit a roof edge several metres away from
@@ -3308,11 +3341,15 @@ export class FieldView3D implements BattleView {
                 trailAlong(t0,'heavyShell',.8+sz,.2);
                 break;
               }
-              baseTrace(t0,d*(bar ? 2.3 : 3),d*(bar ? .4 : .45),1.7,bar ? .75 : .6,.14);
+              // The leading heel has one calibre of room before the
+              // following nose. Keep heat on the base, not in the wake.
+              const lead = bar && rec.k0 === 0;
+              baseTrace(t0,d*(lead ? .54 : bar ? 2.3 : 3),d*(bar ? .4 : .45),1.7,bar ? .75 : .6,.14);
               if (doom) {
                 this.fx.glow(bx(t0),by(t0),bz(t0),d*2.8*spread,dt*2.2,RAMPS.ember);
                 payloadWake(this.fx,rec,bx(t0),by(t0),bz(t0),'incendiary',spread);
-              } else trailAlong(t0,'heavyShell',((bar ? .6 : .8)+sz)*spread,.2);
+              } else if (bar) trailAlong(t0,'contrail',Math.min(.57, d * 13) * spread,.18);
+              else trailAlong(t0,'heavyShell',(.8+sz)*spread,.2);
               break;
             }
           }
@@ -4240,7 +4277,7 @@ export class FieldView3D implements BattleView {
           this.lastBarrel.set(key,0);
           break;
         }
-        const barrel = v.rig.nextBarrel(e.mount);
+        const barrel = e.moduleId === 'barrage' ? barrageTube(v.rig, e.mount, 1) : v.rig.nextBarrel(e.mount);
         this.lastBarrel.set(key, barrel);
         if (e.shot !== undefined) this.shotBarrels.set(e.shot, barrel);
         if (st.fam === 'bomb') {
