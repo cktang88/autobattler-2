@@ -446,6 +446,8 @@ test('a sliding heel clears the shin guard, and a depressed barrel catches befor
         }
         assert.ok(min>(field===crest?-.003:-.00001),[chassis,part.name,frame,min].join(' '));
         if(frame===68 && part.name.startsWith('shoe'))assert.ok(min<.01,chassis+' unloaded sole '+min);
+        if(frame>=44 && chassis==='titan' && part.name.startsWith('shin'))
+          assert.ok(min<.048,'unsupported knee '+[part.name,frame,min].join(' '));
       }
     }
     layer.release(rig);

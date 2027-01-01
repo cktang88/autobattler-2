@@ -1,4 +1,4 @@
-import { Matrix4, Quaternion, Vector3, type Object3D } from 'three';
+import { Matrix4, Quaternion, Vector3, type Mesh, type Object3D } from 'three';
 import type { Rig } from './units-adapter.ts';
 
 // Solve only the broken supports, from their last live stride. The rest
@@ -117,6 +117,31 @@ function soleSupport(rig:Rig,limb:number,heel:Vector3,level:Quaternion,up:Vector
   };
 }
 
+// A guard can touch on the steel lip, a corner or a projecting bearing.
+// Keep the extreme vertices in a fan around its leading edge, once per
+// template. Only this handful of points needs testing during the skid.
+const profiles=new WeakMap<Mesh,Vector3[]>();
+function skidProfile(mesh:Mesh,span:number) {
+  const cached=profiles.get(mesh);
+  if(cached)return cached;
+  const tips:Vector3[]=[], scores:number[]=[], v=new Vector3();
+  const position=mesh.geometry.attributes.position;
+  for(let i=0;i<position.count;i++) {
+    v.fromBufferAttribute(position,i).applyMatrix4(mesh.matrix);
+    if(v.x<=0 || v.lengthSq()>.19*span*span)continue;
+    let j=0;
+    for(let drop=-1;drop<=3;drop++)for(let side=-2;side<=2;side++,j++){
+      const score=v.x-.45*drop*v.y+.36*side*v.z;
+      if(scores[j]!==undefined && scores[j]>=score)continue;
+      scores[j]=score;
+      (tips[j]??=new Vector3()).copy(v);
+    }
+  }
+  const points=tips.filter((v,i)=>tips.findIndex(w=>v.distanceToSquared(w)<1e-6)===i);
+  profiles.set(mesh,points);
+  return points;
+}
+
 export function foldLegs(rig:Rig,level:Quaternion) {
   const legs:Leg[]=[];
   const root=rig.root, nodes=rig.tpl.nodes;
@@ -157,6 +182,9 @@ export function foldLegs(rig:Rig,level:Quaternion) {
     const axis=new Vector3(), knee=new Vector3(), fold=new Vector3(), line=new Vector3();
     const pivot=new Vector3(), to=new Vector3(), terrain=level.clone().invert();
     const flat=new Quaternion();
+    const shin=links && nodes.find(n=>n.parent>=0 && rig.poseJoint(n.parent)===lower && n.mesh>=0);
+    const guard=shin ? skidProfile(rig.tpl.meshes[shin.mesh],b.length()) : undefined;
+    const lowerWorld=new Quaternion(), sample=new Vector3(), dir=new Vector3();
     legs.push({height:hip.y*root.scale.x,knee,bend(t,skid=1){
       pivot.copy(hip).multiplyScalar(root.scale.x).applyQuaternion(root.quaternion).add(root.position);
       to.copy(pivot).addScaledVector(offset,skid);
@@ -183,8 +211,38 @@ export function foldLegs(rig:Rig,level:Quaternion) {
       // close. The Titan's narrower lower press has no projecting heel.
       fold.copy(pole);
       if(press)fold.y+=t*(pole.x<0?.42:1);
-      fold.addScaledVector(axis,-fold.dot(axis)).normalize()
-        .multiplyScalar(Math.sqrt(Math.max(0,length-along*along))).addScaledVector(axis,along);
+      const radius=Math.sqrt(Math.max(0,length-along*along));
+      fold.addScaledVector(axis,-fold.dot(axis)).setLength(radius);
+      // With the foot and hip planted the knee is free to travel on a
+      // circle around their axis. Choose the forward intersection with
+      // the ground at the guard, keeping both castings at full length.
+      // The ankle can be on the other side of a crest from this point.
+      if(guard?.length && t>0 && radius>.001) {
+        const width=Math.hypot(axis.x,axis.z);
+        if(width>.01) {
+          let rise=axis.y*(span-along);
+          const side=-Math.sign(a.z);
+          for(let pass=0;pass<3;pass++){
+            const y=Math.max(-radius,Math.min(radius,rise/width));
+            const across=side*Math.sqrt(Math.max(0,radius*radius-y*y));
+            line.set((-axis.y*axis.x*y-axis.z*across)/width,width*y,
+              (-axis.y*axis.z*y+axis.x*across)/width);
+            if(pass===2)break;
+            knee.copy(line).addScaledVector(axis,along);
+            dir.copy(axis).multiplyScalar(span).sub(knee).normalize();
+            lowerWorld.setFromUnitVectors(second,dir).premultiply(pad);
+            knee.multiplyScalar(size).applyQuaternion(pad).add(pivot);
+            let gap=Infinity;
+            for(const corner of guard){
+              sample.copy(corner).multiplyScalar(size).applyQuaternion(lowerWorld).add(knee);
+              gap=Math.min(gap,sample.y-(rig.surface?.height(sample.x,sample.z)??0));
+            }
+            rise+=(.004-gap)/size;
+          }
+          fold.lerp(line,t*t).setLength(radius);
+        }
+      }
+      fold.addScaledVector(axis,along);
       upper.quaternion.setFromUnitVectors(first,line.copy(fold).normalize());
       lower.quaternion.setFromUnitVectors(second,line.copy(axis).multiplyScalar(span).sub(fold).normalize());
       lower.position.copy(fold);
