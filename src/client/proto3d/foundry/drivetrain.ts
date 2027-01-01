@@ -3,6 +3,7 @@ import { monolithLegs } from './monolithLegs.ts'
 import { lanceLegs } from './lanceLegs.ts'
 import { warlordLegs } from './warlordLegs.ts'
 import {rallyGear} from './rally.ts'
+import {crawlerHubs} from './crawlerHubs.ts'
 import { shoeAt, trackRadius, trackY, type Drive } from './rolling.ts'
 import { heavyLegs } from './heavywalker.ts'
 import { walkers, bipeds } from './walkers.ts'
@@ -13,13 +14,13 @@ import * as T from 'three';
 // An endless liner behind each independent train. Building the return as
 // a pair of tangent semicircles keeps every length of track on the same
 // ground plane, including at distance when the individual shoes disappear.
-function trainLiner(half:number,far:boolean){
+function trainLiner(half:number,far:boolean,inside=trackRadius-.0095){
   const profile=(r:number)=>new T.Path()
     .absarc(half,0,r,-Math.PI/2,Math.PI/2,false)
     .absarc(-half,0,r,Math.PI/2,Math.PI*1.5,false)
   const segments=far?4:7
   const shape=new T.Shape(profile(trackRadius+(far?.0145:.0095)).getPoints(segments))
-  shape.holes.push(profile(trackRadius-.0095))
+  shape.holes.push(profile(inside))
   return new T.ExtrudeGeometry(shape,{depth:1,curveSegments:segments,bevelEnabled:false}).translate(0,0,-.5)
 }
 
@@ -38,6 +39,8 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
   const fieldGun=variant==='siegeplat';
   const train=variant==='centipede'
   const riot=variant==='riot'
+  const exposed=drive==='treads' && !far && (variant==='warden'||variant==='colossus')
+  const face=exposed?crawlerHubs(variant==='colossus'):undefined
   const lined=train||riot
   const forgedShoe=!far && (lined||fieldGun||variant==='crab'||drive==='megatracks'||variant==='colossus'||variant==='bastion'||variant==='juggernaut');
   const shoe=forgedShoe ? new T.ExtrudeGeometry(new T.Shape([
@@ -832,9 +835,12 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
         const powered=kind==='drive', bearing=kind==='load'
         const seat=at+s*.002
         function plug(shape:T.BufferGeometry,tag:string,a:number,d:number,offset:number,r:number,w:number){
-          part(suspension,shape,tag,x+Math.cos(a)*d*rad,y+Math.sin(a)*d*rad,
-            seat+s*offset*rad,r*rad,w*rad,r*rad).rotation.x=s*Math.PI/2
+          const piece=part(suspension,shape,tag,x+Math.cos(a)*d*rad,y+Math.sin(a)*d*rad,
+            seat+s*offset*rad,r*rad,w*rad,r*rad)
+          piece.rotation.x=s*Math.PI/2
+          return piece
         }
+        if(face)return face(kind,plug,s,.68*x/rad+.26*s)
         plug(cyl,'recess',0,0,0,.922,.085)
         // On the siege train only the removable hubcap is painted.
         const forged=fieldGun||lined||variant==='crab'||variant==='juggernaut'||variant==='leviathan'||variant==='goliath'||variant==='titan'||variant==='citadel'||variant==='colossus'||variant==='bastion'||armoredAxle
@@ -886,8 +892,11 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       }
       // A closed loop of equal pitch links runs over both sprockets.
       // The flexible inner belt stays continuous behind the steel shoes.
-      if(lined){
-        part(suspension,trainLiner(half,far),'rubber',mid,trackY,z,1,1,width*(far?1.89:1.77))
+      if(lined||exposed){
+        // The open wheel train runs on the liner itself, tangent to
+        // the load tires at -.15. Keep its outer face inside the shoes.
+        const liner=trainLiner(half,far,exposed?trackY+.15:undefined)
+        part(suspension,liner,'rubber',mid,trackY,z,1,1,width*(far?1.89:1.77))
         if(far)continue
       }
       const loop=4*half+2*Math.PI*trackRadius
@@ -895,13 +904,13 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
       for(let i=0;i<count;i++){
         const d=(i+.5)*pitch
         const {x,y,angle}=shoeAt(d,half)
-        if(!lined)part(suspension,cube,'rubber',mid+x,y,z,pitch*1.09,.019,width*1.77).rotation.z=angle
+        if(!lined&&!exposed)part(suspension,cube,'rubber',mid+x,y,z,pitch*1.09,.019,width*1.77).rotation.z=angle
         if(far)continue
         motion=[mid,half,-d,z]
         // A polished guide face reads as one white strip under the train
         // at a grazing angle. Keep the phosphate finish between the wheels
         // and let just the individual hinge bosses catch the light.
-        const finish=armoredAxle||lined?'recess':i===0&&variant!=='juggernaut'&&variant!=='crab'?'armor':'steel'
+        const finish=exposed?'carbide':armoredAxle||lined?'recess':i===0&&variant!=='juggernaut'&&variant!=='crab'?'armor':'steel'
         part(suspension,shoe,finish,mid+x,y,z,pitch*(heavy||riot?1:.79),.029,width*1.89).rotation.z=angle
         if(heavy||riot){
           const u=Math.cos(angle),v=Math.sin(angle)
@@ -913,12 +922,12 @@ export function runningGear(drive: string, seed: number, far: boolean, variant =
           const cx=mid+x+u*pitch*.31, cy=y+v*pitch*.31
           if(riot)part(suspension,nut,'steel',cx,cy,z+s*width*.931,.008,.011,.008).rotation.x=Math.PI/2
           else{
-            part(suspension,boss,'steel',cx,cy,z+s*(width*.953-.006),.009,.011,.009).rotation.x=Math.PI/2
+            part(suspension,boss,exposed?'blued':'steel',cx,cy,z+s*(width*.953-.006),.009,.011,.009).rotation.x=Math.PI/2
             part(suspension,nut,'recess',cx,cy,z+s*width*.953,.0048,.004,.0048).rotation.x=Math.PI/2
           }
         }else {
           const u=Math.cos(angle),v=Math.sin(angle)
-          part(suspension,nut,'steel',mid+x+u*pitch*.31,y+v*pitch*.31,
+          part(suspension,nut,exposed?'blued':'steel',mid+x+u*pitch*.31,y+v*pitch*.31,
             z+s*width*.914,.008,.011,.008).rotation.x=Math.PI/2
           part(suspension,cube,'rubber',mid+x+v*.011,y-u*.011,z,pitch*.59,.009,width*1.38).rotation.z=angle
         }
