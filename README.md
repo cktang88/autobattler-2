@@ -48,6 +48,14 @@ On the left, one light flamer used to engulf the entire Titan. On the right, wat
 
 The clip uses the battle renderer on Sea Bastion. The Titan is unarmed and the Torchbug stops firing after a single burst. The last ground hazard expires at 3.8 seconds. The knee stops taking burn damage at 8.4 seconds.
 
+### Where the shot lands
+
+[![A Giant's track takes a stun bolt and a Titan's shield deflects a round. The updated effects are on the right.](docs/screenshots/status-contacts.jpg)](docs/screenshots/status-contacts.mp4)
+
+[Watch six hits side by side](docs/screenshots/status-contacts.mp4) · [Run the same encounters](docs/wip/README.md#status-effects-on-giants-and-titans)
+
+Watch the charge stay on the Giant’s track. On the Titan, the weapon receiver sparks when disarmed, a shield hit sends a ripple across one patch of the field, and a critical engine vents from the back. The icons above the vehicle stay visible even when its shoulders hide a damaged leg.
+
 ### Five tracked vehicles and their gun mounts
 
 The top row shows the previous mounts. The bottom row shows the current Crab, Juggernaut, Colossus, Siege Platform and Goliath from left to right.

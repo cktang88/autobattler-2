@@ -10,6 +10,30 @@ Vehicle prototypes paused on 2026-12-30 at [2d8ba8f9](https://github.com/cktang8
 - [x] **Ground fire** follows the live simulation including silent top-ups, pauses and expiry. A fuel spill no longer digs a crater. The wide dark ring in the clip is painted into Sea Bastion. Check the lighter flame against that ring as the Titan steps away.
 - [x] **Crowded battle**. Captured 546 units on Sea Bastion, seed 5, starting at tick 290, at tactical and close zoom and with Action Cam. The test environment uses software rendering. Measure GPU frame times separately before claiming an FPS improvement.
 
+## Status effects on Giants and Titans
+
+[Watch the comparison](../screenshots/status-contacts.mp4) or [inspect the stills](../screenshots/status-contacts.jpg). The left side uses [the previous renderer](https://github.com/cktang88/autobattler-2/commit/d5f26475). Both sides use seed 13 on Sea Bastion. The six sequences run for three seconds each at 20 simulation ticks per second.
+
+| Time | Drill | What to watch |
+| --- | --- | --- |
+| 0 s | `giant` | The charge stays on the track or grille that received the last bolt. |
+| 3 s | `slow` | Four beams hit different plates. Frost follows one active projector until it stops. |
+| 6 s | `disarm` | The installed cannon sputters amber. Its two neighboring bays are empty. |
+| 9 s | `shield` | A small round disturbs one sector of the field. The covered armor stays dark. |
+| 12 s | `mg` | The same gun hits an unshielded leg. |
+| 15 s | `critical` | A hot vent appears above the power pack at the rear. |
+
+Run the capture script with Playwright and Chromium. Substitute any drill from the table, or use `stun`, `repair`, `repair-giant` and `overlap`. The output includes JPEG frames and a `stats.json` trace of the subject’s health, status timers, mesh indices, part names and contact coordinates. The capture fails if a live subject gets a whole-body tint.
+
+```sh
+CHROMIUM=/usr/bin/chromium OUT=/tmp/contacts node scripts/3d/battle.cjs --status overlap
+CHROMIUM=/usr/bin/chromium OUT=/tmp/above TOP=1 TICK=116 FRAMES=1 node scripts/3d/battle.cjs --status overlap
+```
+
+At tick 108 of `overlap`, check the receiver, hip and legs as the Titan takes disarm, stun, slow and fire together. Direct repairs share a point with the incoming beam. An aura uses the engine access panel. The shield itself, cloak and overhead indicators still represent the whole vehicle.
+
+The live armor material has room for one localized reflection per vehicle. A cutter scar owns that channel when present. The separate fire, sparks, arcs and mist still run at their own contact points. Distant formations skip triangle searches. Check detailed attachments again when zooming in.
+
 ## Unfinished mounts
 
 - [ ] **Gunship / Viper** (`gunship:ac40,ac40`). The thin drop link under the wing pod hides the far gun in close shots. Test the whole receiver against the turntable at maximum elevation, especially solo AC40 and Tesla. Try a raked gearbox with relief for the breech. Keep the gun fixed to its bearing. No finished Gunship patch.
