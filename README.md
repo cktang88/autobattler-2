@@ -8,6 +8,14 @@ Build a fighting force from purpose-built vehicles, weapons and equipment in thi
 
 [Original concept](docs/screenshots/jack-concept.png) · [Battlefield close-up](docs/screenshots/jack-field.jpg) · [Directly overhead](docs/screenshots/jack-top.jpg)
 
+## Titan versus Warlord
+
+[![A Titan tracks a walking Warlord with its Annihilator Beam. The beam broadens and the target buckles from the chest down.](docs/screenshots/annihilator-lock.gif)](docs/screenshots/annihilator-lock.mp4)
+
+[Watch at 60 fps](docs/screenshots/annihilator-lock.mp4) · [Recreate this shot](docs/research/weapon-response.md#repeat-a-comparison)
+
+Watch the white core grow as the Titan holds its W5 Annihilator on one chest plate. In this exchange it stays there for 2.15 seconds, widening by 67% before the Warlord falls. The first blast breaks out at the burn mark. Secondary explosions follow the collapsing hull.
+
 ## Matriarch
 
 [![Matriarch walking and firing its 240 mm siege cannon in battle](docs/screenshots/matriarch.gif)](docs/screenshots/matriarch.mp4)

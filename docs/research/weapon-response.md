@@ -52,7 +52,7 @@ Use `--all` for the optical, electrical and rail fixtures. `--arsenal` covers th
 
 Inspect `casings` for the diameter and length of each submitted projectile, and `traces` for ribbon half-widths, lengths and core parameters. These arrays include return fire. A tracer can have several layers. For a direct beam, check `surface.gap` against the nearest moving triangle and `surface.inside` for occlusion by a nearer part. Shield hits and through-shots intentionally end away from the armor.
 
-For a four-and-a-half-second tracking shot of the Titan, use the following settings. The pre-roll includes approach, first contact and uninterrupted focus. A distant reserve keeps the simulation running after the target falls.
+To reproduce [the Titan tracking a Warlord](../screenshots/annihilator-lock.mp4), use the following settings. The pre-roll includes approach, first contact and uninterrupted focus. A distant reserve keeps the simulation running after the target falls.
 
 ```sh
 OUT=/tmp/focus WIDTH=1280 QUALITY=1 TAKE=exchange SPAN=39 TARGET=warlord:,cannon,cannon \
@@ -61,5 +61,7 @@ OUT=/tmp/focus WIDTH=1280 QUALITY=1 TAKE=exchange SPAN=39 TARGET=warlord:,cannon
 ```
 
 `ORBIT` is the total turn in radians about the chosen yaw. `PUSH` is the final zoom multiplier. `LOW` blends toward the low Action Cam angle. `CLEAN=1` hides the HUD for filming. These options only affect the recording lens.
+
+In this run the Warlord falls at 85% charge. The 129 live target samples before the kill all hit the same moving plate. The shaft widens from 0.288 to 0.480 map cells. The final three lit frames carry the cut into the rupture. Heat Ray, Slow Beam, Leech and Entropy also keep feeding the same contact while the mount can reach it. The [contact tests](../../test/status-patch.test.ts) replay the paired trigger and damage events and check that the next lock can choose fresh armor.
 
 Use `node scripts/3d/mech-load.ts --all` to inspect neutral weapon centers, offsets about the elevation pins and estimates of yaw and pitch inertia. Repeat with `--far` for the tactical geometry. Always watch the recoil and the recovery on a moving target as well.
