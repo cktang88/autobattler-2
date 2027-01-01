@@ -40,6 +40,7 @@ export class FieldSurface {
   readonly width: number;
   readonly length: number;
   readonly apron: number;
+  readonly summit: number;
   private readonly samples: Float32Array;
 
   constructor(biome: Biome, { w, h, deploy }: Readonly<FieldSize>) {
@@ -67,6 +68,7 @@ export class FieldSurface {
         dst[i] = sum / 9;
       }
     }
+    this.summit = data.reduce((a,b)=>Math.max(a,b),0);
     this.texture = new DataTexture(data, w+1, h+1, RedFormat, FloatType);
     this.texture.needsUpdate = true;
   }
@@ -85,6 +87,29 @@ export class FieldSurface {
    * and fine sediment collect in the sheltered crossings below. */
   loose(x: number, z: number) {
     return 1 - smooth(this.height(x,z) / .67);
+  }
+
+  /** Lowest visible point on a vertical line through the far plate.
+   * A sight line and every ground triangle are linear, so it is enough
+   * to check the three families of edges, including cell diagonals.
+   * Skip the walk if both ends clear the highest point on the map. */
+  sightFloor(from: Vector3, to: Vector3, margin = .018) {
+    if (Math.min(from.y,to.y)>=this.summit+margin) return -Infinity;
+    const dx=to.x-from.x, dz=to.z-from.z;
+    let floor=this.height(to.x,to.z)+margin;
+    for (let i=0;i<3;i++) {
+      const start=i===0 ? from.x : i===1 ? from.z : from.x-from.z;
+      const delta=i===0 ? dx : i===1 ? dz : dx-dz;
+      if (Math.abs(delta)<1e-8) continue;
+      const step=delta>0 ? 1 : -1;
+      const end=start+delta;
+      for (let j=step>0?Math.floor(start)+1:Math.ceil(start)-1; (end-j)*step>0; j+=step) {
+        const t=(j-start)/delta;
+        const crest=this.height(from.x+dx*t,from.z+dz*t)+margin;
+        floor=Math.max(floor,from.y+(crest-from.y)/t);
+      }
+    }
+    return floor;
   }
 
   /** Smooth the visual up axis over the support span to avoid hopping

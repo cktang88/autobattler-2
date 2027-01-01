@@ -65,7 +65,7 @@ export function exposedPlate(rig:Rig, from:Vector3,ceiling?:number,gun?:Rig['tur
   if (ceiling!==undefined && rig.surface) ceiling+=rig.surface.height(rig.root.position.x,rig.root.position.z);
   if(shooter) {
     const center=centerPlate(rig,shooter,from,ceiling,gun,heading,reach);
-    if(center)return center;
+    if(center && (!rig.surface || rig.surface.sightFloor(from,center.point)<=center.point.y))return center;
   }
   const parts=rig.tpl.solids;
   let body=nearestPlate(parts,rig,from,closest,-1,ceiling);
@@ -73,16 +73,18 @@ export function exposedPlate(rig:Rig, from:Vector3,ceiling?:number,gun?:Rig['tur
   // A high turret approaching a low skirt has the opposite problem.
   // Slice at the stop for this bearing, then refine if a new face is
   // nearer in plan. The final check still uses the actual posed gun.
-  if(gun && (gun.elevation || gun.depression)){
+  if(rig.surface || gun?.elevation || gun?.depression){
     let lo=-Infinity, hi=ceiling??Infinity;
     for(let i=0;body>=0 && i<2;i++){
       const x=closest.x-from.x,z=closest.z-from.z,d=Math.hypot(x,z);
       const c=Math.cos(Math.atan2(z,x)+heading);
       const pitch=Math.atan2(closest.y-from.y,d);
-      const top=gun.elevation ? gun.elevation(c)-.018 : Infinity;
-      const bottom=gun.depression ? .018-gun.depression(c,gun.clearancePitch?.rotation.z) : -Infinity;
+      const top=gun?.elevation ? gun.elevation(c)-.018 : Infinity;
+      const bottom=gun?.depression ? .018-gun.depression(c,gun.clearancePitch?.rotation.z) : -Infinity;
+      const rise=rig.surface?.sightFloor(from,closest) ?? -Infinity;
       if(pitch>top)hi=Math.min(hi,from.y+d*Math.tan(top-.01));
-      else if(pitch<bottom)lo=Math.max(lo,from.y+d*Math.tan(bottom+.01));
+      else if(pitch<bottom || rise>closest.y+.0001)
+        lo=Math.max(lo,rise+.024,pitch<bottom ? from.y+d*Math.tan(bottom+.01) : -Infinity);
       else break;
       body=nearestPlate(parts,rig,from,closest,-1,hi,lo);
     }
@@ -141,7 +143,8 @@ export class PlateTarget {
       const moved=reach && (Math.cos(bearing-this.bearing)<(gun?.shot==='flame' ? .98 : .995) || (!hold && best<=reach));
       // Stay on this panel through small suspension movements, unless
       // another part has crossed the line of sight.
-      if(!moved && d<best+Math.max(.24,span)){
+      if(!moved && d<best+Math.max(.24,span) &&
+         (!rig.surface || rig.surface.sightFloor(from,old.point,.005)<=old.point.y)){
         stop.copy(old.point);
         const mesh=surfaceStop(rig.tpl.solids,rig,from,stop,false);
         if(mesh<0 || stop.distanceToSquared(old.point)<.01)return old;

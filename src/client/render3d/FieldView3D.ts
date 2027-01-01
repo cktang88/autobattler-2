@@ -3038,7 +3038,7 @@ export class FieldView3D implements BattleView {
         }
         const hEnd = groundArc ? floor+.12 : release ? release.height : !byId ? floor+.42
           : p.aimHeight !== undefined ? p.aimHeight + (air ? 0 : floor)
-          : p.aimUnit !== undefined ? this.unitHeight(p.aimUnit, byId, fallback)
+          : p.aimUnit !== undefined ? this.unitHeight(p.aimUnit, byId, fallback ?? floor+.45)
           : air ? this.aimHeightAlong(pos.x, pos.y, pos.angle, byId, p.side, p.z + 0.12, true)
           : p.z > 0.05 ? floor+.42 : this.aimHeightAlong(pos.x,pos.y,pos.angle,byId,p.side,floor+.42,false);
         // Keep a veto for the lifetime of this round. Recreating it next

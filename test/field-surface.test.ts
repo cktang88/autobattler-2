@@ -91,3 +91,30 @@ test('field cameras pick the drawn slope, including a low forward ray and an air
   assert.ok(t<24 && Math.abs(surface.height(t+4,46)-.44)<.0001);
   assert.equal(surface.pick(eye,new Vector3(0,1,0),300),300);
 });
+
+test('a low firing lane clears every intervening rise, including diagonal facets and a shallow crest',()=>{
+  for(const map of maps) {
+    const s=new FieldSurface(map,STANDARD_FIELD);
+    let masked=0;
+    for(let i=0;i<96;i++){
+      const a=.41*i, b=.57*i;
+      const from=new Vector3(48+27*Math.cos(a),0,46+14*Math.sin(b));
+      const to=new Vector3(from.x+14*Math.cos(b),0,from.z+11*Math.sin(a));
+      from.y=s.height(from.x,from.z)+.18;
+      to.y=s.height(to.x,to.z)+.022;
+      const low=s.sightFloor(from,to,.012);
+      if(low>to.y)masked++;
+      if(!Number.isFinite(low))continue;
+      to.y=low;
+      let gap=Infinity;
+      const p=new Vector3();
+      for(let j=0;j<=512;j++){
+        p.lerpVectors(from,to,j/512);
+        gap=Math.min(gap,p.y-s.height(p.x,p.z));
+      }
+      assert.ok(gap>=.012-1e-7 && gap<.014,map+' clearance '+gap);
+    }
+    assert.ok(masked>0,map);
+    assert.equal(s.sightFloor(new Vector3(8,2,7),new Vector3(65,4,80)),-Infinity);
+  }
+});
