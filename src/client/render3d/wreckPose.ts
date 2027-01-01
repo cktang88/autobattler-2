@@ -2,6 +2,7 @@ import * as T from 'three';
 import type { Rig } from './units-adapter.ts';
 import type { DeathKind, WreckLevel } from '../../shared/sim/types.ts';
 import { breachData, openingWord, seatPuncture } from './wreckMetal.ts';
+import { supportAirframe } from './airframeContact.ts';
 import { ArmorSocket } from './statusPatch.ts';
 import { braceFrame, foldLegs } from './foldLegs.ts';
 
@@ -142,7 +143,7 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
   // Keep the struck plate under the light as the supports give way. Save
   // only the joints that this wreck pose is about to change. Replays
   // seeking to a cold wreck go straight to the same settled transforms.
-  const collapse = settle && (melt || rig.tpl.walks) && !cold && !rig.flying ? new Array<Travel>() : undefined;
+  const collapse = !cold && (rig.flying || (settle && (melt || rig.tpl.walks))) ? new Array<Travel>() : undefined;
   const hold = (node:T.Group) => collapse?.push({
     node, from:node.position.clone(), start:node.quaternion.clone(),
     to:new T.Vector3(), end:new T.Quaternion(),
@@ -160,7 +161,10 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
     if(collapse && damage.supports) damage.landAt=.28+.09*rig.S;
   }
   const tilt=((walker?.24:.066)+level*(walker?.12:.057))*(thin ? .79+.51*((seed*13)%1) : 1);
-  const roll=side*tilt*(.58+.38*Math.abs(across));
+  // An aircraft already past vertical finishes its tumble on the roof.
+  // Returning every loss to an upright parked pose reverses the roll.
+  const inverted=rig.flying && vec.set(0,1,0).applyQuaternion(rig.root.quaternion).y<0;
+  const roll=side*tilt*(.58+.38*Math.abs(across))+(inverted ? Math.PI : 0);
   const pitch=nose+along*tilt*.67;
   let burial=walker?rig.height*(.22+.095*level):Math.min(.15*rig.height,.028+level*.027);
   if(damage.supports)burial=Math.min(burial,.59*damage.supports[0].height);
@@ -266,6 +270,7 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
     }
   }
   rig.update(0);
+  if(rig.flying)supportAirframe(rig,collapse ? 0 : 1);
   rig.frozen=true;
   if (cold) damage.lifts.length=0;
   return damage;
@@ -279,21 +284,22 @@ export function updateWreck(rig:Rig,w:WreckDamage,dt:number) {
   if(w.collapse) {
     // The cutter releases its lock in 45 ms. Roll into the failed side
     // before the heavier waist falls through the rest of its travel.
-    const t=Math.min(1,(w.age-.05)/(w.landAt ? w.landAt-.05 : .19+.076*rig.S));
+    const t=rig.flying ? Math.min(1,w.age/(.19+.042*rig.S)) :
+      Math.min(1,(w.age-.05)/(w.landAt ? w.landAt-.05 : .19+.076*rig.S));
     if(t>0) {
       // Failed legs accelerate into the stops. The heavier waist keeps
       // rotating through the contact, then settles against the crumple.
       const tail=w.landAt ? Math.min(1,Math.max(0,(w.age-w.landAt)/.19)) : 1;
       const bleed=w.landAt ? T.MathUtils.smoothstep(w.age,w.landAt+.036,w.landAt+.36) : 1;
       const spring=tail===1 ? 0 : Math.sin(tail*Math.PI)*(1-tail);
-      const slide=w.landAt ? t*t*(.94+.06*tail)-.026*spring : t*t*(2-t);
+      const slide=rig.flying ? t*(2-t) : w.landAt ? t*t*(.94+.06*tail)-.026*spring : t*t*(2-t);
       for (const joint of w.collapse) {
         const node=joint.node;
         if(t===1 && bleed===1) {
           node.position.copy(joint.to);
           node.quaternion.copy(joint.end);
         } else {
-          const lean=!w.landAt ? t : node===rig.root ? t*(.62+.38*t)-.044*spring :
+          const lean=rig.flying ? slide : !w.landAt ? t : node===rig.root ? t*(.62+.38*t)-.044*spring :
             .84*t*t+.16*tail*(2-tail)+.1*spring;
           node.position.lerpVectors(joint.from,joint.to,slide);
           const lag=joint.lag??0;
@@ -305,7 +311,9 @@ export function updateWreck(rig:Rig,w:WreckDamage,dt:number) {
         node.updateMatrix();
       }
       if(w.supports)for(const leg of w.supports)leg.bend(t*t,.92+.08*bleed);
-      rig.frozen=false;rig.update(0);rig.frozen=true;
+      rig.frozen=false;rig.update(0);
+      if(rig.flying)supportAirframe(rig,slide);
+      rig.frozen=true;
       if(t===1 && bleed===1){w.collapse=undefined;w.supports=undefined;}
     }
   }

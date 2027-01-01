@@ -310,19 +310,49 @@ test('a wing strike on a hillside leaves the mark at the contact and one grounde
   const {view,rig}=fatalContact(d,true);
   const f=view.fallers[0];
   Object.assign(f,{vy:-14,vx:0,vz:0,wp:0,wr:0,wy:0,roll:1.4});
+  view.farRank=()=>undefined;
+  let draws=0;
+  view.layer.submit=()=>draws++;
   view.surface=new FieldSurface('steppe',STANDARD_FIELD);
   const marks:number[][]=[];
   view.shake={add(){}};
   Object.assign(view.fx,{explosion(){},dirtGeyser(){},shockwave(){},scorchMark(x:number,z:number){marks.push([x,z]);}});
   view.syncFallers(.1);
+  assert.equal(draws,1);
   assert.equal(view.fallers.length,0);
   assert.equal(view.wrecks.length,1);
   const {x,y,z}=f.shell.at;
   assert.deepEqual(marks,[[x,z]]);
   assert.equal(y,view.surface.height(x,z));
   assert.ok(Math.hypot(48-x,31-z)>.4);
+  const last=rig.root.quaternion.clone();
+  const damage=view.wrecks[0].damage;
+  assert.ok(damage.collapse);
+  for(let i=0;i<45;i++){
+    updateWreck(rig,damage,1/60);
+    assert.ok(last.angleTo(rig.root.quaternion)<.23);
+    last.copy(rig.root.quaternion);
+  }
+  assert.equal(damage.collapse,undefined);
   layer.release(rig);
   view.surface.texture.dispose();
+});
+
+test('an inverted aircraft settles on the upper wing instead of flipping upright on impact',()=>{
+  const d:Design={id:'air',name:'Delta',chassis:'deltawing',mobility:'jet',mounts:['clusterbombs']};
+  const rig=layer.acquire(d,0);
+  rig.root.rotation.set(2.61,.43,-.74,'YXZ');
+  rig.root.position.set(44,.9,41);
+  rig.update(0);
+  const damage=cripple(rig,-1,44.4,41,-.43,1,'explosive',undefined,-.22,false);
+  const up=new THREE.Vector3();
+  for(let i=0;i<35;i++){
+    updateWreck(rig,damage,1/60);
+    assert.ok(up.set(0,1,0).applyQuaternion(rig.root.quaternion).y<-.55);
+  }
+  assert.ok(up.y<-.9);
+  assert.equal(damage.collapse,undefined);
+  layer.release(rig);
 });
 
 test('a dead gunship carries its fading beam through autorotation using the final position for momentum',()=>{

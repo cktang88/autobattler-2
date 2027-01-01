@@ -5,7 +5,7 @@ import { surfaceStop } from './bore-clearance.ts';
 
 interface Pin { mesh:number; vertex:number }
 const shapes=new WeakMap<Rig['tpl'],Pin[]>();
-const p=new Vector3(), end=new Vector3();
+const p=new Vector3(), end=new Vector3(), frame=new Matrix4();
 
 /** Keep actual leading edges, spars, engine nacelles and belly metal.
  * The corners of an aircraft's overall box are usually empty sky. */
@@ -41,6 +41,25 @@ function envelope(t:Rig['tpl']) {
   const shape=pins.filter(Boolean).sort((a,b)=>a.mesh-b.mesh);
   shapes.set(t,shape);
   return shape;
+}
+
+/** The lowest metal is often a bent aerial or a disposable store.
+ * Compress it into the soil until the next few points take the load.
+ * Repeat only through the short roll onto the belly or the roof. */
+export function supportAirframe(rig:Rig, progress:number){
+  let low=Infinity, next=Infinity, third=Infinity, last=-1;
+  for(const {mesh,vertex} of envelope(rig.tpl)){
+    if(mesh!==last)rig.meshMatrix(last=mesh,frame);
+    p.fromBufferAttribute(rig.tpl.meshes[mesh].geometry.attributes.position,vertex).applyMatrix4(frame);
+    const h=p.y-(rig.surface?.height(p.x,p.z)??0);
+    if(h<low){third=next;next=low;low=h;}
+    else if(h<next){third=next;next=h;}
+    else if(h<third)third=h;
+  }
+  if(!Number.isFinite(low))return;
+  const sink=Math.min(.22*rig.height,third-low+.088*rig.height);
+  rig.root.position.y-=low+sink*progress;
+  rig.update(0);
 }
 
 /** Visual only. Sweep points on the banking wreck from their previous

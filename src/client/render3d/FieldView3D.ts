@@ -4051,6 +4051,13 @@ export class FieldView3D implements BattleView {
     fx.scorchMark(x,z,.5+f.S*.35);
     this.toWreck(-1,f.rig,f.x+f.vx*slide,f.z+f.vz*slide,f.yaw,f.lv>=2 ? 2 : 1,
       'explosive',false,f.heli ? 0 : -.22);
+    // Wreck submission ran earlier in this frame. Carry the silhouette
+    // through first contact so it never vanishes between the two pools.
+    if(visible){
+      const w=this.wrecks.at(-1)!;
+      updateWreck(f.rig,w.damage!,0);
+      this.layer.submit(f.rig,'wreck',this.farRank(f.rig,f.x,w.deck,f.z));
+    }
   }
 
   /* ------------------------------------------------------------------------------------------------ events */
