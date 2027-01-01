@@ -3418,19 +3418,19 @@ export class FieldView3D implements BattleView {
     const level = typeof this.quality === 'number' ? this.quality : this.level;
     const depth = -this.v3.set(x, h, z).applyMatrix4(this.camera.matrixWorldInverse).z;
     const projected = this.cssH / (2 * Math.tan(FOV * Math.PI / 360) * Math.max(.1, depth));
-    // Airframes keep their full rotor and wing spans until even those
-    // occupy just a handful of pixels on the shadowless path.
-    if ((!rig.flying || level === 3) && rig.tpl.unit.root.name === 'foundry') {
+    if (rig.tpl.unit.root.name === 'foundry') {
       const span = projected * Math.max(rig.L, rig.W, rig.height);
+      // Keep a rotor or wing in the finer batch longer than a ground hull.
+      const density = level >= 2 ? 1 : Math.max(1, this.dprNow || 1);
       // Hysteresis prevents walking or camera shake from toggling the mesh.
-      const cutoff = rig.flying ? 17 : level >= 2 ? (rig.S >= 3 ? 30 : 36) : 24;
+      const cutoff = rig.flying ? (level === 3 ? 17 : 14 / density) : level >= 2 ? (rig.S >= 3 ? 30 : 36) : 24;
       rig.inFormation = span < cutoff * (rig.inFormation ? 1.1 : 1);
-      // Keep a design in one instance batch until its plan and a
-      // half-height allowance resolve together. Always promote nearer
-      // members by 14 actual pixels, even at a low camera angle.
-      if (level === 3) {
+      // Promote small units by nine display pixels even in a foreshortened
+      // view. Preserve the shadowless preset's wider batching threshold.
+      const limit = level === 3 ? 14 : 9 / density;
+      if (span < limit && (level === 3 || rig.S <= 2)) {
         const nominal = this.cam.k * (Math.max(rig.L, rig.W) + .5 * rig.height);
-        rig.inMiniature = Math.max(span, nominal) < (rig.inMiniature ? 14 : 12.75);
+        rig.inMiniature = Math.max(span, nominal) < (rig.inMiniature ? limit : limit - 1.25 / density);
       } else rig.inMiniature = false;
       if (rig.inMiniature) return 'miniature';
       if (rig.inFormation) return 'formation';

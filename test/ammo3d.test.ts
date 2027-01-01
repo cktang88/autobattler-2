@@ -574,14 +574,14 @@ test('Foundry actuators share geometry but charge, vent, heat and reload per gun
   layer.dispose();
 });
 
-test('small air formations keep wings, rotors and separate aiming pivots', async () => {
+test('small formations keep wings, rotors, outboard rails and separate aiming pivots', async () => {
   const mode=await import('../src/client/foundry-mode.ts');
   const previous=mode.foundryEnabled();
   mode.setFoundryEnabled(true);
   const layer=new UnitLayer();
   try {
     const {STARTER_DESIGNS} = await import('../src/shared/starters.ts');
-    for(const name of ['Hornet','Strafer']) {
+    for(const name of ['Hornet','Strafer','Buzzsaw','Lancer']) {
       const rig=layer.acquire(STARTER_DESIGNS.find(d=>d.name===name)!,0);
       rig.update(0);
       layer.submit(rig,'normal','formation');
@@ -605,6 +605,9 @@ test('small air formations keep wings, rotors and separate aiming pivots', async
       layer.flush();
       const tiny=rig.tpl.miniature;
       assert.ok(tiny && tiny.length === lo.length);
+      const counts=tiny.reduce((sum,g)=>sum+(g.index?.count??0),0);
+      assert.ok(counts < after, name);
+      if (name === 'Buzzsaw' || name === 'Lancer') assert.ok(counts < before * .36, name);
       for (const [i,g] of tiny.entries()) {
         if (g===lo[i]) continue;
         const full=lo[i].boundingBox!;

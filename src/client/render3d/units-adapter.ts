@@ -199,10 +199,26 @@ function visualScale(u:Unit3D) {
 // A freshly built field mesh can be compacted in place. Other levels
 // borrow their source from a live rig and must keep its streams intact.
 type BorrowedSection = 'attachment' | 'formation' | 'miniature';
+// A mast, barrel or wingtip may be its own connected component. Keep
+// a vertex at each extreme so pruning a subpixel fitting doesn't shrink
+// the whole outline and force the full assembly back into a distant batch.
+function outlinePins(xyz: Float32Array) {
+  const pins = new Uint8Array(xyz.length / 3);
+  for (let axis = 0; axis < 3; axis++) {
+    let lo = axis, hi = axis;
+    for (let i = axis + 3; i < xyz.length; i += 3) {
+      if (xyz[i] < xyz[lo]) lo = i;
+      if (xyz[i] > xyz[hi]) hi = i;
+    }
+    pins[(lo - axis) / 3] = pins[(hi - axis) / 3] = 1;
+  }
+  return pins;
+}
+
 function reduceDistantSection(g: THREE.BufferGeometry, size: number, source?: BorrowedSection) {
   const miniature = source === 'miniature', formation = miniature || source === 'formation';
   const index = g.index;
-  if (!index || index.count < (miniature ? 105 : 240) || !g.attributes.alloy) return g;
+  if (!index || index.count < (miniature ? 63 : 240) || !g.attributes.alloy) return g;
   // At formation scale, a scout can cover just 8–20 pixels. Spend
   // triangles on its outline instead of subpixel hoses and latch details.
   // Limit the relative error more tightly on wide capital decks.
@@ -210,11 +226,15 @@ function reduceDistantSection(g: THREE.BufferGeometry, size: number, source?: Bo
   // Formation draws start from the already reduced mesh. Leave small
   // sights, muzzles and cutters intact and preserve their moving nodes.
   const fraction = miniature ? .08 : formation ? .17 : small ? .096 : .213;
-  const error = miniature ? .073 : formation ? .046 : small ? .025 : .014;
-  const [reduced] = MeshoptSimplifier.simplify(
-    Uint32Array.from(index.array), g.attributes.position.array as Float32Array, 3,
-    3 * Math.max(miniature ? 8 : formation ? 16 : 24, Math.floor(index.count / 3 * fraction)), error, ['Permissive', 'Prune'],
-  );
+  const error = miniature ? .085 : formation ? .046 : small ? .025 : .014;
+  const xyz = g.attributes.position.array as Float32Array;
+  const input = Uint32Array.from(index.array);
+  const target = 3 * Math.max(miniature ? 8 : formation ? 16 : 24, Math.floor(index.count / 3 * fraction));
+  // Don't prune entire disconnected components in the pinned pass.
+  // It would discard the protected tips of rotors and outboard rails.
+  const [reduced] = formation
+    ? MeshoptSimplifier.simplifyWithAttributes(input, xyz, 3, xyz, 3, [], outlinePins(xyz), target, error, ['Permissive'])
+    : MeshoptSimplifier.simplify(input, xyz, 3, target, error, ['Permissive', 'Prune']);
   if (!reduced.length || reduced.length >= index.count) return g;
   // The other distance bands still own the source geometry.
   const attributes = g.attributes;

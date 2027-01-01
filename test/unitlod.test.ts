@@ -100,3 +100,32 @@ test('low quality keeps the first formation together through pinch zoom and prom
   view.level = 3;
   assert.equal(rank(10), 'miniature');
 });
+
+test('distant small units switch as a group and resolve their rotors on high density displays', async () => {
+  const { FieldView3D } = await import('../src/client/render3d/FieldView3D.ts');
+  const { FOV } = await import('../src/client/render3d/view3d.ts');
+  const view = Object.assign(Object.create(FieldView3D.prototype), {
+    camera: new THREE.PerspectiveCamera(), v3: new THREE.Vector3(), cssH: 720, dprNow: 1,
+    quality: 1, cam: { k: 4 },
+  });
+  const rig = {
+    S: 1, L: 1, W: .9, height: .45, inFormation: false, inMiniature: false, flying: true,
+    tpl: { design: {chassis: 'drone'}, unit: {root: {name: 'foundry'}} },
+  };
+  const focal = view.cssH / (2 * Math.tan(FOV * Math.PI / 360));
+  const rank = (span: number) => view.farRank(rig, 0, 0, -focal/span);
+  assert.equal(rank(3), 'miniature');
+  assert.equal(rank(8), 'miniature');
+  assert.equal(rank(9.1), 'formation');
+  assert.equal(rank(8), 'formation');
+  assert.equal(rank(17), true);
+  view.dprNow = 1.5;
+  assert.equal(rank(12), true);
+  assert.equal(rank(7), 'formation');
+  assert.equal(rank(4), 'miniature');
+  view.cam.k = 6;
+  assert.equal(rank(4), 'formation');
+  view.cam.k = 3;
+  rig.S = 4;
+  assert.equal(rank(4), 'formation');
+});
