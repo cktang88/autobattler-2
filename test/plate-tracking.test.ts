@@ -74,8 +74,11 @@ function trackingView(layer:UnitLayer,battle:Battle) {
   return {byId,view};
 }
 
-test('both Warlord cannons approach at chest height and release without a last-frame jump',ctx=>{
-  const layer=withLayer(ctx), design=rangeRig('warlord',[null,'cannon','cannon']);
+for(const [hull,gun,slots] of [
+  ['warlord','cannon',[1,2]],
+  ['raider','ac20',[0,1]],
+] as const)test('both '+hull+' cannons approach at chest height and release without a last-frame jump',ctx=>{
+  const layer=withLayer(ctx), design=rangeRig(hull,slots[0]===0 ? [gun,gun] : [null,gun,gun]);
   const battle=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
   battle.spawnBlock(0,1,design,1,[{x:48,y:60}]);
   battle.spawnBlock(1,2,design,1,[{x:48,y:45}]);
@@ -83,7 +86,7 @@ test('both Warlord cannons approach at chest height and release without a last-f
   const actor=view.bu.get(0),rig=actor.rig as Rig, target=view.bu.get(1).rig as Rig;
   const sequence=[...battle.units].reverse(), prior:Vector3[]=[];
   const fired=new Set<number>();
-  for(let frame=0;frame<180 && fired.size<2;frame++){
+  for(let frame=0;frame<240 && fired.size<2;frame++){
     view.alpha=frame%3/3;
     if(frame%3===0){
       battle.step();
@@ -97,7 +100,7 @@ test('both Warlord cannons approach at chest height and release without a last-f
       }
     }
     for(const u of sequence)view.poseUnit(u,view.bu.get(u.id),DT/3,byId);
-    for(const slot of [1,2]){
+    for(const slot of slots){
       const tube=view.lastBarrel.get(slot)??0;
       const axis=rig.muzzleDir(slot,new Vector3(),tube)!;
       if(prior[slot])assert.ok(prior[slot].angleTo(axis)<.025,'jump on frame '+frame);
@@ -106,14 +109,14 @@ test('both Warlord cannons approach at chest height and release without a last-f
       const order=actor.fireLines[slot], tip=rig.muzzleWorld(slot,new Vector3(),tube)!;
       const plate=order.release.plate;
       assert.ok(plate.point.y>target.height*.55 && plate.point.y<target.height*.92);
-      assert.ok(tip.distanceTo(plate.point)<=MODULE_BY_ID.get('cannon')!.range!*RANGE_KEEP);
+      assert.ok(tip.distanceTo(plate.point)<=MODULE_BY_ID.get(gun)!.range!*RANGE_KEEP);
       assert.equal(rig.blocked(slot),false);
       assert.ok(axis.angleTo(order.point.clone().sub(tip))<1e-5);
     }
     view.time+=DT/3;
     view.muzzleQueue.length=0;
   }
-  assert.deepEqual(fired,new Set([1,2]));
+  assert.deepEqual(fired,new Set(slots));
   for(const v of view.bu.values())layer.release(v.rig);
 });
 

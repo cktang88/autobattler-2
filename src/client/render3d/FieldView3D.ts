@@ -313,6 +313,10 @@ function surveyPlate(rig: Rig, k: number, optical = false): boolean {
 // flank a smaller attacker can see. A long tank can outsize a light
 // scout by a whole track even when both are in the same weight class.
 function trackArmor(gun:Rig,body:Rig,k:number,optical:boolean) {
+  // Equal light walkers cross each other's sight through an open hip
+  // joint. Follow the chest plate through the stride at every zoom.
+  // Only this pairing needs the solid query among the size-one swarms.
+  if(body.S===1 && gun.S===1 && gun.tpl?.walks && body.tpl?.walks)return true;
   // Even medium walkers can have a shoulder gun level with a peer's
   // roof. They need a real plate when looking down over a short cab.
   return body.S>=3 || body.S>gun.S ||
