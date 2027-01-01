@@ -129,6 +129,8 @@ interface TNode {
   live: boolean;
   /** source node keeps its own .matrix (IK legs) instead of position/quaternion/scale */
   manual: boolean;
+  /** Fixed mesh at its moving parent's origin. Its local transform is always the identity. */
+  inherit?: boolean;
   /** Index of a roof gun with a pitch stop driven by the gun beneath it. */
   guard?: number;
   /** index into template meshes, -1 = not a mesh */
@@ -320,6 +322,8 @@ export class Rig {
   readonly turrets: (Turret | null)[];
   readonly all: Turret[];
   private objs: (THREE.Object3D | null)[];
+  /** Read-only references into this rig's moving hierarchy, resolved once for the instance upload. */
+  readonly meshWorld: readonly (THREE.Matrix4 | undefined)[];
   private blockedMask = 0;
   blocked(mount:number) { return !!(this.blockedMask & (1<<mount)); }
 
@@ -474,6 +478,10 @@ export class Rig {
       o.position.copy(n.src.position); o.quaternion.copy(n.src.quaternion); o.scale.copy(n.src.scale);
       if (n.manual) o.matrix.copy(n.src.matrix); else o.updateMatrix();
       return o;
+    });
+    this.meshWorld = tpl.meshNode.map(i => {
+      const node = tpl.nodes[i];
+      return this.objs[node.inherit ? node.parent : i]?.matrixWorld;
     });
     const map = new Map<THREE.Object3D, THREE.Object3D>();
     tpl.nodes.forEach((n, i) => { const o = this.objs[i]; if (o) map.set(n.src, o); });
@@ -1059,11 +1067,9 @@ export class Rig {
 
   /** model matrix for template mesh j */
   meshMatrix(j: number, out: THREE.Matrix4): void {
-    // meshNode[j] resolved lazily via tpl
-    const i = this.tpl.meshNode[j];
-    const n = this.tpl.nodes[i];
-    if (n.dyn) out.copy(this.objs[i]!.matrixWorld);
-    else out.multiplyMatrices(this.root.matrix, n.rel);
+    const world = this.meshWorld[j];
+    if (world) out.copy(world);
+    else out.multiplyMatrices(this.root.matrix, this.tpl.nodes[this.tpl.meshNode[j]].rel);
   }
 }
 
@@ -1251,7 +1257,9 @@ class Pool {
   ensureBuilt(): void { if (!this.meshes.length) this.build(16); }
 
   /** Use the identical pose for edge tests and instance uploads. */
-  private partPose(r: Rig, j: number): void {
+  private partPose(r: Rig, j: number): THREE.Matrix4 {
+    const world = r.meshWorld[j];
+    if (world && !this.tpl.isBlob[j]) return world;
     // Jump jets leave the ground. Don't lift a flat shadow into the air.
     if (this.tpl.isBlob[j] && this.look === 'wreck') {
       // Ignore the wreck's pitch, roll and burial depth. A fallen
@@ -1267,6 +1275,7 @@ class Pool {
       r.meshMatrix(j, _m2);
       if (this.tpl.isBlob[j] && r.flying) _m2.elements[13] = .065;
     }
+    return _m2;
   }
 
   // This batch may span the whole battlefield. Only inspect individual
@@ -1279,11 +1288,11 @@ class Pool {
       if (this.tpl.isBlob[j] && !blob) continue;
       const g = lo?.[j] ?? this.tpl.meshes[j].geometry;
       if (!g.boundingBox) g.computeBoundingBox();
-      this.partPose(r, j);
-      _bound.copy(g.boundingBox!).applyMatrix4(_m2);
+      const pose = this.partPose(r, j);
+      _bound.copy(g.boundingBox!).applyMatrix4(pose);
       // Suspension, steering and actuators also move in the vertex shader.
       if (g.attributes.drive || g.attributes.machine)
-        _bound.expandByScalar(Math.max(.1, this.tpl.travel[j]) * _m2.getMaxScaleOnAxis());
+        _bound.expandByScalar(Math.max(.1, this.tpl.travel[j]) * pose.getMaxScaleOnAxis());
       if (view.intersectsBox(_bound)) return 2;
       if (!shadow && sun && this.tpl.castOk[j]) shadow = sun.casterInView(view, _bound);
     }
@@ -1340,7 +1349,7 @@ class Pool {
       for (let j = 0; j < meshes.length; j++) {
         const im = meshes[j];
         if (!im) continue;
-        this.partPose(r, j);
+        const pose = this.partPose(r, j);
         // A single nearby giant can fill the camera with one foot. Let
         // THREE reject hidden parts independently for the camera and sun.
         // Never shrink multi-unit, tyre or shoe batches to their first pose.
@@ -1351,10 +1360,10 @@ class Pool {
             const bounds = im.boundingSphere ??= new THREE.Sphere();
             bounds.copy(g.boundingSphere!);
             bounds.radius += this.tpl.travel[j];
-            bounds.applyMatrix4(_m2);
+            bounds.applyMatrix4(pose);
           }
         }
-        _m2.toArray(im.instanceMatrix.array as unknown as number[], i * 16);
+        pose.toArray(im.instanceMatrix.array as unknown as number[], i * 16);
       }
       if (markable && i < visible && r.scars?.length)
         (this.scars ??= new ScarBatch()).write(meshes, this.cap, visible, i, r.scars);
@@ -1485,7 +1494,16 @@ function buildTemplate(design: Design, team: 0 | 1): Template {
   root.updateMatrixWorld(true);
   nodes.forEach((n) => { n.rel.copy(n.src.matrixWorld); });
   const dynOrder: number[] = [];
-  nodes.forEach((n, i) => { if (i > 0 && n.dyn) dynOrder.push(i); });
+  const identity = new THREE.Matrix4();
+  nodes.forEach((n, i) => {
+    if (!i || !n.dyn) return;
+    // A merged shell or motor skin usually rides directly on its pivot. Ammunition
+    // can still shrink out of sight after a shot, even when its rest matrix is identity.
+    if (!n.live && !n.manual && n.mesh >= 0 && !n.src.children.length && n.parent > 0 &&
+        nodes[n.parent].dyn && n.src.matrix.equals(identity) && !unit.turrets.some(t => t.ammo === n.src))
+      n.inherit = true;
+    else dynOrder.push(i);
+  });
   // children of the root that are dynamic need parent === 0 handled; static parents resolved via rel
 
   // design mount i -> index into unit.turrets (mounts without a module / offset get no turret)
