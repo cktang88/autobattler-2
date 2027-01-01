@@ -52,19 +52,28 @@ export function serviceDeck(maps:Hangar['maps'],cranePose:Hangar['cranePose']) {
         float side = max(0.,2.26-sign(d.x)*q.x)/max(.0001,abs(d.x));
         vec3 v=q+d*min(dt,side);
         v.y+=slope.y;
+        // The upper machinery is in shade. Fade out the reflection
+        // instead of stretching the top row of the gallery texture.
+        float wall=1.-smoothstep(1.86,2.42,v.y);
         if(dt>side){
           vec2 tc=vec2((v.z+2.54+slope.x)/4.79,.029+v.y/2.2148);
+          tc.x=1.-abs(mod(tc.x,2.)-1.);
           vec3 gallery=textureLod(deckWing,tc,mip).rgb*deckReady.y*.84;
-          return mix(vec3(.048,.061,.076),gallery,smoothstep(0.,.104,tc.x));
+          return mix(vec3(.022,.032,.044),gallery,wall*smoothstep(0.,.104,tc.x));
         }
         vec2 tc=vec2(.5+(v.x+slope.x)/4.52,.029+v.y/2.2148);
         float returnEdge=smoothstep(0.,.061,min(tc.x,1.-tc.x));
-        if(tc.x>.3145 && tc.x<.681 && tc.y<.566){
+        // A rough apron blurs the jambs as well as the sky seen
+        // through them. Feather the handoff without a second lookup.
+        float opening=min(min(tc.x-.3145,.681-tc.x),(.566-tc.y)*.49);
+        if(opening>0.){
           vec3 yard=q+d*max(0.,5.45+q.z)/max(.0001,-d.z);
           tc=vec2(.3205,.041)+vec2(.3535,.515)*vec2(.5+(yard.x+slope.x)/6.,(yard.y+.1)/3.3);
           tc=clamp(tc,vec2(.328,.062),vec2(.666,.54));
         }
-        return mix(vec3(.048,.061,.076),textureLod(deckRear,tc,mip).rgb*deckReady.x,returnEdge);
+        float edge=smoothstep(0.,.023+.012*mip,abs(opening));
+        vec3 rear=mix(vec3(.064,.086,.104),textureLod(deckRear,tc,mip).rgb,edge);
+        return mix(vec3(.022,.032,.044),rear*deckReady.x,wall*returnEdge);
       }
       float deckBand(float d, float w, float aa) {
         return 1. - smoothstep(w - aa, w + aa, abs(d));
@@ -84,8 +93,9 @@ export function serviceDeck(maps:Hangar['maps'],cranePose:Hangar['cranePose']) {
         float px = aa / R;
         float turn = 1. - smoothstep(1.-px, 1.+px, r);
 
-        // A few metres per broad stain, down to centimetre-scale aggregate.
-        vec4 broad = texture2D(deckNoise, m / 264.);
+        // Runoff follows the length of the service lane. A wet patch
+        // spans a slab, while the pores in the concrete stay centimetric.
+        vec4 broad = texture2D(deckNoise, m / vec2(510., 962.));
         vec4 stain = texture2D(deckNoise, m / 56. + .231);
         vec4 grit = texture2D(deckNoise, m / 9.7 - .316);
         vec4 fleck = texture2D(deckNoise, m / 1.74);
@@ -95,7 +105,7 @@ export function serviceDeck(maps:Hangar['maps'],cranePose:Hangar['cranePose']) {
         vec2 joint = abs(fract(m / slab + .5) - .5) * slab;
         float gab = deckBand(min(joint.x, joint.y), .013, aa) * clamp(.026/aa, 0., 1.);
         float oil = smoothstep(.51,.73, dot(vec3(broad.b,stain.b,grit.g), vec3(.45,.39,.16)));
-        float wetness = dot(vec4(broad.r,stain.g,grit.b,ripple.a), vec4(.49,.31,.14,.06));
+        float wetness = dot(vec4(broad.r,stain.g,grit.b,ripple.a), vec4(.68,.23,.06,.03));
         // Feather pool boundaries as the floor recedes. Thin specular edges
         // otherwise break into white speckles in the largest service bays.
         float poolBlur = min(.074, .58 * fwidth(wetness));
@@ -103,7 +113,7 @@ export function serviceDeck(maps:Hangar['maps'],cranePose:Hangar['cranePose']) {
         float damp = smoothstep(.25, .73, wetness);
         // Keep the service pad dry beneath the machine. Leave the stronger
         // reflections out in the apron on each side of the silhouette.
-        float wetZone=smoothstep(.84,1.26,r);
+        float wetZone=smoothstep(.84,1.26,r)*(1.-.65*smoothstep(1.35,3.25,bay.y));
         pool*=wetZone*.83;
         damp*=.32+.68*wetZone;
         float wear = smoothstep(.27,.61, dot(vec3(stain.a,grit.a,fleck.b),vec3(.42,.36,.22)));
@@ -179,7 +189,7 @@ export function serviceDeck(maps:Hangar['maps'],cranePose:Hangar['cranePose']) {
         diffuseColor.rgb = mix(base, vec3(.012,.016,.021), .8*smoothstep(2.15,3.43,r));
       `)
       .replace('#include <roughnessmap_fragment>', /* glsl */ `
-        float roughnessFactor = mix(clamp(.71-.265*damp-.112*pool-.076*turn+.10*(fleck.g-.5),.286,.84), .86, deckRange);
+        float roughnessFactor = mix(.71-.174*damp-.066*pool-.076*turn+.067*(fleck.g-.5), .86, deckRange);
       `)
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = turn * (.31+.23*race) * (1.-.72*pool);')
       .replace('#include <normal_fragment_maps>', /* glsl */ `
@@ -191,8 +201,10 @@ export function serviceDeck(maps:Hangar['maps'],cranePose:Hangar['cranePose']) {
         #include <lights_fragment_end>
         // A broad doorway washes over concrete. Suppress the point-like
         // glint from modelling that source as a directional light.
-        reflectedLight.directSpecular *= (.126+.096*wetZone)/(1.+1.92*reflectedLight.directSpecular.g);
-        reflectedLight.indirectSpecular *= .33 + .23 * wetZone;
+        reflectedLight.directSpecular *= .126/(1.+1.92*reflectedLight.directSpecular.g);
+        // Most of the sky probe is screened by the roof. Let the
+        // projected workshop and doorway supply the directional sheen.
+        reflectedLight.indirectSpecular *= .26/(1.+.62*wetZone+3.8*reflectedLight.indirectSpecular.g);
       `)
       .replace('#include <fog_fragment>', /* glsl */ `
         #include <fog_fragment>
@@ -203,7 +215,7 @@ export function serviceDeck(maps:Hangar['maps'],cranePose:Hangar['cranePose']) {
         // Broken reflections stretch toward the viewer. Their broad shape
         // follows the hangar, while the wet film changes at physical scale.
         float wobble = (.045*grit.g+.079*ripple.r+.018*fleck.r-.071)*(1.-.6*pool);
-        float broken = (.052+.114*damp+.133*pool) * (.44+.69*ripple.b+.16*fleck.r);
+        float broken = (.090+.097*damp+.095*pool) * (.66+.41*ripple.b+.11*fleck.r);
         broken *= (1.-.95*shade)*(1.-.88*groove);
         broken *= (1.-.91*gap)*(1.-.57*tracks)*(1.-.65*seam*turn)*(1.-.74*drain);
         float loss = max(smoothstep(1.03,2.04,abs(bay.x)),smoothstep(1.52,2.37,-bay.y));

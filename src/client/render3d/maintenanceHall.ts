@@ -35,24 +35,32 @@ export function maintenanceHall(redraw:()=>void) {
   // Pulled back over Monolith on a portrait canvas the extreme rays can
   // reach 12 bay radii up or down the aisle. Keep the upper maintenance
   // gallery in the same batch even when the ceiling panels are cut away.
-  function upper(point:Panel,near:boolean){
+  function upper(point:Panel,station=0){
     const sill=.293;
-    const gallery:Panel=(u,v,d)=>point(u,1+v-sill,d);
-    face(gallery,0,sill,1,1,0,.66,1);
-    if(near){
+    const gallery:Panel=(u,v,d)=>point(station<0 ? 1-u : u,1+v-sill,d);
+    // One lit control room faces the platform. Along the aisle the
+    // upper shelves carry ducting and compressors instead of offices.
+    if(station===0)face(gallery,0,sill,1,1,0,.66,1);
+    else quad(gallery(0,sill),gallery(1,sill),gallery(1,1),gallery(0,1),
+      .49,.313,.988,.849,.56,1);
+    if(Math.abs(station)<=1){
       face(gallery,0,sill,1,.349,.105,.66,1);
       for(const u of [.19,.49,.806])face(gallery,u-.011,.349,u+.011,.858,.058,.73,1);
     }
-    // Unlit upper stories visible only at the widest inspection angles.
-    for(let i=0;i<4;i++){
-      const level:Panel=(u,v,d)=>gallery(u,1+i+v,d);
-      face(level,0,0,1,1,0,.32/(1+i),1);
+    // Above the occupied floors use different regions of the existing
+    // atlases for the cable truss, pipes, shutters and dark roof space.
+    function tier(y:number,Y:number,u:number,v:number,U:number,V:number,light:number,wall:number){
+      quad(gallery(0,y),gallery(1,y),gallery(1,Y),gallery(0,Y),u,v,U,V,light,wall);
     }
+    tier(1,1.39,.126,.587,.883,.848,.47,0);
+    tier(1.39,2.11,.952,.332,.481,.843,.34,1);
+    tier(2.11,3.18,.013,.037,.983,.334,.23,1);
+    tier(3.18,5,.976,.586,.032,.845,.16,0);
   }
   face(rear,0,.025,left,1,0);
   face(rear,right,.025,1,1,0);
   face(rear,left,lintel,right,1,0);
-  upper(rear,true);
+  upper(rear);
   // Recess the distant, cloudy shipyard behind the actual portal. It
   // covers the opening for panned and low-angle views as well.
   // The horizon turns under the apron. A vertical card meeting a
@@ -78,11 +86,13 @@ export function maintenanceHall(redraw:()=>void) {
     // each gallery turns inward to meet the side of the blast door.
     const side:Panel=(u,v,d=0)=>[sign*(width*.5-d),height*(v-.029),back+(front-back)*u];
     face(side,0,.02,1,1,0,.86,1);
-    upper(side,true);
+    upper(side,sign);
     for(let i=1;i<5;i++){
-      const next:Panel=(u,v,d)=>side(i+u,v,d);
-      face(next,0,.02,1,1,0,.72,1);
-      upper(next,false);
+      const next:Panel=(u,v,d)=>side(i+(i%2 ? 1-u : u),v,d);
+      // A service stair separates the glazed workshops.
+      if(i%2)quad(next(0,.02),next(1,.02),next(1,1),next(0,1),.492,.02,1,1,.68,1);
+      else face(next,0,.02,1,1,0,.72,1);
+      upper(next,sign*(i+1));
     }
     for(const u of [.19,.406,.617,.817])face(side,u-.013,.029,u+.013,.71,.059,.95,1);
     face(side,.005,.289,.925,.348,.166,.82,1);
@@ -140,14 +150,15 @@ export function maintenanceHall(redraw:()=>void) {
         vec3 rgb=side?texture2D(wing,panel-vec2(2.,0.)).rgb:texture2D(rear,panel).rgb;
         float loaded=side?ready.y:ready.x;
         bool exterior=bay.z< -4.;
-        float opening=(1.-smoothstep(.35,1.29,abs(bay.x)))*smoothstep(1.,2.7,-bay.z);
+        float opening=(1.-smoothstep(.35,1.29,abs(bay.x)))*smoothstep(1.,2.7,-bay.z)*(1.-smoothstep(1.42,3.2,bay.y));
         vec3 air=vec3(.117,.177,.235);
         vec3 base=mix(vec3(.019,.031,.041),air,opening);
         rgb=mix(base,rgb,loaded);
         float lamp=exterior?0.:smoothstep(.43,.86,rgb.r)*smoothstep(.07,.35,rgb.r-rgb.b);
         rgb=rgb*vec3(.89,1.,1.082)*light*(exterior?.83:.91);
-        rgb+=vec3(1.,.53,.17)*3.8*lamp*min(1.,light*1.38);
+        rgb+=vec3(1.,.53,.17)*3.8*lamp*smoothstep(.27,.75,light);
         rgb=mix(rgb,air,.043+.095*opening);
+        rgb=mix(rgb,vec3(.014,.022,.032),.72*smoothstep(3.1,7.5,bay.y));
         if(exterior){
           // Merge the low cloud layer with the air over the apron.
           rgb=mix(vec3(.225,.281,.324),rgb,smoothstep(.045,.39,bay.y));
