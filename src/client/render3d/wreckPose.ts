@@ -3,6 +3,7 @@ import type { Rig } from './units-adapter.ts';
 import type { DeathKind, WreckLevel } from '../../shared/sim/types.ts';
 import { breachData } from './wreckMetal.ts';
 import { ArmorSocket } from './statusPatch.ts';
+import { foldLegs } from './foldLegs.ts';
 
 /** Fuel and magazines ride above the suspension. Pick solid hull steel
  * close to the machinery deck, clear of feet and revolving weapons. */
@@ -39,6 +40,8 @@ export interface WreckDamage {
   data: ReturnType<typeof breachData>;
   lifts: Lift[];
   collapse?: Travel[];
+  supports?: ReturnType<typeof foldLegs>;
+  landAt?: number;
   opening?: T.Matrix4;
   tread?: T.Matrix4;
 }
@@ -124,17 +127,27 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
   });
   hold(rig.root);
   const walker=rig.tpl.walks;
-  // Slump into the failed corner. Heavy walkers sink to knee height while
-  // ground vehicles retain their full deck height and armour proportions.
+  // Allow a failed hip to fold while the ankles stay on the ground.
+  const slope = rig.surface && new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),
+    rig.surface.normal(x,z,Math.max(.64,.28*Math.min(rig.L,rig.W)),vec));
+  if(walker && rig.S>=3 && rig.tpl.design.mobility==='titanlegs') {
+    const grade=new T.Quaternion().setFromAxisAngle(vec.set(0,1,0),-heading);
+    if (slope) grade.premultiply(slope);
+    damage.supports=foldLegs(rig,grade);
+    if(collapse && damage.supports) damage.landAt=.28+.09*rig.S;
+  }
   const tilt=(walker?.24:.066)+level*(walker?.12:.057);
   const roll=side*tilt*(.58+.38*Math.abs(across));
   const pitch=nose+along*tilt*.67;
-  const burial=walker?rig.height*(.22+.095*level):Math.min(.15*rig.height,.028+level*.027);
+  let burial=walker?rig.height*(.22+.095*level):Math.min(.15*rig.height,.028+level*.027);
+  if(damage.supports)burial=Math.min(burial,.59*damage.supports[0].height);
   rig.root.position.set(x,(rig.surface?.height(x,z)??0)-burial,z);
   rig.root.quaternion.setFromEuler(new T.Euler(roll,-heading,pitch,'YXZ'));
-  const slope = rig.surface && new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),
-    rig.surface.normal(x,z,Math.max(.64,.28*Math.min(rig.L,rig.W)),vec));
   if (slope) rig.root.quaternion.premultiply(slope);
+  if(!collapse && damage.supports) {
+    for(const leg of damage.supports) leg.bend(1);
+    damage.supports=undefined;
+  }
   const eject=explosive && level>=1 && !rig.flying;
   let main=-1;
   for(let i=0;i<rig.all.length;i++){
@@ -216,22 +229,29 @@ export function updateWreck(rig:Rig,w:WreckDamage,dt:number) {
   if(w.collapse) {
     // The cutter releases its lock in 45 ms. Roll into the failed side
     // before the heavier waist falls through the rest of its travel.
-    const t=Math.min(1,(w.age-.05)/(.19+.076*rig.S));
+    const t=Math.min(1,(w.age-.05)/(w.landAt ? w.landAt-.05 : .19+.076*rig.S));
     if(t>0) {
-      const slide=t*t*(2-t);
+      // Failed legs accelerate into the stops. The heavier waist keeps
+      // rotating through the contact, then settles against the crumple.
+      const tail=w.landAt ? Math.min(1,Math.max(0,(w.age-w.landAt)/.19)) : 1;
+      const spring=tail===1 ? 0 : Math.sin(tail*Math.PI)*(1-tail);
+      const slide=w.landAt ? t*t-.048*spring : t*t*(2-t);
       for (const joint of w.collapse) {
         const node=joint.node;
-        if(t===1) {
+        if(t===1 && tail===1) {
           node.position.copy(joint.to);
           node.quaternion.copy(joint.end);
         } else {
+          const lean=!w.landAt ? t : node===rig.root ? t*(.62+.38*t)-.044*spring :
+            .84*t*t+.16*tail*(2-tail)+.1*spring;
           node.position.lerpVectors(joint.from,joint.to,slide);
-          node.quaternion.slerpQuaternions(joint.start,joint.end,t);
+          node.quaternion.slerpQuaternions(joint.start,joint.end,lean);
         }
         node.updateMatrix();
       }
+      if(w.supports)for(const leg of w.supports)leg.bend(t*t);
       rig.frozen=false;rig.update(0);rig.frozen=true;
-      if(t===1)w.collapse=undefined;
+      if(t===1 && tail===1){w.collapse=undefined;w.supports=undefined;}
     }
   }
   if (w.lifts.length) {

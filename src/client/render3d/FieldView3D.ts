@@ -85,6 +85,7 @@ import { perimeterPitch } from './perimeterPitch.ts';
 import { GroundScatter } from './groundScatter.ts';
 import { Ruts, type Axle } from './ruts.ts';
 import { CameraShake, setActiveShake } from './shake3d.ts';
+import { loadSuspension, pressureKick, strikeHull, type ImpactMotion } from './impactMotion.ts';
 import { ELEV, FOV, pitchAt } from './view3d.ts';
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -126,6 +127,7 @@ interface ClosingMotor {
 /** per-unit presentation state */
 interface UView {
   rig: Rig;
+  motion?: ImpactMotion;
   posePass?: number;
   gunOnly?:boolean;
   fireLines?: ({
@@ -1164,8 +1166,6 @@ export class FieldView3D implements BattleView {
       case 'death': {
         const lv = e.wreck, sz = e.size * (e.flying ? 0.7 : 1);
         sh.add(e.x, e.y, lv === 0 ? 0.3 + sz * 0.3 : sz * (0.55 + 0.3 * lv));
-        // the giant hulls' delayed cook-off (fx bigExplosion) lands a second jolt
-        if (lv > 0 && e.size >= 4 && !e.flying) sh.add(e.x, e.y, sz * 0.9, 0.25 + Math.min(8, (sz + (lv - 1) * 0.6 - 1) * 2) * 0.17);
         break;
       }
     }
@@ -1901,6 +1901,10 @@ export class FieldView3D implements BattleView {
     const mounts = u.mounts.map((m, i) => c && pr ? lerpAngle(pr.mounts[i] ?? m.angle, c.mounts[i] ?? m.angle, a) : m.angle);
     const h = this.baseHeight(u,rig,x,y);
     this.placeRig(rig,x,y,ang,h,u.leap>0);
+    if (v.motion) {
+      if (gunOnly || u.leap>0 || u.stats.isStatic || enemyCloak) v.motion=undefined;
+      else loadSuspension(v,this.time,ang);
+    }
     if (rig.tpl.fanStep) rig.driveDucts(this.time + u.id * .37, dt);
     // mid-leap the legs hang (no strides in the air)
     if (u.leap > 0) rig.locomote(0, false, this.time + u.id * 0.37, dt);
@@ -3792,9 +3796,16 @@ export class FieldView3D implements BattleView {
     for (const w of this.wrecks) {
       const d = w.damage;
       if (w.rig && d) {
-        const falling=d.collapse;
+        const falling=d.collapse, before=d.age;
         updateWreck(w.rig,d,dt);
         if(falling)w.deck=w.charge ? Math.max(.1,w.charge.pose(w.rig).y) : wreckDeck(w.rig);
+        if(d.landAt && before<d.landAt && d.age>=d.landAt) {
+          this.shake.add(w.x,w.z,w.S*.74);
+          if (!this.offscreen(w.x,w.z,w.rig.radius+2)) {
+            if(w.S>=4 && this.cam.k>12)pressureKick(this.bu.values(),this.time,w.x,w.z,w.S*1.52,w.S*245);
+            if(d.supports)for(const {knee} of d.supports)this.fx.dustPuff(knee.x,knee.z,w.S*.31);
+          }
+        }
       }
       if (w.fire > 0) w.fire -= dt;
       if (w.smoke > 0) w.smoke -= dt;
@@ -4531,6 +4542,7 @@ export class FieldView3D implements BattleView {
         continue;
       }
       const scale=penetrationScale(energy,stock.energy)*(cut.graze?.46:1);
+      if(!plasma && e.damage>0)strikeHull(v,this.time,dx,dz,energy*(cut.graze?.46:1));
       const k=size*scale;
       if(front && rig.S>=4 && !rig.inFormation){
         v.impact={socket:front,time:this.time,radius:Math.min(1.45,.32+.57*size)*scale,ion:plasma};
@@ -5127,8 +5139,13 @@ export class FieldView3D implements BattleView {
           }
         }
         if (v && su && !su.alive && (tdx || tdz)) v.strikeAngle = Math.atan2(tdz, tdx);
-        if (!tdx && !tdz) { const a = Math.random() * Math.PI * 2; tdx = Math.cos(a); tdz = Math.sin(a); }
         const st = poweredStyle(e.moduleId,e.energy);
+        if (v && su?.alive && !e.shieldHit && e.damage>0 && st.energy>=100) {
+          const kind=st.def?.projectile;
+          if(kind==='bullet'||kind==='shell'||kind==='melee'||kind==='arc'||kind==='rocket'||kind==='missile'||kind==='orb')
+            strikeHull(v,this.time,tdx,tdz,st.energy);
+        }
+        if (!tdx && !tdz) { const a = Math.random() * Math.PI * 2; tdx = Math.cos(a); tdz = Math.sin(a); }
         if (v) {
           if(!e.shieldHit && st.def?.impulse && v.posed && v.rig.S>=4 && v.rig.tpl.walks)v.rig.braceImpact();
           v.dmgT = this.time;
@@ -5348,6 +5365,8 @@ export class FieldView3D implements BattleView {
           fx.trauma = Math.min(1, fx.trauma + .02);
           break;
         }
+        if (!air && !e.shieldHit && st.energy>=450 && e.radius>=2 && !st.def?.stun && this.cam.k>12)
+          pressureKick(this.bu.values(),this.time,e.x,e.y,e.radius*1.65,st.energy*1.8);
         if (motor) {
           // One detonation per casing. A near miss has no entry face,
           // even if its splash also struck a nearby aircraft.
@@ -5529,7 +5548,12 @@ export class FieldView3D implements BattleView {
             const body=lv<3 ? v?.rig : undefined;
             const site=charge??roof?.plate;
             const deck=site && (()=>body ? site.pose(body) : site.point);
-            fx.bigExplosion(e.x,e.y,e.flying ? Math.max(1,sz*.8) : sz+(lv-1)*.6,y,paint,e.flying||!!roof,deck);
+            const delay=fx.bigExplosion(e.x,e.y,e.flying ? Math.max(1,sz*.8) : sz+(lv-1)*.6,y,paint,e.flying||!!roof,deck);
+            if (!e.flying && sz>=4) {
+              // The stage count depends on the local heat and quality.
+              if (delay) this.shake.add(e.x,e.y,sz*.9,delay);
+              if (this.cam.k>12) pressureKick(this.bu.values(),this.time,e.x,e.y,sz*1.7,sz*420);
+            }
           }
           // A perforated walker vents through the entry wound. Never
           // detonate the same optical hit at the road below its feet.

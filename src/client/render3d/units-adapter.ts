@@ -1155,6 +1155,10 @@ export class Rig {
     return out.setFromMatrixPosition(t.yaw.matrixWorld);
   }
 
+  /** Per-instance joint for a failed support. A wreck must never move
+   * the shared gait template or a second vehicle built from it. */
+  poseJoint(i:number) { return this.objs[i]; }
+
   /** Complete banked airframe including suspension and hull kick. */
   get flightMatrix() {
     return this.objs[this.tpl.bodyNode]?.matrixWorld ?? this.root.matrix;

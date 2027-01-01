@@ -23,6 +23,8 @@ export class CameraShake {
   private vx = 0; private vz = 0; private vr = 40; private zoom = 1;
   private later: { t: number; x: number; z: number; p: number }[] = [];
   private time = 0;
+  private lift = 0;
+  private velocity = 0;
 
   /** where the camera looks (world) and how much of the ground it sees; z = k / fit k */
   setView(cx: number, cz: number, radius: number, zoom: number): void {
@@ -43,7 +45,7 @@ export class CameraShake {
   }
 
   /** trauma a boom of `power` adds at full weight */
-  static traumaOf(power: number): number { return clamp(0.04 + 0.08 * power, 0, 0.65); }
+  static traumaOf(power: number): number { return clamp(Math.min(.12*power,.04+.08*power),0,.65); }
 
   /** a located jolt (see the header); `delay` seconds holds it back (a cook-off after the first blast) */
   add(x: number, z: number, power: number, delay = 0): void {
@@ -51,11 +53,24 @@ export class CameraShake {
     if (delay > 0) { this.later.push({ t: this.time + delay, x, z, p: power }); return; }
     const w = CameraShake.distWeight(Math.hypot(x - this.vx, z - this.vz), this.vr, power);
     if (w <= 0) return;
-    this.trauma = Math.min(1, this.trauma + CameraShake.traumaOf(power) * w);
+    // Combine independent shocks by their energy. A close burst of
+    // light autocannon hits must leave room for the next heavy impact.
+    this.trauma = Math.min(1, Math.hypot(this.trauma, CameraShake.traumaOf(power) * w));
+    // The tripod takes an upward impulse, then the operator settles it.
+    // Unlike the residual vibration this first beat is phase locked to
+    // the contact and cannot disappear at a zero crossing of the noise.
+    if (power>2) this.velocity = Math.min(26,this.velocity+(power-2)*4.8*w);
   }
 
   update(dt: number): void {
     this.time += dt;
+    if(this.lift || this.velocity) {
+      const decay=Math.exp(-14*dt), c=decay*Math.cos(35*dt), s=decay*Math.sin(35*dt)/35;
+      const y=this.lift, v=this.velocity;
+      this.lift=y*c+(v+14*y)*s;
+      this.velocity=v*c-(14*v+(35*35+14*14)*y)*s;
+      if(Math.abs(this.lift)<.0003 && Math.abs(this.velocity)<.01)this.lift=this.velocity=0;
+    }
     // fast at first, lingering a little at the tail: a smooth settle rather than a cut
     this.trauma = Math.max(0, this.trauma - dt * (0.5 + 1.6 * this.trauma));
     if (this.later.length) {
@@ -64,17 +79,18 @@ export class CameraShake {
     }
   }
 
-  clear(): void { this.trauma = 0; this.later.length = 0; }
+  clear(): void { this.trauma = this.lift = this.velocity = 0; this.later.length = 0; }
 
   /** screen offset (CSS px) at time t; zero when off, at the fit view or settled */
   offset(t: number): { sx: number; sy: number } {
     const tr = this.trauma * Math.sqrt(this.trauma);
-    const amp = SHAKE_MAX_PX * tr * CameraShake.zoomWeight(this.zoom) * clamp(this.scale, 0, 1);
-    if (amp <= 0.02) return { sx: 0, sy: 0 };
+    const limit=SHAKE_MAX_PX * CameraShake.zoomWeight(this.zoom) * clamp(this.scale, 0, 1);
+    const amp = limit * tr;
+    if (amp + limit*Math.abs(this.lift) <= .02) return { sx: 0, sy: 0 };
     // smooth (sum of sines, no per-frame random jumps)
     return {
       sx: (Math.sin(t * 19.5) * 0.6 + Math.sin(t * 31.7 + 1.3) * 0.4) * amp,
-      sy: (Math.sin(t * 16.3 + 0.7) * 0.6 + Math.sin(t * 27.1 + 2.1) * 0.4) * amp,
+      sy: clamp(this.lift*limit + (Math.sin(t*16.3+.7)*.42 + Math.sin(t*27.1+2.1)*.28)*amp,-limit,limit),
     };
   }
 }

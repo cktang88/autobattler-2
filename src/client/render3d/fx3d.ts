@@ -3801,7 +3801,7 @@ export class Fx3D {
 
   /** multi-stage blast for big hulls: chain of secondaries, a rolling fireball and a final cook-off */
   bigExplosion(x: number, z: number, size: number, y = 0, paint?: readonly [number, number, number], air = false,
-    deck?: ()=>THREE.Vector3): void {
+    deck?: ()=>THREE.Vector3): number {
     const r = 0.6 + size * 0.7;
     // A walker can lose most of its height between magazine failures.
     // Resolve the machinery deck at ignition, never latch its first pose.
@@ -3820,8 +3820,10 @@ export class Fx3D {
       const secondary = r * R(0.38, 0.63);
       this.later.push({ t: this.time + t, fn: () => ignite(Math.cos(a)*d, Math.sin(a)*d, secondary, i===0, .56) });
     }
-    if (size >= 4) this.later.push({ t: this.time + 0.21 + stages * 0.145,
-      fn: () => ignite(0,0,r*1.13,true,1) });
+    if (size < 4) return 0;
+    const delay = .21 + stages*.145;
+    this.later.push({ t: this.time+delay, fn: () => ignite(0,0,r*1.13,true,1) });
+    return delay;
   }
 
   /** A hull blown apart (wreck level 2-3): n pieces of scrap up to `reach` cells out that stay on the field, plus a

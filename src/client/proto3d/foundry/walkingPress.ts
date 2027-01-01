@@ -71,6 +71,7 @@ export function walkingPress(src:T.Group,base:T.Group,bake:Bake) {
   limb.name='limb'
   limb.position.copy(src.position)
   base.add(limb)
+  limb.userData.press=src.userData.press
   const {knee,ankle,side}=src.userData.press as {knee:T.Vector3,ankle:T.Vector3,side:number}
   const attach=(name:string,key:string)=>{
     const joint=new T.Group()

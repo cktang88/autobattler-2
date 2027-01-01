@@ -194,13 +194,14 @@ test('the initial blast and delayed magazines follow a collapsing walker instead
       mounts:chassis==='warlord'?[null,'cannon','cannon',null]:['annihilator',null,null,null,null]},1);
     rig.root.position.set(48,0,31);
     rig.update(0);
-    const entries:number[]=[], later:{t:number;fn:()=>void}[]=[];
+    const entries:number[]=[], later:{t:number;fn:()=>void}[]=[], jolts:number[]=[];
     const fx=Object.assign(Object.create(Fx3D.prototype),{
       later,time:0,lodN:Math.round,heat:{at:()=>0},scorchMark(){},
       explosion(...args:any[]){entries.push(args[9].y);},
     });
     const view=Object.assign(Object.create(FieldView3D.prototype),{
       bu:new Map([[1,{rig,posed:true}]]),time:1,rt:20,fx,wrecks:[],cam:{k:70},
+      shake:{add(_x:number,_z:number,_power:number,delay:number){jolts.push(delay);}},
       offscreen:()=>false,paintOf:()=>[1,1,1],
     });
     view.handleEvent({t:'death',unit:1,x:48,y:31,size:rig.S,flying:false,moduleId:'cannon',kind:'kinetic',wreck:1},
@@ -210,6 +211,7 @@ test('the initial blast and delayed magazines follow a collapsing walker instead
     assert.equal(entries.length,1);
     assert.ok(entries[0]>rig.height*.5);
     assert.ok(later.length>=2);
+    assert.deepEqual(jolts,rig.S>=4 ? [Math.max(...later.map(e=>e.t))] : []);
     let previous=0;
     for(const {t,fn} of later.sort((a,b)=>a.t-b.t)){
       updateWreck(rig,wreck.damage,t-previous);
@@ -301,4 +303,58 @@ test('the fatal optical pulse vents the struck plate, never a crater beneath a w
   };
   assert.ok(shoot(446)>shoot(36));
   shoot(446,'laser');
+});
+
+test('a falling biped closes both knees, keeps its pads grounded and lands once',()=>{
+  const builds:[string,(string|null)[]][]=[
+    ['titan',['annihilator',null,'cannon',null,null]],
+    ['warlord',[null,'cannon','cannon',null]],
+    ['lance',['massdriver','cannon',null,null]],
+    ['monolith',['siegeplasma','cannon',null,null]],
+  ];
+  for(const [chassis,mounts] of builds) {
+    const design:Design={id:chassis,name:chassis,chassis,mobility:'titanlegs',mounts};
+    for(const angle of [0,1.57,3.14,-1.57]) {
+      const rig=layer.acquire(design,0), other=layer.acquire(design,0);
+      rig.root.position.set(13,0,17);
+      rig.animate(.31,1/60,1,.34);
+      rig.update(1/60);
+      other.update(0);
+      const sole=rig.tpl.soles!, mat=new THREE.Matrix4();
+      assert.equal(sole.length,2);
+      const feet=(r:typeof rig)=>sole.map(s=>{
+        r.meshMatrix(s.mesh,mat);
+        return mat.multiply(s.local).elements[13];
+      });
+      const idle=feet(other);
+      const d=cripple(rig,1,13,17,0,2,'kinetic',angle,0,false,true);
+      assert.ok(d.landAt && d.supports && d.supports.length===2,chassis);
+      const knees=d.supports.map(l=>l.knee);
+      const dust:number[]=[],shakes:number[]=[];
+      const view=Object.assign(Object.create(FieldView3D.prototype),{
+        wrecks:[{rig,damage:d,S:rig.S,smoke:0,fire:0,x:13,z:17}],wreckLife_:Infinity,
+        cam:{k:38},offscreen:()=>false,farRank:()=>false,time:0,bu:new Map(),
+        wreckHardware:{reset(){},end(){},add(){}},layer:{submit(){}},
+        fx:{dustPuff(x:number,z:number){dust.push(x,z);}},
+        shake:{add(_x:number,_z:number,strength:number){shakes.push(strength);}},
+      });
+      for(let frame=0;frame<68;frame++) {
+        view.syncWrecks(1/60);
+        for(const y of feet(rig))assert.ok(y>=-.001,chassis+' shoe '+y);
+        if(d.age>.06)for(const k of knees)assert.ok(k.y>0,chassis+' knee '+k.y);
+        assert.equal(shakes.length,d.age<d.landAt?0:1);
+      }
+      assert.equal(dust.length,4);
+      for(const y of feet(rig))assert.ok(Math.abs(y)<.001,chassis+' settled shoe '+y);
+      assert.ok(!d.collapse && !d.supports);
+      other.update(0);
+      assert.deepEqual(feet(other),idle);
+      layer.release(other);
+      layer.release(rig);
+      const fresh=layer.acquire(design,0);
+      fresh.update(0);
+      assert.deepEqual(feet(fresh),idle);
+      layer.release(fresh);
+    }
+  }
 });
