@@ -116,7 +116,9 @@ function twinGuide(gun:Group,far:boolean){
       continue
     }
     // Sight along opposite sides of the stack from the fixed guide.
-    c.rod('steel',[1410,y,65],[1410,y,119],33,34,12)
+    // Seat the optical boss in the wall of the forward ring (78–97).
+    // Its foot must leave the whole bore clear for the recoiling jacket.
+    c.rod('steel',[1410,y,85],[1410,y,119],33,34,12)
     c.optic(1482,y,107,23,'glass')
     // Only the outer halves have room for the extra armour shell.
     m.casing('armor',y,0,s<0?Math.PI:0,2.84,
