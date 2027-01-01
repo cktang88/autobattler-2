@@ -15,7 +15,7 @@ import { rapidFlash } from './ordnance.ts';
 import { plumeNoise } from './plumeNoise.ts';
 import { ThermalJets, projectorFlash } from './thermalJets.ts';
 import { FlashLights } from './flashLights.ts';
-import { BeamChannels, BeamProfile, type BeamOptions, type ProjectorLight } from './beamChannels.ts';
+import { BeamChannels, BeamProfile, fieldOnly, type BeamOptions, type ProjectorLight } from './beamChannels.ts';
 import type { AirShimmer } from '../proto3d/airShimmer.ts';
 import { uploadPrefix } from './upload.ts';
 import { deployVanes, MOTOR_PAINT, motorFinish, motorGeometry } from './motorBody.ts';
@@ -2025,10 +2025,11 @@ export class Fx3D {
     }
     this.spill(bx,by,bz,size*1.56,.17,spill,this.hdr*(.27+scatter*.18));
     this.lights.pulse(this.eye,bx,by+.12,bz,size*1.45,.19,color,.83*this.hdr);
-    if (!options.tail || options.intercepted || options.profile===BeamProfile.Field) return;
+    if (!options.tail || options.intercepted || fieldOnly(options.profile)) return;
     // A cutting spot ejects a fan of incandescent droplets back along
     // the incident axis. Let the larger fragments cool in free fall.
-    const hot = options.profile===BeamProfile.Thermal ? .52 : 0;
+    const hot = options.profile===BeamProfile.Thermal ? .52 :
+      options.profile===BeamProfile.Void ? .81*(options.focusScale??1) : 0;
     const n = this.lodN((options.interval ? 2 : 5) + hot*9);
     const scale = .76 + .38*hot, wind = R(-1.8,1.8)*hot;
     for (let i=0;i<n;i++) {

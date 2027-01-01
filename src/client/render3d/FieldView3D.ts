@@ -263,7 +263,7 @@ function contactRadius(target: SimUnit, rig: Rig): number {
 /** beams / bolts: colour + width + life by module visual */
 function beamStyle(moduleId: string): { color: string; w: number; life: number; wob: number } {
   const def = MODULE_BY_ID.get(moduleId), v = def?.visual;
-  if (def?.disarm) return { color: '#ffb02a', w: 0.07, life: 0.26, wob: 0.15 }; // amber jamming beam
+  if (def?.disarm) return { color: '#ffcb38', w: 0.061, life: 0.26, wob: 0.15 }; // amber jamming beam
   if (def?.ramp) return { color: '#327bff', w: 0.052, life: 0.15, wob: 0 };
   if (def?.lifesteal) return { color: '#ff2a5a', w: 0.09, life: 0.18, wob: 0.2 }; // leech: crimson
   if (def?.split) return { color: '#75d3ff', w: 0.036, life: 0.144, wob: 0 }; // prism: thin cyan-white
@@ -4043,11 +4043,14 @@ export class FieldView3D implements BattleView {
           }
         }
         const profile = st.fam === 'focus' ? BeamProfile.Focus : st.fam === 'heatray' ? BeamProfile.Thermal
-          : st.fam === 'leech' || st.fam === 'gravity' ? BeamProfile.Drain : st.fam === 'void' ? BeamProfile.Void
+          : st.fam === 'leech' ? BeamProfile.Drain : st.fam === 'void' ? BeamProfile.Void
+          : st.fam === 'gravity' ? BeamProfile.Tractor : st.fam === 'slow' ? BeamProfile.Frost
+          : st.fam === 'entropy' ? BeamProfile.Corrosion : st.fam === 'disarm' ? BeamProfile.Jammer
           : st.fam === 'prism' ? BeamProfile.Prism : st.fam === 'laser' ? BeamProfile.Pulse
           : st.fam === 'plasma' ? BeamProfile.Plasma : BeamProfile.Field;
         const interval = st.def?.cooldown;
-        const sustained = (profile===BeamProfile.Focus || profile===BeamProfile.Thermal || profile===BeamProfile.Drain)
+        const sustained = (profile===BeamProfile.Focus || profile===BeamProfile.Thermal || profile===BeamProfile.Drain ||
+          profile===BeamProfile.Frost || profile===BeamProfile.Corrosion)
           && interval && interval <= .26 && unit !== undefined && mount !== undefined && end.target !== undefined;
         let branch:THREE.Vector3|undefined;
         if (e.splitFrom!==undefined) {
@@ -4134,8 +4137,13 @@ export class FieldView3D implements BattleView {
         if (st.fam === 'gravity' || st.fam === 'void') {
           const bore = mount === undefined ? 0 : roundDiameter(rig ?? shooter?.rig, mount);
           const iris = bore || (st.fam === 'gravity' ? .045 : .078);
-          w = Math.min(w, iris * .69);
-          focusScale = clamp(iris * 3, .15, .42);
+          const voidRay=st.fam==='void';
+          w = Math.min(w,iris*(voidRay?1.06:.88));
+          // The void lance removes a fraction of maximum armor. A
+          // giant throwing off a shower of ions should read differently
+          // from grazing a Scout, even through the same physical iris.
+          const mass=voidRay && target!==undefined ? Math.min(1,(byId.get(target)?.maxHp??0)/5500) : 0;
+          focusScale = voidRay ? .62+.57*mass : clamp(iris*5,.31,.54);
         }
         this.afterPose.push(()=>{
           if (blocked()) return;

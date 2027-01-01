@@ -83,10 +83,19 @@ vec3 throat(vec2 uv, vec3 hue, float family, float time, float seed,
   float drive=clamp(lens.z*.61+.46*charge,0.,1.32);
   float side=step(0.,y);
   float a=seed+side*3.91;
-  float clock=time*(family==3.?-1.:1.);
+  float clock=time*((family==3. || family==8.)?-1.:1.);
   float heat=float(family==2.);
   float hot=float(family==1. || family==7. || family==2.);
   float life=(1.-smoothstep(.6,1.,x/lens.y))*smoothstep(.0,.33,x);
+  if(family>=8.){
+    // No combustion fan in a non-thermal projector. A short caustic
+    // opens from the aperture. Its travel mirrors the main channel.
+    float wave=.5+.5*cos(x*2.7-clock*39.+seed);
+    float narrow=gauss((r-.105-.058*x)/(.026+px*.49));
+    float field=gauss(y/(.27+x*.065));
+    float packet=family==11. ? wave*wave : .26+.33*wave;
+    return (light+(arc*.18+hue*.64)*(narrow*packet+field*.29*pulse)*life)*resolved;
+  }
   float wind=x*(.91-.23*hot)-clock*(11.+5.*drive);
   float lean=sin(1.24*a+clock*13.);
   float broad=ionNoise(vec2(wind+a,r*2.9+seed));

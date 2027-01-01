@@ -1,7 +1,35 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Color, Vector3, type Mesh, type InstancedBufferGeometry} from 'three';
-import {BeamChannels, BeamProfile} from '../src/client/render3d/beamChannels.ts';
+import {BeamChannels, BeamProfile, fieldOnly} from '../src/client/render3d/beamChannels.ts';
+
+test('support emitters keep distinct channels through repeated activation and shield transfer',()=>{
+  const fx=new BeamChannels({value:.002});
+  const profiles=[BeamProfile.Tractor,BeamProfile.Corrosion,BeamProfile.Frost,BeamProfile.Jammer];
+  const emit=(intercepted:boolean)=>profiles.forEach((profile,key)=>{
+    assert.equal(fieldOnly(profile),true);
+    fx.ignite(0,key,0,5,key,0,new Color(),.09,.16,1.8,undefined,
+      {profile,key,interval:.2,target:key,intercepted,tail:.21});
+  });
+  const g=fx.mesh.geometry,phase=g.getAttribute('iPhase');
+  emit(true);
+  fx.update(.016,1);
+  fx.update(.165,1);
+  for(let i=0;i<profiles.length;i++){
+    assert.equal(phase.getZ(i),profiles[i]);
+    assert.ok(phase.getW(i)<0);
+  }
+  emit(false);
+  fx.update(.02,1);
+  assert.equal(g.instanceCount,profiles.length);
+  assert.equal(fieldOnly(BeamProfile.Void),false);
+  for(let i=0;i<profiles.length;i++){
+    assert.ok(phase.getX(i)>.2);
+    assert.equal(phase.getW(i),0);
+    assert.ok(g.getAttribute('iPower').getZ(i)>0);
+  }
+  fx.dispose();
+});
 
 test('a slow first frame preserves the strike, then the contact cools independently', () => {
   const fx = new BeamChannels({value:.002});

@@ -4,9 +4,16 @@ import * as T from 'three';
 import { CutterSpray } from './cutterSpray.ts';
 import { focusShader } from './focusPlasma.ts';
 import { projectorShader } from './beamOptics.ts';
+import { fieldShader } from './fieldOptics.ts';
 import { uploadPrefix } from './upload.ts';
 
-export const BeamProfile = { Pulse: 0, Focus: 1, Thermal: 2, Drain: 3, Void: 4, Prism: 5, Field: 6, Plasma: 7 } as const;
+export const BeamProfile = {
+  Pulse:0, Focus:1, Thermal:2, Drain:3, Void:4, Prism:5, Field:6, Plasma:7,
+  Tractor:8, Frost:9, Corrosion:10, Jammer:11,
+} as const;
+export function fieldOnly(profile:number|undefined) {
+  return profile!==undefined && (profile===BeamProfile.Field || profile>=BeamProfile.Tractor);
+}
 // Hold the trunnion on its contact until the shaft itself goes dark.
 export function beamDuration(life:number, interval?:number) {
   return interval ? interval + .12 : life;
@@ -162,6 +169,7 @@ const fragment = /* glsl */ `
   float gauss(float x) { return max(0.,exp(-min(18.,x*x))-.000001); }
   ${focusShader}
   ${projectorShader}
+  ${fieldShader}
   void main() {
     vec3 dye = vColor.rgb;
     // A perspective-interpolated profile ID can drift by an ulp. Round
@@ -233,7 +241,7 @@ const fragment = /* glsl */ `
       // the projected beam is wide enough to resolve them.
       if (family == 5.) light += mix(vec3(.18,.5,1.),vec3(.64,.3,1.),step(0.,y))
                               * gauss(abs(y)-2.2)*power*.32*coverage;
-      if (family == 4. || family == 3. || family == 6.) {
+      if (family == 3. || family == 6.) {
         float wave = pow(.5+.5*sin(flow),4.);
         light += dye * (wave * .41 * aa * gauss((abs(y)-2.6)*(1.+macro))) * vPower.y;
       }
@@ -246,12 +254,16 @@ const fragment = /* glsl */ `
       // Pulsed projectors dump charge into a short travelling packet.
       // The tail leaves the aperture before the contact cools. Continuous
       // cutters retain a thin, steady optical path and local hot knots.
-      if (family==0. || family==5. || family==4.) {
-        float t = age / (family==4. ? .108 : .078);
+      if(family>=8.) {
+        light=fieldPath(family,dye,x,y,age,phase,power,coverage,macro,aa,vHalo);
+      } else if(family==4.) {
+        light=voidWake(x,y,age/.108,age,phase,aa,macro,dye,power,vPower.y*vHalo);
+      } else if (family==0. || family==5.) {
+        float t = age / .078;
         if (t-x>.72) discard;
         float tip = gauss((x-t)*13.);
         float wake = smoothstep(-.015,.064,t-x)*(1.-smoothstep(.17,.66,t-x));
-        float pilot = .12*(1.-smoothstep(.01,.11,age));
+        float pilot = .39*(1.-smoothstep(.015,.093,age));
         light *= pilot + wake*.71 + tip*1.24;
         light += hot*tip*gauss(y*(.48+.75*macro))*power*(1.63-.76*macro);
       } else {
@@ -269,23 +281,33 @@ const fragment = /* glsl */ `
       float r = length(uv);
       float power = hit ? vPower.w : vPower.z;
       // A compact arc-weld at contact with a warmer, slower cooling bead.
-      float cool = hit ? vPhase.w : 0.;
-      vec3 tint = mix(dye, vec3(1.,.18,.025),cool);
-      if (hit && family==1.) tint = mix(vec3(1.,.33,.037),vec3(1.,.061,.006),cool);
+      bool shield=vPhase.w<0.;
+      bool field=shield || family==6. || family>=8.;
+      float cool = hit ? (shield ? -vPhase.w-1. : vPhase.w) : 0.;
+      vec3 tint = field ? dye : mix(dye, vec3(1.,.18,.025),cool);
+      if (hit && family==1. && !field) tint = mix(vec3(1.,.33,.037),vec3(1.,.061,.006),cool);
       float edge = 1.-smoothstep(.67,1.,r);
       float point = gauss(r*10.);
       float halo = gauss(r*4.25) + .13*gauss(r*1.87);
       float iris = gauss(uv.y*38.) * gauss(uv.x*2.7);
-      vec3 metal = mix(white,vec3(1.,.33,.07),cool);
+      vec3 metal = mix(white,field?dye:vec3(1.,.33,.07),cool);
       light = tint * halo * .73 * vHalo + metal * point * 2.9 * sqrt(vHalo);
-      if (hit) {
+      if(hit && field){
+        // Light scatters along the field or the armor surface. No hot
+        // fragment fan and no cooling to red after the ray switches off.
+        float a=dot(uv,vAxis);
+        float b=dot(uv,vec2(-vAxis.y,vAxis.x));
+        float line=gauss(a*31.)*gauss(b*3.7);
+        light*=.71;
+        light+=tint*(.41+.64*pump)*line*(1.-cool);
+      } else if (hit) {
         // Brief anisotropic ejecta flash. Its direction is fixed per shot.
         vec2 axis = vec2(cos(phase),sin(phase));
         float jet = gauss(dot(uv,axis)*32.) * gauss((r-.11)*5.8)
                   * smoothstep(-.04,.10,dot(uv,vec2(axis.y,-axis.x)));
         light += jet * metal * exp(-age*16.) * .87;
       } else light += iris * mix(dye,white,.33) * .47;
-      if (family==1. || family==2.) {
+      if (!field && (family==1. || family==2.)) {
         // A collimator throws a short tongue of light downrange while
         // the cutting spot throws luminous metal back towards the gun.
         float forward = dot(uv,vAxis)*(hit ? -1. : 1.);
@@ -430,7 +452,7 @@ export class BeamChannels {
       const mist = fade(left/(sustain*.78)) * rise;
       const cool = tail ? fade(-left/tail) : 0;
       const arrival=profile===BeamProfile.Void ? .108 : profile===BeamProfile.Pulse || profile===BeamProfile.Prism ? .078 : 0;
-      const strike=arrival ? .15+.85*fade((f.age-arrival+.035)/.042) : 1;
+      const strike=arrival ? .22+.13*peak+.78*fade((f.age-arrival+.035)/.042) : 1;
       const hit = f.options.openEnd ? 0 :
         strike*(.91+.68*Math.exp(-Math.abs(f.age-(arrival||.042))*27))*(tail ? 1-cool : envelope);
       f.focus += (level-f.focus)*(1-Math.exp(-step*22));
@@ -472,7 +494,7 @@ export class BeamChannels {
       }
       optic.setXYZW(n,twin.x-f.a.x,twin.y-f.a.y,twin.z-f.a.z,load);
       power.setXYZW(n,shaft*hdr,mist*hdr,lens,hit*hdr*size);
-      phase.setXYZW(n,f.age,f.seed,profile,cool);
+      phase.setXYZW(n,f.age,f.seed,profile,f.options.intercepted ? -1-cool : cool);
       this.drive.setXYZW(n,f.focus,f.age,size,aperture);
       n++;
     }
