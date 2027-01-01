@@ -2767,6 +2767,32 @@ export class Fx3D {
 
   /* --------------------------------------------------------------------------- weapon signatures (impacts) */
 
+  /** A tank round spends its work inside the plate. A short axial jet
+   * and two sheets of metal leave the puncture visible as the flash dies. */
+  piercePlate(x:number,y:number,z:number,dx:number,dz:number,dy:number,s:number):void {
+    const flat=Math.hypot(dx,dz), nx=flat>1e-5 ? dx/flat : 1, nz=flat>1e-5 ? dz/flat : 0;
+    const ay=clamp(dy,-1,1), planar=Math.sqrt(1-ay*ay), ax=nx*planar, az=nz*planar;
+    const h=this.hdr/(1+.32*this.heat.at(x,z)), k=Math.sqrt(s);
+    this.heat.add(x,z,.28+.22*s);
+    this.add.emit(x,y,z,0,0,0,.045+.03*k,.24+1.69*s,.14*k,0,0,0,10,RAMPS.ignition,h*1.28);
+    this.spill(x,y,z,.49+2.12*s,.115*k,RAMPS.blastSpill,.63*h);
+    this.tongue(x,y,z,ax,ay,az,.14+.33*s,8,.053*k,RAMPS.jet,h);
+    const n=this.lodN(6+6*s);
+    for(let i=0;i<n;i++){
+      // Both tangents are orthogonal to the incoming axis, including
+      // steep plunging fire. Every chip has an outward velocity.
+      const side=i&1 ? -1 : 1, edge=side*R(2.8,8.1)*k, peel=R(1.8,5.4)*k, rise=R(-1.4,5.3)*k;
+      const flatSpeed=-peel*planar-rise*ay;
+      const vx=nx*flatSpeed-nz*edge, vy=rise*planar-peel*ay, vz=nz*flatSpeed+nx*edge;
+      if(i<2)this.tongue(x,y,z,-.35*ax-.89*nz*side-.29*nx*ay,.29*planar-.35*ay,
+        -.35*az+.89*nx*side-.29*nz*ay,.24+.42*s,6,.064*k,RAMPS.needle,h*.87);
+      this.add.emit(x,y,z,vx,vy,vz,R(.14,.36)*k,.085*k,.01,0,2.7,-10,3,i%3 ? RAMPS.spark : RAMPS.molten,h);
+      if(i===0 && this.lod>.65)this.debris.add(x,y,z,vx*.54,vy*.54,vz*.54,.055*k,.26,.69);
+    }
+    this.alpha.emit(x,y,z,-ax*.54+this.windX,.49-ay*.54,-az*.54+this.windZ,
+      .4*k,.12*k,.63*s,R(-1,1),1.6,.44,1,RAMPS.powder);
+  }
+
   /** armour-piercing hit: a white-hot flash, a cone of sparks punching on through the hull along (dx, dz) and spall
    *  thrown back out of the entry hole */
   apHit(x: number, y: number, z: number, dx: number, dz: number, s: number, ramp: Ramp = RAMPS.spark): void {

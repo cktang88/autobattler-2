@@ -5053,7 +5053,8 @@ export class FieldView3D implements BattleView {
         const s = contactPower(st.s, st.blast);
         // Scars are independent of the transient particle budget. A row
         // of rifles can perforate several pieces of armor in one volley.
-        if (!e.shieldHit && v?.posed && v.rig.S>=4 && su?.alive && !su.cloaked &&
+        const puncture=st.fam==='apc' && plate && round;
+        if (!e.shieldHit && v?.posed && (v.rig.S>=4 || (v.rig.S>=2 && puncture)) && su?.alive && !su.cloaked &&
             !v.rig.inFormation && !SELF_IMPACT.has(st.fam) && st.fam!=='chain' && st.fam!=='melee' &&
             (plate || this.hitBudget>0) && Math.max(v.rig.L,v.rig.W)*this.cam.k>70) {
           const hit=v.impact??={socket:new ArmorSocket(),time:0,radius:0};
@@ -5065,7 +5066,7 @@ export class FieldView3D implements BattleView {
           const fragment = st.def?.cluster && e.splashRound !== undefined && this.projRec.get(e.splashRound)?.bomblet;
           const mark = st.def && e.damage > 0 ? projectileScar(st.def, st.s, st.energy, !!fragment) : 0;
           const burn = st.fam === 'plasmaOrb' || st.fam === 'plasma' || !!st.def?.fireField || !!st.def?.burn;
-          if (mark) (v.damage ??= new HullDamage()).strike(v.rig, hit.socket, this.rt * DT, mark, burn);
+          if (mark) (v.damage ??= new HullDamage()).strike(v.rig, hit.socket, this.rt * DT, v.rig.S===2 ? mark*.66 : mark, burn);
         }
         // An orb's explode event already discharged on this plate.
         // Keep the scar without spending the hit budget on a second flash.
@@ -5102,7 +5103,14 @@ export class FieldView3D implements BattleView {
             if (e.moduleId==='avenger') graze(fx,e.x,yh,e.y,tdx,tdz,record?.dy,plateCharge(st.energy,st.blast));
             break;
           case 'twinmg': fx.impact(e.x, yh, e.y, s * 0.34, true, tdx, tdz); if (Math.random() < 0.35) fx.frostHit(e.x, yh, e.y, 0.15 * st.blast); break;
-          case 'hmg': case 'sniper': case 'apc': fx.apHit(e.x, yh, e.y, tdx, tdz, s); break;
+          case 'hmg': case 'sniper': fx.apHit(e.x, yh, e.y, tdx, tdz, s); break;
+          case 'he': break; // already burst on the plate
+          case 'apc':
+            // A distant unposed unit can lack a resolved armor socket.
+            // Only then must the damage event supply the entry point.
+            if(e.moduleId!=='siege240' && round && this.detonations?.get(round.id)?.unit!==e.unit)
+              fx.piercePlate(e.x,yh,e.y,tdx,tdz,record?.dy??0,s);
+            break;
           case 'gauss': case 'rail':
             fx.apHit(e.x, yh, e.y, tdx, tdz, s, RAMPS.gauss);
             if (e.moduleId==='massdriver') spall(fx,e.x,yh,e.y,tdx,tdz,true);
@@ -5267,6 +5275,28 @@ export class FieldView3D implements BattleView {
           else salvoHit(fx,x,y,z,e.moduleId==='missilebattery',y>Math.max(.62,r),load,at);
           break;
         }
+        if(st.fam==='apc'||st.fam==='he'){
+          fx.aoeRing(e.x,0,e.y,e.radius);
+          const siege=e.moduleId==='siege240';
+          if(!siege && st.fam==='apc'){
+            // 75 and 120 mm solid shot. The direct hit owns the entire
+            // flash. A near miss can only throw up soil at the burst.
+            if(e.round===undefined || e.unit===undefined)fx.pop(e.x,0,e.y,r*.7);
+            else if(direct && !e.shieldHit)fx.piercePlate(direct.x,direct.y,direct.z,direct.nx,direct.nz,
+              this.projRec.get(e.round)?.dy??0,contactPower(st.s,st.blast));
+            break;
+          }
+          // One detonation, vented out of the contacted face. Only the
+          // siege shell peels metal. Twin HE carries a pressure front.
+          const face=e.shieldHit ? undefined : direct??undefined;
+          const height=Math.max(0,y-.1-.3*r);
+          fx.explosion(x,z,r*(siege ? 1.34 : 1.02),'fire',height,true,siege ? .88 : .78,
+            undefined,y>Math.max(.62,r),face);
+          if(!siege)fx.shockwave(e.x,e.y,r*1.1);
+          else if(face)spall(fx,x,y,z,face.nx,face.nz,false,payloadScale(st.energy,st.def?.damage));
+          else if(!direct && !e.shieldHit)fx.dirtGeyser(x,z,r*.71);
+          break;
+        }
         // An orb discharging into armor leaves less of its energy in
         // the surrounding gas. Keep the damage ring at its full radius.
         const cloud=imp && !e.shieldHit && pulseWeapon(e.moduleId) ? .72*r : r;
@@ -5283,14 +5313,6 @@ export class FieldView3D implements BattleView {
         switch (st.fam) {
           case 'mg': case 'hmg': case 'gatling': case 'ac': case 'twinmg': case 'shotgun': case 'sniper':
             fx.pop(ex, imp?.y??ey, ez, r * 0.8); break; // autocannon HE round: a sharp little pop
-          case 'apc':
-            if (e.moduleId==='siege240') {
-              fx.explosion(ex,ez,r*.92,'fire',ey,true,.62);
-              if (imp) spall(fx,imp.x,imp.y,imp.z,imp.nx,imp.nz,false);
-              else fx.dirtGeyser(ex,ez,r*.71);
-            } else fx.pop(ex, imp?.y??ey, ez, r * 0.7);
-            break;
-          case 'he': fx.explosion(ex, ez, r * 1.25, 'fire', ey); fx.shockwave(e.x, e.y, r * 1.1); break; // HE: big blast + knockback dust
           case 'mortar': case 'howitzer': case 'bomb':
             fx.explosion(ex, ez, r, 'fire', ey); if (!ey) fx.dirtGeyser(e.x, e.y, r * 0.7); break;
           case 'firebomb': fx.pop(ex, ey, ez, r * 0.8, RAMPS.ember); break; // the burning patch ('fireField') follows

@@ -1397,7 +1397,7 @@ class Pool {
     let tintChanged = false;
     const rolling=!this.far&&this.rolling;
     const detailed=!this.far && this.look==='normal' && this.tpl.unit.root.name==='foundry';
-    const markable=detailed && this.tpl.unit.S>=3 && this.detailOverride!==true;
+    const markable=detailed && this.tpl.unit.S>=2 && this.detailOverride!==true;
     for (let i = 0; i < n; i++) {
       const r = this.rigs[i], k = i * 3;
       if(rolling){
@@ -1705,9 +1705,10 @@ export class UnitLayer {
     for (const p of [...this.pools.values()]) {
       if (p.look !== 'normal') continue;
       // compileAsync traverses invisible objects, including material arrays.
-      // Warm all four variants once when the first heavy arrives, without
-      // allocating part streams or blocking the first impact on compilation.
-      if (!this.scarPrograms && p.tpl.unit.S >= 4 && p.tpl.unit.root.name === 'foundry') {
+      // A tank gun can perforate a light hull even without any giants
+      // in play. Compile the four material variants before the first hit.
+      if (!this.scarPrograms && p.tpl.unit.root.name === 'foundry' &&
+          (p.tpl.unit.S >= 4 || p.tpl.design.mounts.some(id=>id==='cannon'||id==='cannon75'))) {
         const src = p.tpl.meshes.find(m => m.geometry.attributes.alloy);
         if (src) {
           const base = src.material as THREE.MeshStandardMaterial;

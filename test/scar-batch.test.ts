@@ -123,7 +123,30 @@ test('track and actuator streams survive scarred and clean draws, LOD changes, p
   assert.ok(mesh[deck].geometry.attributes.driveState && !mesh[deck].geometry.attributes.scarA);
 });
 
-test('small vehicles never pay for scar attributes',ctx=>{
+test('a tank puncture survives a zoom out, camera turn and return without marking an intact neighbour',ctx=>{
+  const {layer,acquire,draw}=setup(ctx,'warden',['cannon75']);
+  const rig=acquire(), clean=acquire();
+  const hull=rig.tpl.meshes.findIndex(m=>m.name==='hull');
+  assert.equal(rig.S,2);
+  const meshes=draw(rig,clean);
+  assert.ok(meshes.every(im=>!im.geometry.attributes.scarA));
+  rig.scars=[wound(rig,hull)];
+  draw(rig,clean);
+  const words=codes(meshes[hull]);
+  assert.ok(words[0] && codes(meshes[hull],1).every(v=>!v));
+  layer.setFar(true);
+  draw(rig,clean);
+  assert.ok(!meshes[hull].geometry.attributes.scarA);
+  layer.setFar(false);
+  rig.root.rotation.y=1.6;
+  rig.update(.05);
+  rig.scars=[wound(rig,hull)];
+  draw(clean,rig);
+  assert.deepEqual(codes(meshes[hull],1),words);
+  assert.ok(codes(meshes[hull]).every(v=>!v));
+});
+
+test('size-one scouts never pay for scar attributes',ctx=>{
   const {acquire,draw}=setup(ctx,'scout',['twinmg']);
   const rig=acquire();
   rig.scars=[wound(rig,0)];
