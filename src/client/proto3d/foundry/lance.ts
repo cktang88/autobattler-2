@@ -165,67 +165,28 @@ function magazine(f:Mill,kind:string,far:boolean){
   cast('steel',[-382,513,538,16,47],[-224,514,567,28,48],[-106,461,499,23,42])
 }
 
-// Shoulder above, rifle below. The elbow sits behind the full battery,
-// while two outboard forearm rails carry the wrist forward. Leave the
-// middle open all the way to the shoulder. At full depression a heavy
-// breech rises between the rails and in climb it passes beneath them.
-function rifleArm(f:Mill,kind:string,far:boolean){
-  const {cast,turn,press}=f
-  const x=1000*lanceBed.lead,y=1000*lanceBed.axis,z=-1000*lanceBed.side
-  const compact=kind==='cannon'||kind==='heavyflak',w=compact?85:115
+// Fixed pauldron. The arms are separate links below this torsion journal.
+function rifleShoulder(f:Mill,far:boolean){
+  const {cast,turn}=f
   // High swept shoulder, independent of the back magazine. The collar
   // is split over a pair of torsion links feeding a dropped service elbow.
   turn('steel',[-113,389,106],[-113,389,382],82,83,23)
   turn('recess',[-113,389,169],[-113,389,253],97,102,25)
   f.journal(-113,389,326,88,72)
-  press('steel',[127,-262,-179,62,321],[209,-267,-181,70,326],[304,-253,-86,86,310],[408,-198,-54,76,304])
-  press('armor',[217,-278,-218,36,345],[301,-268,-154,74,344],[385,-214,-132,58,332])
-  f.piston([-62,352,393],[-179,165,409],24)
-  f.piston([-185,366,357],[-273,138,361],23)
-  cast('steel',[-322,339,433,42,301],[-201,328,504,93,317],[-103,372,522,116,327],[8,414,474,97,322],[68,414,448,68,306])
+  // The butt traces an arc back toward this pauldron at full depression.
+  // Sweep the lower lip aft and lift the rangefinder onto the crown.
+  cast('steel',[-322,339,433,42,301],[-201,328,504,93,317],[-103,372,522,116,327],[-28,406,499,99,322],[26,461,487,71,309])
   f.sheet('armor',43,[-325,239,352,441,409],[-209,219,415,523,476],[-92,213,456,546,496],
-    [27,227,434,513,452],[99,274,395,457,427])
+    [-12,227,434,535,503],[47,274,395,512,489])
   f.sheet('team',25,[-53,217,459,542,483],[-7,222,451,529,467])
   cast('armor',[-281,282,394,36,376],[-215,307,483,59,391],[-136,411,482,51,392])
-  cast('steel',[-162,446,517,44,308],[-47,436,539,61,311],[49,412,489,49,292],[99,418,452,31,302])
-  f.optic(99,436,302,16,'light')
-  f.journal(-222,119,326,76,75)
-  turn('steel',[-222,119,193],[-222,119,429],57,57,21)
-  cast('armor',[-335,65,128,42,338],[-281,34,183,76,338],[-231,39,173,58,347])
-  // Split forearm. The long rods transmit recoil back to each side of
-  // the elbow. The thickened ends are the gun's two trunnion housings.
-  for(const d of [-1,1]){
-    const q=z+d*w
-    cast('steel',[-234,87,168,37,q-d*18],[-153,71,193,26,q],[-24,121,209,19,q],
-      [137,135,249,21,q],[x-19,71,189,21,q],[x+28,86,133,18,q])
-    cast('armor',[-153,164,211,32,q+d*7],[-41,185,247,27,q+d*12],
-      [88,189,278,31,q+d*6],[168,192,257,25,q+d*3],[219,155,211,19,q+d*9])
-    f.piston([-161,88,q+d*7],[x-55,124,q+d*18],17)
-    f.piston([45,221,q+d*11],[x+16,y+45,q+d*13],13)
-    turn('steel',[x,y,z+d*(compact?49:65)],[x,y,q+d*21],58,73,25)
-    turn('recess',[x,y,q+d*18],[x,y,q+d*36],61,58,23)
-    turn('armor',[x,y,q+d*31],[x,y,q+d*45],41,38,21)
-    f.pipe(9,[-224,127,q],[-137,158,q+d*41],[43,186,q+d*45],[169,178,q+d*39],[x-39,y+29,q+d*19])
-  }
-  f.panel('steel',z+w+22,17,[[-59,154],[119,133],[221,157],[174,238],[75,279],[-33,244]])
-  f.panel('armor',z+w+36,14,[[-34,175],[114,147],[178,163],[141,235],[48,256],[-24,221]])
-  f.panel('team',z+w+48,5,[[32,165],[72,157],[108,243],[67,254]])
-  turn('steel',[x,y,z+w+39],[x,y,z+w+54],22,21,15)
-  f.bolt(x,y,z+w+54,8,true)
+  cast('steel',[-162,446,517,44,308],[-47,453,539,61,311],[24,466,521,49,292],[61,479,511,31,302])
+  f.optic(61,495,302,15,'light')
   if(!far){
     f.vent(-109,527,329,96,72)
     f.pipe(10,[-274,435,393],[-193,487,412],[-98,509,429],[-8,464,435])
-    f.pipe(7,[-233,287,392],[-242,207,420],[-179,147,447],[-87,193,456])
     f.bolt(-221,356,447,7,true)
-    f.bolt(-2,196,z+w+51,6,true)
-    f.bolt(141,176,z+w+51,7,true)
-    for(let j=0;j<6;j++){
-      const u=Math.cos(j*Math.PI/3),v=Math.sin(j*Math.PI/3)
-      f.bolt(x+u*49,y+v*49,z+w+37,5,true)
-    }
-    const hose=kind==='doomsday'?14:10
-    f.pipe(hose,[-264,309,145],[-310,248,197],[-293,113,196],[-121,148,171],[43,213,175],[x-52,158,z-w])
-    f.pipe(hose-2,[-287,323,153],[-341,254,194],[-317,109,219],[-177,91,181],[23,134,156],[x-52,y-4,z-w])
+    f.bolt(-103,411,439,6,true)
   }
 }
 
@@ -234,15 +195,16 @@ function rifleArm(f:Mill,kind:string,far:boolean){
 // the shoulder, above the hand's traverse and the spotter's earpiece.
 function shieldArm(f:Mill,far:boolean,wrist:boolean,air:boolean){
   const {cast,press,turn}=f
-  const [x,y,z]=lanceBed.wrist.map(v=>v*1000)
   turn('steel',[-53,321,117],[-53,321,377],79,79,22)
   turn('recess',[-53,321,205],[-53,321,251],93,91,22)
   f.journal(-53,321,304,86,69)
-  press('steel',[101,-87,22,59,322],[163,-106,29,64,327],[268,-122,13,67,314],[377,-96,-11,54,302])
-  press('armor',[182,-84,-7,44,374],[245,-132,5,61,363],[311,-99,-5,59,329])
-  f.piston([-116,286,358],[-99,71,387],19)
-  f.piston([22,298,331],[12,138,369],24)
-  f.journal(-28,96,341,64,68)
+  if(!wrist){
+    press('steel',[101,-87,22,59,322],[163,-106,29,64,327],[268,-122,13,67,314],[377,-96,-11,54,302])
+    press('armor',[182,-84,-7,44,374],[245,-132,5,61,363],[311,-99,-5,59,329])
+    f.piston([-116,286,358],[-99,71,387],19)
+    f.piston([22,298,331],[12,138,369],24)
+    f.journal(-28,96,341,64,68)
+  }
   cast('steel',[-256,333,412,39,257],[-168,268,449,77,299],[-61,289,468,121,328],
     [94,337,409,91,343],[176,344,388,46,356])
   f.sheet('armor',39,[-254,239,316,426,387],[-153,225,411,461,427],
@@ -265,7 +227,7 @@ function shieldArm(f:Mill,far:boolean,wrist:boolean,air:boolean){
     f.bolt(-108,447,451,5,true)
     f.bolt(39,425,443,5,true)
     f.pipe(9,[-198,419,372],[-128,458,383],[-70,466,399],[37,414,417])
-    f.pipe(7,[-137,291,337],[-157,229,371],[-111,130,381],[-46,115,391])
+    if(!wrist)f.pipe(7,[-137,291,337],[-157,229,371],[-111,130,381],[-46,115,391])
     f.bolt(-148,373,416,7,true)
     f.bolt(-117,411,415,7,true)
     turn('steel',[-197,293,323],[-125,423,371],12,12,12)
@@ -283,22 +245,7 @@ function shieldArm(f:Mill,far:boolean,wrist:boolean,air:boolean){
     f.piston([73,331,408],[u-29,442,417],17)
     f.pipe(8,[132,382,319],[181,374,351],[240,413,346],[u,494,w-23])
   }
-  if(wrist){
-    cast('steel',[-51,48,141,39,347],[71,62,177,67,z],[208,63,153,54,z],[x+17,y+6,y+74,43,z])
-    cast('armor',[6,113,164,42,347],[88,129,199,73,z],[145,159,188,57,z],[197,115,158,41,z])
-    f.journal(142,107,z,49,66)
-    cast('armor',[141,73,132,51,z],[225,69,172,87,z],[269,88,141,84,z],[321,66,99,49,z])
-    f.piston([177,92,z+43],[x-6,71,z+53],13)
-    turn('steel',[x,y-2,z],[x,y+53,z],64,69,22)
-    turn('recess',[x,y-9,z],[x,y+11,z],65,66,21)
-    cast('steel',[238,48,91,51,z],[311,34,112,70,z],[382,29,87,63,z],[414,36,71,41,z])
-    cast('armor',[278,66,104,43,z],[327,51,119,62,z],[401,46,82,44,z])
-    turn('steel',[319,78,z+48],[319,78,z+76],26,24,17)
-    f.bolt(319,78,z+76,7,true)
-    f.pipe(6,[273,111,404],[334,119,409],[395,68,396])
-    f.pipe(7,[58,168,389],[153,167,409],[221,143,425],[334,80,415])
-    f.bolt(225,132,433,9,true)
-  }else{
+  if(!wrist){
     // The free hand locks a counterweight forearm in front of the knee.
     cast('steel',[-59,44,112,54,341],[47,-13,93,69,356],[142,-37,84,57,354],[206,-73,11,44,357])
     cast('armor',[14,64,131,49,357],[69,36,144,77,371],[125,26,113,87,366],[185,-18,67,54,354])
@@ -323,7 +270,7 @@ export function lanceCradle(far:boolean,kind:string,airDefense:boolean,wrist=fal
   for(const s of [-1,1]){
     const side=mantleForge(far,s)
     ribs(side,far)
-    if(s<0&&kind)rifleArm(side,kind,far)
+    if(s<0&&kind)rifleShoulder(side,far)
     else shieldArm(side,far,s>0&&wrist,s>0&&airDefense)
     torso.add(side.finish())
   }

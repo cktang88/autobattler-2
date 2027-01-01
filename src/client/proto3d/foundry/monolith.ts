@@ -132,26 +132,30 @@ function clavicle(f:Mill,far:boolean){
   }
 }
 
-function arm(f:Mill,far:boolean,right:boolean){
+function arm(f:Mill,far:boolean,driven:boolean){
   const {press,turn}=f
   // The shoulder drum carries the flexors inside a separate swept
   // pauldron. A split shell over the top leaves its service rails open.
   turn('recess',[4,395,193],[4,395,343],111,104,27)
   turn('brass',[4,395,258],[4,395,267],113,112,24)
   f.journal(4,395,341,97,81)
-  press('steel',[169,-67,37,61,357],[273,-83,75,68,347],[378,-77,61,79,327],[434,-48,47,51,321])
-  press('armor',[241,-68,72,43,399],[287,-98,83,70,387],[364,-76,83,49,363])
+  if(!driven){
+    press('steel',[169,-67,37,61,357],[273,-83,75,68,347],[378,-77,61,79,327],[434,-48,47,51,321])
+    press('armor',[241,-68,72,43,399],[287,-98,83,70,387],[364,-76,83,49,363])
+  }
   press('steel',[343,-79,74,66,385],[414,-123,135,102,368],[477,-142,107,101,359],[521,-92,57,72,328])
   press('armor',[369,35,136,48,393,13],[431,-26,169,91,373,20],[498,-99,116,103,351,11],[539,-72,63,79,318],[548,-48,32,50,314])
   press('team',[435,68,171,65,371,18],[473,72,145,85,361,12])
   press('armor',[319,-89,-9,37,421],[385,-136,19,70,405],[462,-143,41,63,391],[500,-111,5,57,379])
   f.panel('steel',449,12,[[-113,395],[-54,347],[18,399],[-16,474],[-96,465]])
   f.panel('armor',458,13,[[-97,397],[-57,366],[1,403],[-22,456],[-85,452]])
-  f.piston([-57,366,396],[-79,144,407],23)
-  f.piston([63,354,382],[24,168,407],26)
-  f.journal(-32,128,355,77,75)
-  f.cast('steel',[-120,108,177,41,346],[-55,65,232,69,350],[22,88,242,75,365],[69,139,171,43,367])
-  f.cast('armor',[-137,111,183,41,356],[-81,119,201,71,361],[-61,149,210,59,379])
+  if(!driven){
+    f.piston([-57,366,396],[-79,144,407],23)
+    f.piston([63,354,382],[24,168,407],26)
+    f.journal(-32,128,355,77,75)
+    f.cast('steel',[-120,108,177,41,346],[-55,65,232,69,350],[22,88,242,75,365],[69,139,171,43,367])
+    f.cast('armor',[-137,111,183,41,356],[-81,119,201,71,361],[-61,149,210,59,379])
+  }
   f.cast('steel',[-39,453,518,29,333],[79,457,523,44,336],[128,461,497,25,341])
   f.optic(132,481,345,18,'light')
   if(!far){
@@ -166,89 +170,34 @@ function arm(f:Mill,far:boolean,right:boolean){
     f.turn('steel',[-48,410,469],[-48,410,484],21,21,15)
     f.turn('recess',[-48,410,483],[-48,410,489],15,16,15)
     f.bolt(-48,410,489,9,true)
-    f.pipe(9,[-93,427,295],[-124,341,294],[-111,269,292],[-97,192,315])
-    f.pipe(8,[-27,417,302],[57,326,283],[87,253,302],[61,206,369])
+    if(!driven){
+      f.pipe(9,[-93,427,295],[-124,341,294],[-111,269,292],[-97,192,315])
+      f.pipe(8,[-27,417,302],[57,326,283],[87,253,302],[61,206,369])
+    }
     f.bolt(-57,390,472,8,true)
     f.bolt(-59,435,473,6,true)
     f.bolt(19,299,451,7,true)
-    f.turn('steel',[38,188,424],[53,273,426],13,13,14)
-    if(right)f.turn('brass',[36,199,424],[38,212,424],15,15,14)
+    if(!driven)f.turn('steel',[38,188,424],[53,273,426],13,13,14)
   }
 }
 
-// The magazine and bolt pass between two parallel forearm plates.
-// No shaft goes through the gun. Each pivot enters its own receiver lug.
-function battery(f:Mill,far:boolean,kind:string){
-  const tower=kind==='stormtower'
-  const x=(tower?keep.crown:keep.lead)*1000,z=-keep.side*1000,y=keep.axis*1000
+// Stormtower carries the vertical induction stack on a rigid insulating cradle.
+function towerCradle(f:Mill){
+  const x=keep.crown*1000,z=-keep.side*1000
   f.cast('steel',[-31,66,176,51,356],[81,76,207,76,358],[179,104,224,84,z],[x-143,122,173,68,z])
   f.cast('armor',[7,113,202,61,348],[78,146,229,92,344],[164,197,235,81,z],[187,183,206,62,z])
-  if(tower){
-    f.cast('steel',[114,95,181,71,z],[232,126,232,111,z],[353,133,252,105,z],[440,168,216,62,z])
-    f.turn('recess',[x,178,z],[x,249,z],124,113,24)
-    f.turn('steel',[x,232,z],[x,261,z],119,113,24)
-    f.turn('brass',[x,250,z],[x,259,z],118,119,24)
-    f.turn('steel',[x,255,z],[x,266,z],98,91,24)
-    f.pipe(12,[79,201,415],[182,169,457],[302,191,448],[355,248,411])
-    return
-  }
-  // The forearm arches over the weapon. Only the outboard finger
-  // plates continue forward of the recoil path. The gap between them
-  // receives the counterweight as the muzzle swings below the wrist.
-  f.cast('steel',[17,175,213,58,z],[66,182,258,82,z],[141,169,291,91,z],[185,195,272,87,z])
-  f.cast('armor',[35,209,241,54,z],[96,206,292,88,z],[142,221,302,81,z],[177,241,283,68,z])
-  f.turn('steel',[121,241,z-95],[121,241,z+98],43,43,21)
-  f.turn('recess',[121,241,z+95],[121,241,z+111],38,37,20)
-  f.turn('armor',[121,241,z+111],[121,241,z+118],27,26,18)
-  f.bolt(121,241,z+119,9,true)
-  const compact=kind==='heavyflak'||kind==='cannon'
-  const w=compact?83:108
-  for(const d of [-1,1]){
-    const q=z+w*d
-    f.cast('steel',[65,116,195,43,z+d*67],[164,122,258,28,q],[262,173,293,19,q],
-      [x-12,139,281,18,q],[x+31,172,227,14,q])
-    f.cast('armor',[127,222,257,27,z+d*81],[188,212,299,28,q+d*4],[269,228,322,21,q+d*6],
-      [351,231,292,18,q+d*5],[390,203,256,17,q+d*7])
-    f.turn('steel',[247,279,q+d*6],[316,260,q+d*6],23,22,14)
-    f.piston([167,258,q+d*16],[318,298,q+d*20],12)
-    f.turn('steel',[x,y,z+d*(compact?48:64)],[x,y,q+17*d],52,63,24)
-    f.piston([41,87,z+d*61],[x-24,157,q+d*8],15)
-  }
-  f.journal(x,y,z+w,55,19)
-  if(!far){
-    f.pipe(9,[19,194,376],[124,246,396],[194,197,z+w+26],[273,179,z+w+17],[315,167,z+w+5])
-    f.panel('steel',z+w+18,8,[[164,168],[252,176],[315,215],[275,275],[212,263],[166,222]])
-    f.panel('armor',z+w+25,11,[[178,188],[261,198],[289,224],[265,257],[214,245],[182,220]])
-    f.bolt(194,209,z+w+38,7,true)
-    f.bolt(269,225,z+w+38,5,true)
-    f.turn('trim',[158,182,z+w+24],[158,229,z+w+24],6,6,9)
-    f.vent(116,301,z,63,83)
-  }
+  f.cast('steel',[114,95,181,71,z],[232,126,232,111,z],[353,133,252,105,z],[440,168,216,62,z])
+  f.turn('recess',[x,178,z],[x,249,z],124,113,24)
+  f.turn('steel',[x,232,z],[x,261,z],119,113,24)
+  f.turn('brass',[x,250,z],[x,259,z],118,119,24)
+  f.turn('steel',[x,255,z],[x,266,z],98,91,24)
+  f.pipe(12,[79,201,415],[182,169,457],[302,191,448],[355,248,411])
 }
 
 function bracer(f:Mill,far:boolean,wrist:boolean,flak:boolean){
   const {turn,press}=f
-  // A protected forward hand. Empty fingers fold around the coupler
-  // in transport. With a defense weapon fitted, the forearm extends to
-  // the independent slew bearing instead of sprouting a chin turret.
-  if(wrist){
-    const [x,y,z]=keep.wrist.map(v=>1000*v)
-    f.cast('steel',[-16,84,161,42,353],[55,34,161,61,351],[114,29,129,62,z],[192,34,105,41,z])
-    f.cast('armor',[22,115,151,44,z],[49,74,182,76,z],[107,97,175,81,z],[153,106,131,49,z])
-    f.journal(154,69,z,52,68)
-    f.cast('steel',[143,28,82,42,z],[209,6,104,63,z],[280,12,81,59,z],[x+14,y+7,y+60,69,z])
-    f.cast('armor',[176,92,116,28,z],[219,67,143,61,z],[274,51,122,74,z],[302,62,91,46,z])
-    f.piston([39,75,z+73],[133,39,z+59],17)
-    f.piston([119,35,z-55],[x-51,13,z-68],18)
-    f.piston([177,93,z+56],[x-35,63,z+59],15)
-    f.turn('steel',[305,41,z+47],[305,41,z+83],31,27,15)
-    f.bolt(305,41,z+83,8,true)
-    f.turn('recess',[x,11,z],[x,41,z],69,74,22)
-    f.turn('steel',[x,36,z],[x,58,z],73,62,22)
-    turn('steel',[x,y-2,z],[x,y+61,z],67,65,21)
-    turn('recess',[x,y-7,z],[x,y+10,z],65,69,21)
-    f.pipe(7,[84,117,409],[128,132,442],[226,119,439],[280,82,432],[325,26,421])
-  }else{
+  // Only a free hand folds in for transport. The armed hand rides the gimbal.
+  if(!wrist){
     press('steel',[-131,44,123,55,367],[-95,12,143,64,363],[26,-38,106,81,354],[127,-96,38,69,352])
     press('armor',[-74,58,157,58,377],[-11,12,152,79,383],[66,-54,119,93,379],[118,-23,74,71,357],[143,24,48,53,351])
     press('steel',[-109,63,141,58,367],[-31,69,172,69,375],[42,58,145,61,383])
@@ -274,7 +223,7 @@ function bracer(f:Mill,far:boolean,wrist:boolean,flak:boolean){
     f.piston([29,331,z+44],[x-21,462,z+44],18)
     f.pipe(7,[65,355,z-36],[202,351,z-63],[296,418,z-58],[x,498,z-42])
   }
-  if(!far)f.bolt(92,wrist?104:31,wrist?433:461,8,true)
+  if(!far&&!wrist)f.bolt(92,31,461,8,true)
 }
 
 export function monolithTurret(kind:string,flak:boolean,far:boolean,wrist=false){
@@ -285,9 +234,11 @@ export function monolithTurret(kind:string,flak:boolean,far:boolean,wrist=false)
   for(const s of [-1,1]){
     const side=mantleForge(far,s)
     clavicle(side,far)
-    arm(side,far,s<0)
-    if(s<0&&kind)battery(side,far,kind)
-    else bracer(side,far,s>0&&wrist,s>0&&flak)
+    const primary=s<0 && !!kind
+    arm(side,far,primary ? kind!=='stormtower' : s>0&&wrist)
+    if(primary){
+      if(kind==='stormtower')towerCradle(side)
+    }else bracer(side,far,s>0&&wrist,s>0&&flak)
     torso.add(side.finish())
   }
   if(!far)monolithPurge(torso)

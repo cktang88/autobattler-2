@@ -1,5 +1,4 @@
 import { keep, monolithTurret, monolithSling, monolithFlakYoke } from './monolith.ts'
-import { wristGrip } from './mantleForge.ts'
 import { titanDepression, titanFork, titanWing } from './titanBattery.ts'
 import { titanCap } from './titanCap.ts'
 import { lanceBed, lanceCradle } from './lance.ts'
@@ -58,7 +57,9 @@ import type { Design, ModuleDef } from '../../../shared/types.ts';
 import type { Turbine, Unit3D } from '../units3d.ts';
 import type { Turret } from '../weapons3d.ts';
 import { buildGun } from './guns.ts';
-import { fitGun } from './fitGun.ts';
+import { balancePackage, fitGun } from './fitGun.ts';
+import { siegeArms, wristFork } from './siegeArm.ts';
+import { siegePayloads } from '../../../shared/mechLoad.ts';
 import { impactCar } from './impactCar.ts';
 import { buildHull } from './hulls.ts';
 import { runningGear } from './drivetrain.ts';
@@ -453,7 +454,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       (arms[i-1]?.id==='avenger'||arms[i+1]?.id==='avenger');
     // The burner can train across the port battery. Shorten the cannon's
     // overhang, keeping its tube clear at every combination of pitches.
-    const length=ch.id==='goliath'&&primary?.id==='inferno'&&mod.id==='cannon'?scale*1.11:
+    const length=lumbar && main && (mod.id==='massdriver'||mod.id==='doomsday') ? L*primaryLength*.92 :
+      lumbar && main && mod.id==='avenger' ? L*primaryLength*1.07 :
+      ch.id==='goliath'&&primary?.id==='inferno'&&mod.id==='cannon'?scale*1.11:
       twinRotors?scale*.771:
       hoverPin&&paired&&mod.id==='prism'?L*.429:
       weaver&&mod.mount==='XL'?W*(mod.id==='annihilator'?.516:.483):
@@ -579,7 +582,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         // its rearward sweep outside the elbow and the opposite knee.
         t.host=leader;
         t.roofRing=true;
-        t.shoulderArc=1.31;
+        t.shoulderArc=1.156;
         turrets[leader].yaw.add(yaw);
         yaw.position.fromArray(lumbar.wrist).multiplyScalar(W);
         t.depression=()=>1.46;
@@ -589,7 +592,10 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
         turrets[leader].yaw.add(yaw);
         yaw.position.set((x-trackedBeds.titan.ring)*L,trackedBeds.titan.wing*W,z*W);
       }else yaw.position.set(x*L,y*H,z*W);
-      if(weaver){
+      if(lumbar){
+        bake('bearing'+index,wristFork(far,lumbar.finger),yaw,W,W,W);
+        pitch.position.set(lumbar.finger*W,0,0);
+      }else if(weaver){
         const second=!!outriggers[i-1]
         // The low rear exchangers leave a steep channel behind the race.
         t.depression=()=>1.37
@@ -849,8 +855,11 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       continue
     }
     const gun=buildGun(mod.id,seed,far,ch.id,paired&&!sister?-1:1,length/breadth);
+    if(lumbar && (main||outrigger?.down)){
+      const cg=siegePayloads[mod.id];
+      if(cg)balancePackage(gun,cg.setback*W/length);
+    }
     if(warlord)warlordSleeve(gun,far,mod.id,W/length,W/breadth);
-    if(lumbar&&outrigger?.down)wristGrip(gun,far,breadth/length);
     if(convoy&&mod.id==='mlrs')trainLatch(gun,far)
     if(alternateWalker&&main&&mod.id==='gauss'){
       // Match the breech to the transverse journals, independent of
@@ -890,7 +899,9 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     }
     t.tris=tris-start;
   }
-  const linkage=ch.id==='warlord' && primary ? warlordLift(far,W,weapons.map(i=>turrets[i]),bake) : undefined
+  const linkage=ch.id==='warlord' && primary ? warlordLift(far,W,weapons.map(i=>turrets[i]),bake)
+    : lumbar && primary ? siegeArms(far,W,lumbar,turrets[leader],
+      outriggers[1]?.down ? turrets[weapons[1]] : undefined,primary.id,bake) : undefined
   if(linkage)turrets[leader].yaw.add(linkage)
   // Match the distance clock from units-adapter.phaseFor. Shorter spider
   // cycles keep the outstretched end legs within reach while strafing.

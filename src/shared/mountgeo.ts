@@ -490,9 +490,11 @@ export function trackedOffsets(d: Design) {
 // Siege walkers twist at the lumbar joint. All three pivots are measured
 // from that joint in fractions of the beam. A defense gun occupies the
 // free wrist or the upper shoulder on the opposite side of the battery.
-export const lanceBed={race:.129,lead:.302,side:-.319,axis:.114,wrist:[.352,.024,.349] as const,
+// The wrist's vertical knuckle is behind the receiver. The elevation
+// bearing sits another forefinger length in front, through the gun's CG.
+export const lanceBed={race:.129,lead:.323,side:-.319,axis:.052,wrist:[.21,-.028,.364] as const,finger:.205,
   flak:[.318,.538,.397] as const,flakSize:.203,flakLead:.215}
-export const monolithBed={race:.135,lead:.362,side:-.337,axis:.196,crown:.339,wrist:[.338,-.012,.367] as const,
+export const monolithBed={race:.135,lead:.312,side:-.331,axis:.092,crown:.339,wrist:[.21,-.011,.372] as const,finger:.202,
   flak:[.346,.552,.368] as const,flakSize:.203,flakLead:.253,flakAxis:.236}
 
 function siegeWalkerOffsets(d:Design) {
@@ -508,7 +510,7 @@ function siegeWalkerOffsets(d:Design) {
   out[arms[0].slot]={x:(arms[0].mod.id==='stormtower'?monolithBed.crown:bed.lead)*w,y:bed.side*w};
   if(arms.length===2){
     const wrist=outboardStations(d.chassis,arms.map(a=>a.mod),'legs')[1];
-    out[arms[1].slot]=wrist?{x:w*(bed.wrist[0]+.082*wrist.scale),y:w*bed.wrist[2]}:
+    out[arms[1].slot]=wrist?{x:w*(bed.wrist[0]+bed.finger),y:w*bed.wrist[2]}:
       {x:w*(bed.flak[0]+bed.flakSize*bed.flakLead),y:w*bed.flak[2]};
   }
   return out;
