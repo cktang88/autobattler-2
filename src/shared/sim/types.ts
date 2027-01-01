@@ -173,6 +173,10 @@ export interface SimProjectile {
   angle: number;
   /** 0..1 progress to impact (useful for arcs) */
   progress: number;
+  /** Guided rounds carry their climb profile between simulation samples. */
+  lofted?:boolean;
+  loft?:number;
+  total?:number;
   /** shooter (SimUnit.id) and its mount index, so the view can launch the round from that barrel's tip */
   src?: number;
   mount?: number;

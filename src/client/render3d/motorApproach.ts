@@ -12,11 +12,11 @@ const aim=new Vector3(), line=new Vector3();
 
 /** Distance to the simulator's contact footprint. A square has a round
  * footprint, elongated units collide on their oriented rectangle. */
-export function approachGap(u:SimUnit,x:number,z:number) {
+export function approachGap(u:SimUnit,x:number,z:number,cx=u.x,cz=u.y,angle=u.angle) {
   const {fw,fh,size}=u.stats, k=hullK(size);
-  const dx=x-u.x, dz=z-u.y;
+  const dx=x-cx, dz=z-cz;
   if(fw===fh)return Math.max(0,Math.hypot(dx,dz)-k*fw);
-  const c=Math.cos(u.angle), s=Math.sin(u.angle);
+  const c=Math.cos(angle), s=Math.sin(angle);
   return Math.hypot(Math.max(0,Math.abs(c*dx+s*dz)-k*fh),Math.max(0,Math.abs(c*dz-s*dx)-k*fw));
 }
 
@@ -56,23 +56,23 @@ export class MotorApproach {
     return this.end;
   }
 
-  advance(motor:Booster,p:SimProjectile,u:SimUnit,rig:Rig,x:number,z:number) {
+  advance(motor:Booster,p:SimProjectile,u:SimUnit,rig:Rig,x:number,z:number,progress=p.progress) {
     if(motor.visible<1 || motor.plumeLimit<=0)return;
     const shield=u.shield>0 || u.auraShield>0;
     const dest=this.contact(rig,shield);
     const dx=x-this.origin.x,dz=z-this.origin.z;
     const traveled=Math.hypot(dx,dz);
-    // The displayed position interpolates the previous tick. One more
-    // simulation step can retire the motor before a new pose is drawn.
-    let gap=approachGap(u,p.x,p.y);
-    if(!this.guided && p.z>1 && p.progress>0 && p.progress<1){
+    // Measure both ends at the same interpolated instant. Adding a
+    // fraction of the next sim step made the exhaust kink every tick.
+    const center=rig.root.position;
+    let gap=approachGap(u,x,z,center.x,center.z,-rig.root.rotation.y);
+    if(!this.guided && p.loft && p.loft>1 && progress>0 && progress<1){
       // A lofted rocket can pass over the footprint until descent.
-      const peak=p.z/(4*p.progress*(1-p.progress));
+      const peak=p.loft;
       const down=.5+.5*Math.sqrt(Math.max(0,1-1/peak));
-      gap=Math.max(gap,this.length*(down-p.progress));
+      gap=Math.max(gap,this.length*(down-progress));
     }
-    const remaining=gap+Math.hypot(p.x-x,p.y-z)*.82;
-    const q=this.fraction=Math.max(this.fraction,traveled/Math.max(.001,traveled+remaining));
+    const q=this.fraction=Math.max(this.fraction,traveled/Math.max(.001,traveled+gap));
     const n=motor.nose;
     // Retain the launch arc, ejection fan and exhaust clearance until the
     // fins have deployed. Close the remaining distance on the terminal

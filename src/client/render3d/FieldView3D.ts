@@ -3,7 +3,7 @@ import { footfallDust } from './shoe-contact.ts';
 import { CutScar, PlateLight } from '../proto3d/foundry/cutScar.ts';
 import { ArmorSocket, StatusPatch } from './statusPatch.ts';
 import { piercePlate, railCrossing, railRunout } from './railCrossing.ts';
-import { artilleryPitch, BOMB_FALL } from '../../shared/sim/artillery.ts';
+import { artilleryPitch, BOMB_FALL, cruiseLoft } from '../../shared/sim/artillery.ts';
 import { eccentricBore, rocketPitch } from './fireControl.ts';
 import { beamSurface, obstacle } from './bore-clearance.ts';
 import { BurnPatch } from './burnPatch.ts';
@@ -2459,7 +2459,12 @@ export class FieldView3D implements BattleView {
       return c;
     }
     const a = this.alpha;
-    return { x: lerp(pr.x, c.x, a), y: lerp(pr.y, c.y, a), z: lerp(pr.z, c.z, a), angle: lerpAngle(pr.angle, c.angle, a), progress: lerp(pr.progress, c.progress, a) };
+    const progress=lerp(pr.progress,c.progress,a);
+    // Interpolating two heights directly gives the nose a new pitch at
+    // every 20 Hz sample. Follow the same smooth curve between them.
+    const z=p.lofted && p.loft && (p.total??0)>=1
+      ? p.loft*cruiseLoft(progress) : lerp(pr.z,c.z,a);
+    return { x: lerp(pr.x, c.x, a), y: lerp(pr.y, c.y, a), z, angle: lerpAngle(pr.angle, c.angle, a), progress };
   }
 
   /** The simulator retires a round on contact. Show its last shutter
@@ -2901,13 +2906,13 @@ export class FieldView3D implements BattleView {
         X = center.x; H = center.y; Z = center.z;
       } else if (rec.motor) {
         const loft = lofts ? pos.z - rec.altitude * (1 - q) : 0;
-        const nose = rec.motor.advance(this.posedRig(p.src), pos.x-rec.fx0, H+loft, pos.y-rec.fz0, q);
+        const nose = rec.motor.advance(this.posedRig(p.src), pos.x-rec.fx0, H+loft, pos.y-rec.fz0, q, p.lofted);
         if (rec.lane) spreadSalvo(nose,rec.lane,rec.motor.plumeLimit,q);
         if(rec.approach){
           const target=byId?.get(rec.approach.target), rig=target && this.posedRig(target.id);
           if(!target?.alive || target.cloaked || (p.kind==='missile' && p.target===-1))rec.approach=undefined;
           else if(rig){
-            rec.approach.advance(rec.motor,p,target,rig,pos.x,pos.y);
+            rec.approach.advance(rec.motor,p,target,rig,pos.x,pos.y,pos.progress);
             if(rec.motor.plumeLimit>0 && !rec.hit)
               steerMotor(nose,rec.px,rec.lastH,rec.py,this.motorTravel(st,fdt));
           }

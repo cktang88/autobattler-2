@@ -51,7 +51,7 @@ export class Booster {
 
   /** dx/dz are displacements from the first interpolated snapshot. y is
    * absolute and already includes target height and simulated loft. */
-  advance(rig: Rig | undefined, dx: number, y: number, dz: number, progress: number) {
+  advance(rig: Rig | undefined, dx: number, y: number, dz: number, progress: number, cruise=false) {
     const distance = Math.hypot(dx, dz);
     const L = this.length, D = this.diameter;
     const relative = distance / L;
@@ -71,7 +71,11 @@ export class Booster {
       }
       this.released = distance >= this.releaseDistance || progress >= .27;
     }
-    const steer = Math.max(MathUtils.smoothstep(relative, 1, 6), MathUtils.smoothstep(progress,.16,1));
+    // Fade the bore correction on long climbs with zero first, second
+    // and third derivatives at handoff. Start only after the tail clears.
+    const u=MathUtils.clamp((relative-1)/9,0,1);
+    const arc=cruise ? 1-(1-u)**4*(1+4*u) : MathUtils.smoothstep(relative,1,6);
+    const steer = Math.max(arc, MathUtils.smoothstep(progress,.16,1));
     // Match the actual hit position even when the first snapshot was away
     // from the tube. Delay convergence until the booster has built speed.
     const converge = MathUtils.smoothstep(progress,.27,1);

@@ -5,7 +5,7 @@
 // auras -> projectiles -> bookkeeping -> end check.
 
 import { aboveStop, clearBearing, insideOrbit, laneOpen, raceBearing, slewRace, stationLanes, withinSaddle, wristBearing, type FireLanes } from './fireControl.ts';
-import { artilleryRise, BOMB_FALL } from './artillery.ts';
+import { artilleryRise, BOMB_FALL, cruiseLoft } from './artillery.ts';
 import { mechLoad, slewStep } from '../mechLoad.ts';
 import { prismFan, prismFraction } from './prism.ts';
 import { advanceBank, flightBank, type FlightBank } from './flightBank.ts';
@@ -3152,7 +3152,7 @@ export class Battle {
       }
       if (p.kind === 'missile') {
         const k = Math.min(1, p.traveled / Math.max(1, p.total));
-        p.z = p.air ? 1 : p.loft * (p.lofted ? (k < 0.3 ? Math.sin(k / 0.3 * Math.PI / 2) : k < 0.65 ? 1 : Math.cos((k - 0.65) / 0.35 * Math.PI / 2)) : Math.sin(Math.PI * k));
+        p.z = p.air ? 1 : p.loft * (p.lofted ? cruiseLoft(k) : Math.sin(Math.PI*k));
       }
       // proximity fuse (flak): the shell bursts beside the first enemy aircraft it passes near, so a jet that jinks out
       // of the lead point or an evasive flyer still gets caught in the airburst
