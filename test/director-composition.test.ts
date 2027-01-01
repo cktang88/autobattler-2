@@ -274,3 +274,44 @@ test('a low shot avoids merging a taller background walker into the gun carriage
   other.stats.size=4;
   assert.ok(shot().yaw>2,'retain depth behind the gun if both roofs clear');
 });
+
+test('a heavy gun keeps its firing line above overlapping smoke on both low approaches',()=>{
+  // Leave a clear flank beside the shooter. Repeated wrecks on the
+  // front quarters can cover the bearing for most of a deck-level take.
+  const setup=(left:number,right:number,smoke=9,screen=0)=>{
+    const lead=actor(1,48,58,4), units=[actor(0,12,85,1),lead,actor(2,48,46,1,1)];
+    const wrecks=[left,right].flatMap((n,i)=>Array.from({length:n},(_,j)=>{
+      const angle=(i?1:-1)*2.28, distance=3+2*j;
+      return {x:lead.x-distance*Math.sin(angle),z:lead.y+distance*Math.cos(angle),S:1,smoke,smoke0:10};
+    }));
+    if(screen){
+      // An extra plume obscures the barrel on one elevated flank but
+      // misses the bearing itself. Mirror it to check both approaches.
+      const a=screen*1.08, tip=-screen*2.5;
+      wrecks.push({x:lead.x-5*Math.sin(a)+tip*Math.cos(a),z:lead.y+5*Math.cos(a)+tip*Math.sin(a),S:1,smoke,smoke0:10});
+    }
+    const lens=new BattleDirector(false,{span:()=>span,hull:id=>hulls[units[id].stats.size],
+      distance:f=>f/(2*Math.tan(FOV*Math.PI/360)),wrecks:()=>wrecks});
+    const next=()=>lens.shot({units} as unknown as Battle,0,.05)!;
+    units[0].hitFlash=1;
+    for(let i=0;i<141;i++)next();
+    units[0].hitFlash=0;
+    lead.mounts[0].target=2;
+    return {start:next(),next,wrecks,lead};
+  };
+  assert.ok(setup(1,1).start.field>0,'a single plume on each side still allows a low angle');
+  assert.ok(setup(3,3,1).start.field>0,'cooling smoke should become transparent');
+  assert.ok(setup(1,3).start.yaw< -2,'use the clearer front quarter when available');
+  for(const side of [-1,1]){
+    const {start}=setup(3,3,9,side);
+    assert.ok(start.field===0 && start.yaw*side<0,'shoot past the unmasked barrel');
+  }
+  const {start,next,wrecks,lead}=setup(3,3);
+  assert.ok(start.cut && start.field===0 && start.minField>0);
+  assert.ok(Math.abs(start.x-lead.x)<.001 && start.y<lead.y && lead.y-start.y<2);
+  wrecks.length=0;
+  for(let i=0;i<100;i++){
+    const shot=next();
+    assert.ok(!shot.cut && shot.field===0);
+  }
+});

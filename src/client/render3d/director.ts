@@ -137,21 +137,34 @@ export class BattleDirector {
     return shot;
   }
 
-  /** Prefer an open flank over lifting a low take above a wall or filming through smoke. */
-  private approach(unit: SimUnit, angle: number, side: number, cast: readonly {unit:SimUnit}[], field: number) {
-    if (!this.scene) return {cost:0, pitch:0};
+  /** Equivalent fresh plumes over the bearing or its projected barrel. */
+  private smoke(unit: SimUnit, angle: number, side: number, distance: number, tip=0) {
+    if (!this.scene) return 0;
     const backX = -side*Math.sin(angle), backY = side*Math.cos(angle);
-    const distance = this.scene.distance(field);
+    const left = Math.min(0,tip), right = Math.max(0,tip);
     let haze = 0;
     for (const w of this.scene.wrecks()) {
       if (w.smoke <= 0) continue;
       const x = w.x - unit.x, y = w.z - unit.y;
       const along = x*backX + y*backY;
       if (along <= 0 || along >= distance) continue;
-      const across = Math.abs(x*backY - y*backX);
+      const across = x*backY - y*backX;
+      const miss = Math.max(0,left-across,across-right);
       const width = 1 + w.S*.6;
-      haze += Math.max(0, 1 - across/width) * w.smoke / Math.max(1, w.smoke0);
+      haze += Math.max(0, 1 - miss/width) * w.smoke / Math.max(1, w.smoke0);
     }
+    return haze;
+  }
+
+  /** Prefer an open flank over lifting a low take above a wall or filming through smoke. */
+  private approach(unit: SimUnit, angle: number, side: number, cast: readonly {unit:SimUnit}[], field: number) {
+    if (!this.scene) return {cost:0, pitch:0};
+    const backX = -side*Math.sin(angle), backY = side*Math.cos(angle);
+    const distance = this.scene.distance(field);
+    const haze = this.smoke(unit,angle,side,distance);
+    // One plume can frame a gun. Two overlapping columns lose even
+    // the silhouette at deck height.
+    if (haze>=2) return {cost:Infinity,pitch:0};
     // A formation of drones at turret height can mask the entire volley.
     // Price the strip from the bearing to the projected gun tip, allowing
     // one aircraft to cross without surrendering the firing shoulder.
@@ -537,12 +550,14 @@ export class BattleDirector {
           break;
         }
       }
+      const openFlank = (unit:SimUnit,aim:number) =>
+        obstruction(unit,aim-this.flankAngle,true) <= .65 || obstruction(unit,aim+this.flankAngle,true) <= .65;
       if (!this.low && this.takes % 2 === 0) {
         for (const candidate of candidates.slice(0,12)) {
           const {unit,score,aim} = candidate;
           if (score < candidates[0].score - 1.5) break;
           if (unit.flying || unit.id === this.subject) continue;
-          if (obstruction(unit,aim-this.flankAngle,true) <= .65 || obstruction(unit,aim+this.flankAngle,true) <= .65) {
+          if (openFlank(unit,aim)) {
             chosen = candidate;
             this.flank = true;
             break;
@@ -589,10 +604,31 @@ export class BattleDirector {
           return {cost:view.cost+solid-.35*room,pitch:view.pitch,reveal:room};
         };
         const near = approach(this.orbit), far = approach(-this.orbit);
-        const flip = near.cost > far.cost + .2;
-        if (flip) this.orbit *= -1;
-        this.minPitch = (flip ? far : near).pitch;
-        this.reveal = (flip ? far : near).reveal;
+        if (near.cost===Infinity && far.cost===Infinity) {
+          // Keep this engagement. Stage it above the wrecks from an
+          // open flank or move back along the sightline in a crowd.
+          this.low=false;
+          this.flank=openFlank(lead,this.aim);
+          this.framing=this.frame(lead,false,false);
+          // Test the solids across the orbit, but price smoke where
+          // the gun first appears. Even dense smoke shouldn't cost
+          // more than a whole giant between the subject and the lens.
+          const barrel=.9*(this.scene?.hull(lead.id)?.[1]??0);
+          const field=Math.max(this.framing.minField,(this.scene?.span?.()??0)/this.zoom(lead));
+          const depth=field ? this.scene!.distance(field) : start;
+          const lane = (dir:number) => {
+            const angle=this.aim+dir*this.sweepAngle(0);
+            const tip=barrel*Math.sin(this.aim-angle);
+            const solid=obstruction(lead,this.aim+dir*this.sweepAngle(takeLength*.5),this.flank);
+            return solid + Math.min(4,this.smoke(lead,angle,side,depth,tip));
+          };
+          if(lane(this.orbit)>lane(-this.orbit)+.5)this.orbit*=-1;
+        } else {
+          const flip = near.cost > far.cost + .2;
+          if (flip) this.orbit *= -1;
+          this.minPitch = (flip ? far : near).pitch;
+          this.reveal = (flip ? far : near).reveal;
+        }
       } else {
         const angle = this.orbit * this.sweepAngle(this.low ? 0 : takeLength*.5);
         if (obstruction(lead,this.aim+angle,this.flank || this.low) > obstruction(lead,this.aim-angle,this.flank || this.low) + .5)
