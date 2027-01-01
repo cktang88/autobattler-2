@@ -19,6 +19,8 @@
 // DPR changes capture resolution without changing the CSS camera span.
 // For a low Action Cam pass, set VIEWS=director WIDTH=1024 DPR=1.125
 // QUALITY=1 PREROLL=141 TICK=501 SUBFRAMES=3 FRAMES=140.
+// VIEWS=valley TICK=261 PREROLL=24 SUBFRAMES=3 FRAMES=72 pans
+// across the snow line in the steppe match at the onset of the attack.
 // SURVEY=lenses TICK=290 PREROLL=16 records the four-map camera study
 // for the given map. SURVEY=lanes TICK=210 PREROLL=11 FRAMES=220
 // VIEWS=2.15 checks projectile and beam paths against its terrain.
@@ -53,12 +55,13 @@ async function main() {
   const quality = torchbug || status ? Number(process.env.QUALITY ?? 1) : standard ? Number(process.env.QUALITY || 0) : 3;
   const preroll = torchbug || status ? tick : standard ? Number(process.env.PREROLL || 0) : 0;
   const focus = standard && process.env.FOCUS ? process.env.FOCUS.split(',').map(Number) : null;
-  const views = standard && process.env.VIEWS ? process.env.VIEWS.split(',').map(v=>v==='director'?v:Number(v))
+  const isTake=v=>v==='director' || v==='valley';
+  const views = standard && process.env.VIEWS ? process.env.VIEWS.split(',').map(v=>isTake(v)?v:Number(v))
     : status ? [status.zoom] : torchbug ? [3.38] : formation ? [1.18, 3.5, 10] : [1, 2.15, 11, 'director'];
   if (!Number.isInteger(width) || width<200 || !Number.isInteger(quality) || quality<0 || quality>3 ||
       !Number.isInteger(preroll) || preroll<0 || preroll>tick ||
       (focus && (focus.length!==2 || !focus.every(Number.isFinite))) ||
-      views.some(v=>v!=='director' && (!Number.isFinite(v) || v<=0))) throw Error('Invalid camera or replay settings');
+      views.some(v=>!isTake(v) && (!Number.isFinite(v) || v<=0))) throw Error('Invalid camera or replay settings');
   const src = buildSync({
     entryPoints: [path.join(__dirname, giants ? 'giants-scene.js' : survey ? 'field-study.js' : 'battle-scene.js')], bundle: true, format: 'esm', write: false,
   }).outputFiles[0].text;
@@ -140,7 +143,7 @@ async function main() {
       for (let i = 0; i < frames*sub; i++) {
         const n=index++;
         const frame=await page.evaluate(args => window.capture(...args),
-          [(i || (preroll && !n)) && !formation ? null : zoom, false, i%sub, sub, !keep || keep.has(n)]);
+          [(i || (preroll && !n)) && !formation && zoom!=='valley' ? null : zoom, false, i%sub, sub, !keep || keep.has(n)]);
         if (errors.length) throw Error(errors.join('\n'));
         if(!frame)continue;
         const {stats,data}=frame;

@@ -41,6 +41,7 @@ const formationArmy = () => ({
   }))),
 });
 let battle, formation, focus, playing=false, drill, status, subject;
+let valleyStart;
 function cosmeticSeed(state) {
   // This review page has its own copy of Math.
   Math.random=()=>((state=(Math.imul(1664525,state)+1013904223)>>>0)/4294967296);
@@ -127,6 +128,19 @@ function frame(zoom,sample=0) {
   }
   else if (formation) view.focusOn(48, 46, zoom, true);
   else if (zoom === 'director') view.setDirector(true);
+  else if (zoom === 'valley') {
+    if(view.director)view.setDirector(false);
+    view.setTilt(true);
+    // Track the convoy across the sun. Keep the focus above its dust
+    // and use the normal camera collision and impact response.
+    const t=Math.max(0,Math.min(1,(battle.tick+sample-(valleyStart??=battle.tick))/72));
+    const slide=.5*(t+.5-.5*Math.cos(t*Math.PI));
+    view.cam.yaw=view.cam.tyaw=-1.03+.15*slide;
+    view.focusOn(41.5-3*slide,44+2*slide,7.4+1.2*slide,true);
+    view.lensHeight=2.35-.5*slide;
+    view.lowTake=1;
+    view.camAt[0]=NaN;
+  }
   else if (zoom) {
     view.setDirector(false);
     const [x,y]=focus ?? (zoom>5 ? [43,59] : [48,46]);
@@ -137,6 +151,7 @@ function frame(zoom,sample=0) {
 // rasterizing every lead-in tick. Leave capture timing free of this work.
 window.roll = (zoom, ticks) => {
   if(zoom==='director') { view.fit(true); view.setTilt(true); }
+  if(zoom==='valley')valleyStart=battle.tick+ticks;
   frame(zoom);
   const render = view.render;
   view.render = () => { view.syncCamera(); view.layer.flush(view.camera); };
