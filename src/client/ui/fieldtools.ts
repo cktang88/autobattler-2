@@ -8,7 +8,7 @@ import { TILT_SIN, flyHeight, hullHeight } from '../render/tilt.ts';
 import type { Battle } from '../../shared/sim/battle.ts';
 import type { SimUnit } from '../../shared/sim/types.ts';
 import { forwardY, placementUnitCenters } from '../../shared/grid.ts';
-import { stationOffsets } from '../../shared/sim/stations.ts';
+import { stationOffsets, stationStops } from '../../shared/sim/stations.ts';
 import { hullK } from '../../shared/mountgeo.ts';
 import { placementValue } from '../../shared/match.ts';
 import { MAX_LEVEL, fmtUnitPrice } from '../../shared/stats.ts';
@@ -144,29 +144,46 @@ export function placeTipAt(tip: HTMLElement, host: HTMLElement, at: { x: number;
 }
 
 // ---------- live unit (battle) ----------
+// The fitted airframe centre is fixed across a squad and its entire
+// flight. Only the clearance above cruise changes during a pass.
+const cruiseCenters = new WeakMap<Design,number>();
+function flightCenter(u:SimUnit):number {
+  let center = cruiseCenters.get(u.design);
+  if (center === undefined) {
+    center = stationStops(u.design)?.height ?? flyHeight(u.stats.size, u.design.mobility === 'jet') + .4;
+    cruiseCenters.set(u.design,center);
+  }
+  return center + (u.flightLift ?? 0);
+}
+
 /** the living sim unit drawn under the pointer (canvas CSS px), if any */
 export function liveUnitAt(view: BattleView, battle: Battle | null, px: number, rawY: number): SimUnit | null {
   if (!battle) return null;
   // the drawn hull: the sim's oriented box (hullK x footprint, body-scaled) plus a finger margin; long hulls are hit
-  // along their whole length. Tilted: a unit is drawn raised by its height (flyers by their altitude), so the
-  // pointer is also read on the plane of its top.
+  // along their whole length. On tilted ground units also probe the hull top.
   const probe = new Map<number, { x: number; y: number } | null>();
-  const at = (rise: number) => {
-    if (!probe.has(rise)) { try { probe.set(rise, view.screenToWorld(px, rawY + rise)); } catch { probe.set(rise, null); } }
-    return probe.get(rise)!;
+  const at = (rise: number, height: number) => {
+    // Share one projection per flight level. Keep its cache keys separate
+    // from the non-negative pixel offsets used on the ground.
+    const key = height ? -height : rise;
+    if (!probe.has(key)) { try { probe.set(key, view.screenToWorld(px, rawY + rise, height)); } catch { probe.set(key, null); } }
+    return probe.get(key)!;
   };
   let best: SimUnit | null = null, bd = Infinity;
   for (const u of battle.units) {
-    if (!u.alive) continue;
+    if (!u.alive || (best?.flying && !u.flying)) continue;
     const S = u.stats.size, hk = hullK(S), cs = Math.cos(u.angle), sn = Math.sin(u.angle);
-    const tops = view.tilted ? [0, Math.round((u.flying ? flyHeight(S, u.design.mobility === 'jet') : 0.6 * hullHeight(S)) * TILT_SIN * view.cam.k)] : [0];
+    // A high pass has appreciable parallax even directly overhead. Pick
+    // the airframe above the deck behind it, leaving its shadow unclaimed.
+    const height = u.flying ? flightCenter(u) : 0;
+    const tops = view.tilted && !u.flying ? [0, Math.round(.6 * hullHeight(S) * TILT_SIN * view.cam.k)] : [0];
     for (const rise of tops) {
-      const w = at(rise);
+      const w = at(rise,height);
       if (!w) continue;
       const dx = w.x - u.x, dy = w.y - u.y;
       const out = Math.hypot(Math.max(0, Math.abs(dx * cs + dy * sn) - hk * u.stats.fh), Math.max(0, Math.abs(dy * cs - dx * sn) - hk * u.stats.fw));
       const d = Math.hypot(dx, dy);
-      if (out < 0.3 && d < bd) { bd = d; best = u; }
+      if (out < 0.3 && ((u.flying && !best?.flying) || d < bd)) { bd = d; best = u; }
     }
   }
   return best;

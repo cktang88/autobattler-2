@@ -10,7 +10,8 @@ import { BattleDirector } from '../src/client/render3d/director.ts';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 import { UnitLayer } from '../src/client/render3d/units-adapter.ts';
 import { foundryEnabled, setFoundryEnabled } from '../src/client/foundry-mode.ts';
-import { PerspectiveCamera, Vector3 } from 'three';
+import { liveUnitAt } from '../src/client/ui/fieldtools.ts';
+import { PerspectiveCamera, Raycaster, Vector2, Vector3 } from 'three';
 
 const kit=(id:string,...slots:(string|null)[])=>({id,name:id,chassis:id,mobility:frameDrive(id),
   mounts:CHASSIS_BY_ID.get(id)!.mounts.map((_,i)=>slots[i]??null)});
@@ -142,4 +143,50 @@ test('the overhead camera sees the interpolated hull and hit box while the conta
   const contact=rig.tpl.pool[0]!.meshes[rig.tpl.isBlob.indexOf(true)];
   assert.equal(contact.count,1);
   assert.ok(Math.abs(contact.instanceMatrix.array[13]-.065)<1e-5);
+});
+
+test('picking separates a newly deployed jet from the deck beneath it above or below the lens',()=>{
+  const b=fight();
+  b.spawnBlock(1,1,titan,1,[{x:48,y:46}],60);
+  b.spawnBlock(0,2,kit('deltawing','empbomb'),1,[{x:48,y:48.8}]);
+  const [walker,jet]=b.units;
+  assert.ok(jet.flightLift!>10);
+  for(const tiltOn of [false,true]){
+    const camera=new PerspectiveCamera(32);
+    const cam={cx:48,cy:46,k:640/(tiltOn?38:21),minK:4,yaw:1.17};
+    const view=Object.assign(Object.create(FieldView3D.prototype),{
+      cam,camera,camAt:[],cssW:640,cssH:360,tiltOn,viewerSide:0,battle:b,
+      lowTake:tiltOn?1:0,lensHeight:8,minTakePitch:0,
+      ndc:new Vector2(),ray:new Raycaster(),v3:new Vector3(),
+    });
+    view.placeCamera();
+    const point=new Vector3(jet.x,jet.flightLift!+3.065,jet.y).project(camera);
+    assert.ok(Math.max(Math.abs(point.x),Math.abs(point.y))<1);
+    assert.equal(liveUnitAt(view,b,320*(1+point.x),180*(1-point.y))?.id,jet.id);
+    const floor=view.worldToScreen(jet.x,jet.y);
+    assert.equal(liveUnitAt(view,b,floor.x,floor.y)?.id,walker.id);
+  }
+});
+
+test('a squad shares its pick plane all the way back to ordinary cruise',()=>{
+  const b=fight();
+  b.spawnBlock(0,1,kit('deltawing','empbomb'),1,
+    Array.from({length:12},(_,i)=>({x:48+i*2,y:46})));
+  const camera=new PerspectiveCamera(32);
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    cam:{cx:48,cy:46,k:640/30,minK:4,yaw:.63},camera,camAt:[],cssW:640,cssH:360,
+    tiltOn:true,viewerSide:0,battle:b,lowTake:0,lensHeight:0,minTakePitch:0,
+    ndc:new Vector2(),ray:new Raycaster(),
+  });
+  view.placeCamera();
+  let probes=0;
+  const at=view.screenToWorld.bind(view);
+  view.screenToWorld=(...args:number[])=>{ probes++;return at(...args) };
+  for(const lift of [.12,.001,0,undefined]){
+    for(const u of b.units)u.flightLift=lift;
+    const point=new Vector3(48,3.065+(lift??0),46).project(camera);
+    probes=0;
+    assert.equal(liveUnitAt(view,b,320*(1+point.x),180*(1-point.y))?.id,0);
+    assert.equal(probes,1);
+  }
 });

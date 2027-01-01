@@ -978,12 +978,14 @@ export class FieldView3D implements BattleView {
     const v = this.v3.set(x, 0, y).project(this.camera);
     return { x: (v.x + 1) * 0.5 * this.cssW, y: (1 - v.y) * 0.5 * this.cssH };
   }
-  screenToWorld(px: number, py: number): { x: number; y: number } {
+  screenToWorld(px: number, py: number, height = 0): { x: number; y: number } {
     this.placeCamera();
     this.ndc.set((px / Math.max(1, this.cssW)) * 2 - 1, 1 - (py / Math.max(1, this.cssH)) * 2);
     this.ray.setFromCamera(this.ndc, this.camera);
     const o = this.ray.ray.origin, d = this.ray.ray.direction;
-    const t = d.y < -1e-6 ? Math.min(this.camera.far,-o.y / d.y) : this.camera.far;
+    // A low lens can be below a jet. Accept only forward intersections.
+    const distance = Math.abs(d.y) > 1e-6 ? (height-o.y) / d.y : Infinity;
+    const t = distance >= 0 ? Math.min(this.camera.far,distance) : this.camera.far;
     return { x: o.x + d.x * t, y: o.z + d.z * t };
   }
   scaleAt(x: number, y: number): { k: number; ay: number } {

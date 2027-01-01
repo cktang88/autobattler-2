@@ -38,7 +38,8 @@ export interface BattleView {
   zoomBy(f: number, screenX?: number, screenY?: number): void;
   /** world cells <-> canvas CSS px (ground plane) */
   worldToScreen(x: number, y: number): { x: number; y: number };
-  screenToWorld(px: number, py: number): { x: number; y: number };
+  /** Intersect the ground by default, or a horizontal plane at the supplied height in cells. */
+  screenToWorld(px: number, py: number, height?: number): { x: number; y: number };
   /** local ground scale at a world point: CSS px per cell across (k) and the vertical foreshortening (ay), varying with camera depth */
   scaleAt(x: number, y: number): { k: number; ay: number };
   /** auto camera: ease toward framing a world-space box (cells) */
