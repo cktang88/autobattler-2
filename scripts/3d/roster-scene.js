@@ -35,6 +35,18 @@ view.placeCamera = () => {
   if (!below) camera.position.y += lift;
   camera.updateMatrixWorld();
 };
+// The tactical camera normally aims at the board. In this overhead
+// inspection we have raised the camera by the height of the subject.
+// Keep the deck in the same atmospheric band throughout a climb.
+const sync=view.syncCamera.bind(view);
+view.syncCamera=()=>{
+  sync();
+  const fog=view.scene.fog;
+  if(!view.tiltOn && fog && lift>0) {
+    fog.near+=lift;
+    fog.far+=lift;
+  }
+};
 window.prepare = map => {
   const theme = MAPS.find(m=>m.id===map);
   if (!theme) throw Error('Unknown map ' + map);
