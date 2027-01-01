@@ -8,7 +8,8 @@ import type { BattleView } from '../render/view.ts';
 import { MAPS } from '../render/ground.ts';
 import { LocalDriver } from '../localdriver.ts';
 import { Battle } from '../../shared/sim/battle.ts';
-import { TICK_RATE, type BattleInput } from '../../shared/sim/types.ts';
+import type { BattleInput } from '../../shared/sim/types.ts';
+import { BattleClock } from '../battleClock.ts';
 import { DEPLOY_D, DEPLOY_W, MAX_SPACING, blockDims, blocksOverlap, hasSpacing, placementUnitCenters, type BlockShape } from '../../shared/grid.ts';
 import { computeStats } from '../../shared/stats.ts';
 import { STARTER_DESIGNS } from '../../shared/starters.ts';
@@ -214,12 +215,13 @@ export function menuScreen(app: App): Screen {
   let last = performance.now();
   let battle: Battle | null = null;
   let idle: BoardUnit[] = [];
-  let acc = 0;
+  const simClock = new BattleClock();
   let endTimer = 0;
   let seed = (Date.now() & 0xffff) + 1;
   let battleWorks = true;
 
   const newScene = () => {
+    simClock.stop();
     seed++;
     const input = demoInput(seed);
     idle = input ? boardUnits(input) : [];
@@ -228,14 +230,12 @@ export function menuScreen(app: App): Screen {
     try {
       battle = new Battle(input);
       view?.setDirector?.(true,true);
-      battle.step();
-      if (battle.done) { battleWorks = false; battle = null; } // sim not available yet → idle board only
+      if (view) simClock.play(battle,view,.8);
     } catch (e) {
       battleWorks = false;
       battle = null;
     }
     endTimer = 0;
-    acc = 0;
   };
 
   const frame = (now: number) => {
@@ -245,14 +245,7 @@ export function menuScreen(app: App): Screen {
     if (!view) return;
     try {
       if (battle) {
-        acc += dt * TICK_RATE * 0.8;
-        let n = 0;
-        while (acc >= 1 && !battle.done && n++ < 8) {
-          battle.step();
-          acc -= 1;
-          view.pushEvents(battle.events);
-        }
-        view.drawBattle(battle, dt);
+        view.drawBattle(battle, dt, simClock.sample());
         if (battle.done) {
           endTimer += dt;
           if (endTimer > 2.5) newScene();
@@ -262,6 +255,7 @@ export function menuScreen(app: App): Screen {
       }
     } catch (e) {
       console.warn('menu background', e);
+      simClock.stop();
       cancelAnimationFrame(raf);
     }
   };
@@ -273,6 +267,7 @@ export function menuScreen(app: App): Screen {
   // Keep the menu instantly interactive, including on low-power devices.
   async function toggleDemo() {
     if (view) {
+      simClock.stop();
       cancelAnimationFrame(raf);
       view.destroy();
       view = null;
@@ -303,6 +298,7 @@ export function menuScreen(app: App): Screen {
       demo.textContent = 'Close battle';
     } catch (error) {
       console.warn(error);
+      simClock.stop();
       view?.destroy();
       view = null;
       if (!gone) app.toast('Battle preview needs WebGL 2. Check hardware acceleration.','error');
@@ -315,6 +311,7 @@ export function menuScreen(app: App): Screen {
   return {
     el,
     destroy() {
+      simClock.stop();
       offSession();
       window.removeEventListener('keydown',onKey);
       gone = true;

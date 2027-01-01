@@ -1,6 +1,7 @@
 import { DT, type BattleEvent } from '../../shared/sim/types.ts'
+import {liveWindowTicks} from '../battleClock.ts'
 
-const MAX_LIVE_TICKS = 6
+const MAX_LIVE_TICKS = liveWindowTicks(4)
 
 /** One push per simulation tick, even when it has no events. Don't turn
  * a stalled frame into several seconds of simultaneous fire and sound. */

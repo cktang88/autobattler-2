@@ -67,6 +67,7 @@ import { drawnBore } from '../proto3d/weapons3d.ts';
 import { TEAM_PAL } from '../render/palette.ts';
 import { flyHeight } from '../render/tilt.ts';
 import type { BattleView } from '../render/view.ts';
+import type { Playback } from '../battleClock.ts';
 import { rockGeometry, buildTerrain, createRenderer, setSurfaceDetail, setupPost, setupStage, type Post, type Stage } from './units-adapter.ts';
 import { cripple, hullCharge, updateWreck, type WreckDamage } from './wreckPose.ts';
 import { WreckHardware } from './wreckHardware.ts';
@@ -784,9 +785,8 @@ export class FieldView3D implements BattleView {
   }
   private lastTick = -1;
   private sinceTick = 0;
-  /** render clock (in ticks), advances at the observed tick rate, eased toward one tick
-   *  behind the estimated sim time and clamped to the snapshot pair it interpolates (prevTick..curTick), so units move
-   *  by the same amount every frame at any speed and uneven ticks per frame don't judder */
+  /** Render one step behind the independent game clock to interpolate
+   * between known poses. Offline step-by-step captures estimate the phase. */
   private rt = 0;
   private tickRate = 1 / DT;
   private prevTick = 0;
@@ -808,6 +808,7 @@ export class FieldView3D implements BattleView {
   /** this frame's hull hit boxes by unit id (null: not drawn) */
   private boxes = new Map<number, HullBox | null>();
   private pending = new BattleQueue();
+  private pendingBattle?: Battle;
   private usePush = false;
   private time = 0;
   private altHeld = false;
@@ -1471,6 +1472,8 @@ export class FieldView3D implements BattleView {
     this.spin.clear(); this.clusterPts.length = 0;
     this.prevU.clear(); this.curU.clear(); this.prevP.clear(); this.curP.clear();
     this.pending = new BattleQueue();
+    this.pendingBattle=undefined;
+    this.usePush=false;
   }
   private releaseBoard(): void {
     for (const r of this.deployUsed) this.layer.release(r);
@@ -1539,16 +1542,26 @@ export class FieldView3D implements BattleView {
 
   /* --------------------------------------------------------------------------------------------- battle */
 
-  pushEvents(events: BattleEvent[]): void {
+  pushEvents(events: BattleEvent[], battle?: Battle): void {
+    // A new fight can start before the old fight's last draw. Never
+    // resolve an earlier casualty against a recycled unit number.
+    if (battle && this.pendingBattle!==battle) {
+      this.pending=new BattleQueue();
+      this.pendingBattle=battle;
+    }
     this.usePush = true;
     this.pending.push(events);
   }
 
   private reset(b: Battle): void {
-    // events pushed for this battle before its first draw (match.ts steps, pushes, then draws) belong to it
-    const pending = this.pending;
+    // The timer may have posted the opening volley before the first draw.
+    const pending = this.usePush && (!this.pendingBattle || this.pendingBattle===b) ? this.pending : null;
     this.clearBattle();
-    this.pending = pending;
+    if (pending) {
+      this.pending=pending;
+      this.pendingBattle=b;
+      this.usePush=true;
+    }
     this.selectionMarks.visible = false;
     this.battle = b;
     this.lastTick = -1;
@@ -1560,7 +1573,7 @@ export class FieldView3D implements BattleView {
     this.releaseBoard();
   }
 
-  drawBattle(battle: Battle, frameDt: number): void {
+  drawBattle(battle: Battle, frameDt: number, playback?: Playback): void {
     this.checkSize();
     const dt = clamp(frameDt, 0, 0.1);
     this._lastFrameDt = dt || 1 / 60;
@@ -1570,7 +1583,9 @@ export class FieldView3D implements BattleView {
     // a big jump (SKIP to the end) is shown as-is: units that died unseen leave their hulks
     let jump = false;
     const newTick = battle.tick !== this.lastTick;
-    const catchUp = newTick && battle.tick > 0 && (this.lastTick<0 || battle.tick-this.lastTick>(this.usePush?2:1));
+    const gap=battle.tick-Math.max(0,this.lastTick);
+    const keep=playback && gap<=playback.liveTicks ? playback.liveTicks : 2;
+    const catchUp = newTick && battle.tick > 0 && (this.lastTick<0 || gap>(this.usePush?keep:1));
     if (newTick) {
       this.fx.syncGroundFire(battle.groundFires);
       const n = battle.tick - this.lastTick;
@@ -1579,7 +1594,7 @@ export class FieldView3D implements BattleView {
       // ticks per second as observed by this view (speed x frame pacing), measured over >= 0.2 s windows; the time since
       // the previous snapshot includes this frame; long gaps (pause, background tab) say nothing about the rate
       const span = this.sinceTick + dt;
-      if (this.lastTick < 0 || jump || span >= 0.4) this.rateWin.n = this.rateWin.t = 0;
+      if (playback || this.lastTick < 0 || jump || span >= 0.4) this.rateWin.n = this.rateWin.t = 0;
       else if (span >= 0.05 && (n / span > this.tickRate * 1.7 || n / span < this.tickRate * 0.6)) {
         this.tickRate = clamp(n / span, 1, 600);
         this.rateWin.n = this.rateWin.t = 0;
@@ -1607,9 +1622,14 @@ export class FieldView3D implements BattleView {
       this.sinceTick = 0;
       if (!this.usePush) newTicks = battle.events;
     } else this.sinceTick += dt;
-    const target = this.curTick + this.sinceTick * this.tickRate - 1;
-    this.rt += dt * this.tickRate;
-    this.rt += (target - this.rt) * (1 - Math.exp(-dt * 3)); // ~0.05 a frame at 60 fps, the same pull at any frame rate
+    if (playback) {
+      this.tickRate=playback.rate;
+      this.rt=Math.max(this.rt,playback.time-1);
+    } else {
+      const target = this.curTick + this.sinceTick * this.tickRate - 1;
+      this.rt += dt * this.tickRate;
+      this.rt += (target - this.rt) * (1 - Math.exp(-dt * 3));
+    }
     this.rt = clamp(this.rt, this.prevTick, this.curTick);
     this.alpha = this.curTick > this.prevTick ? (this.rt - this.prevTick) / (this.curTick - this.prevTick) : 1;
     this.boxes.clear();
@@ -1635,7 +1655,7 @@ export class FieldView3D implements BattleView {
       if (!e.flying) this.toWreck(e.unit, v.rig, e.x, e.y, byId.get(e.unit)?.angle ?? 0, e.wreck, e.kind,
         true,0,undefined,surfaceCharge(MODULE_BY_ID.get(e.moduleId)));
       else { this.layer.release(v.rig); this.bu.delete(e.unit); }
-    });
+    },keep);
     if (events.length || this.closing?.size) {
       setActiveShake(this.shake);
       if(this.closing?.size)this.finishMotors(byId);

@@ -9,6 +9,7 @@ import type { MatchDriver } from '../driver.ts';
 import { LocalDriver, lastWatched, setLastWatched } from '../localdriver.ts';
 import { drawPartIcon, type PartKind, type BoardOverlay, type BoardUnit } from '../render/field.ts';
 import type { BattleView } from '../render/view.ts';
+import { BattleClock } from '../battleClock.ts';
 import { makeView } from '../render/viewfactory.ts';
 import { applyViewSettings, loadSettings } from '../storage.ts';
 import { Battle } from '../../shared/sim/battle.ts';
@@ -184,7 +185,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
       h('b', null, v.toLocaleString()),
       v > 0 && ranked.length > 1 ? h('em', null, rank === 1 ? 'top of army' : `#${rank} of ${ranked.length} blocks`) : null);
   };
-  let acc = 0;
+  const simClock = new BattleClock();
   let endTimer = 0;
   /** last round replayed on this screen */
   let watchedHere = 0;
@@ -353,11 +354,11 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
     foeBtn.setAttribute('aria-pressed', String(showFoe));
   }
   const infoEl = h('div.panel.info.hidden');
-  const speedBtns = BATTLE_SPEEDS.map((v) => h('button.small', { title: `${speedLabel(v)} speed`, onclick: () => { speed = v; paused = false; renderSpeed(); } }, speedLabel(v)));
+  const speedBtns = BATTLE_SPEEDS.map((v) => h('button.small', { title: `${speedLabel(v)} speed`, onclick: () => { speed = v; togglePause(false); } }, speedLabel(v)));
   const skipBtn = h('button.small', { onclick: () => skipBattle() }, 'Skip ▸▸');
   let paused = false;
   const pauseBtn = h('button.small.pause-btn', { title: 'Pause / resume (Space or P)', 'aria-label': 'Pause', onclick: () => togglePause() }, '❚❚');
-  function togglePause(on = !paused) { paused = on; renderSpeed(); }
+  function togglePause(on = !paused) { paused = on; simClock.setSpeed(on ? 0 : speed); renderSpeed(); }
   const speedbar = h('div.speedbar.hidden', null, pauseBtn, ...speedBtns, skipBtn);
   const overlayEl = h('div');
   const zoomBar = zoomButtons(view);
@@ -1563,7 +1564,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
 
   function startReplay(rec: RoundRecord) {
     replay = rec;
-    acc = 0;
+    simClock.stop();
     endTimer = 0;
     submitting = false;
     resetPending(); // the round already advanced; anything pending belonged to the resolved round
@@ -1576,10 +1577,12 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
     playMusic('battle');
     setPhase('battle');
     if (!battle) showResult();
+    else simClock.play(battle, view, speed);
   }
 
   function skipBattle() {
     if (phase !== 'battle') return;
+    simClock.stop();
     if (battle) {
       let n = 0;
       while (!battle.done && n++ < MAX_TICKS + 100) battle.step();
@@ -1736,17 +1739,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
     try {
       if ((phase === 'battle' || phase === 'result' || phase === 'over') && battle) {
         if (phase === 'battle') {
-          if (!paused) acc += dt * TICK_RATE * speed;
-          let n = 0;
-          // a time budget as well as a step cap: a heavy late-battle tick at 4x must slow the replay, not freeze frames
-          const t0 = performance.now();
-          while (acc >= 1 && !battle.done && n++ < 40 && performance.now() - t0 < 12) {
-            battle.step();
-            acc -= 1;
-            view.pushEvents?.(battle.events);
-          }
           updateBattleHud(battle);
-          if (acc > 4) acc = 4; // don't bank a backlog to burn through later
           if (battle.done) {
             endTimer += dt;
             if (endTimer > 1.2) showResult();
@@ -1754,7 +1747,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
         }
         clearRings(); // first: a slow (3D) or throwing drawBattle must not leave deploy rings up
         if (phase === 'battle') autoCam.update(battle, dt);
-        view.drawBattle(battle, dt);
+        view.drawBattle(battle, dt, simClock.sample());
         refreshLiveTip(dt);
       } else {
         let hov: BoardOverlay['hover'] = null;
@@ -1800,6 +1793,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
     el,
     destroy() {
       destroyed = true;
+      simClock.stop();
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener('resize', onResize);

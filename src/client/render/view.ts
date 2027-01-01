@@ -1,6 +1,7 @@
 // BattleView: the minimal surface that match.ts / menu.ts use of a battlefield renderer.
 
 import type { Battle } from '../../shared/sim/battle.ts';
+import type { Playback } from '../battleClock.ts';
 import type { BattleEvent } from '../../shared/sim/types.ts';
 import type { Side } from '../../shared/types.ts';
 import type { BoardOverlay, BoardUnit } from './field.ts';
@@ -51,8 +52,8 @@ export interface BattleView {
   /** glide the camera to centre on a world point (cells), keeping zoom and turn */
   centerOn(x: number, y: number): void;
   /** queue a sim step's events (call after EVERY battle.step()) */
-  pushEvents(events: BattleEvent[]): void;
+  pushEvents(events: BattleEvent[], battle?: Battle): void;
   drawBoard(units: BoardUnit[], overlay: BoardOverlay, time: number): void;
-  drawBattle(battle: Battle, frameDt: number): void;
+  drawBattle(battle: Battle, frameDt: number, playback?: Playback): void;
   destroy(): void;
 }

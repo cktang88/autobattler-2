@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {BattleQueue} from '../src/client/render3d/battleQueue.ts'
+import {liveWindowTicks} from '../src/client/battleClock.ts'
 import {installation,rangeTarget} from '../scripts/3d/arsenal.ts'
 import {Battle} from '../src/shared/sim/battle.ts'
 import type {BattleEvent} from '../src/shared/sim/types.ts'
@@ -33,7 +34,7 @@ test('catch-up spends elapsed ticks from persistent fields without mutating the 
   assert.equal(cloud.duration,1)
 })
 
-test('steady 5 FPS delivers every trigger once at all four phases of a 20 Hz firing range',()=>{
+test('steady 5 FPS delivers every trigger once at every phase, including accelerated play',()=>{
   // A 44-tick reload and a 112-tick reload can both fall permanently
   // in the first half of every frame when the display samples four ticks.
   for(const id of ['cannon','sniper','mg','annihilator']){
@@ -47,19 +48,19 @@ test('steady 5 FPS delivers every trigger once at all four phases of a 20 Hz fir
     }
     const expected=ticks.flat()
     assert.ok(expected.filter(e=>e.t==='fire').length>=2,id)
-    for(let phase=0;phase<4;phase++){
+    for(const stride of [4,8,16])for(let phase=0;phase<stride;phase++){
       const q=new BattleQueue(), delivered:BattleEvent[]=[]
       for(let i=0;i<ticks.length;i++){
         q.push(ticks[i])
-        if((i+1)%4===phase||i===ticks.length-1)delivered.push(...q.drain(()=>assert.fail(),4))
+        if((i+1)%stride===phase||i===ticks.length-1)delivered.push(...q.drain(()=>assert.fail(),liveWindowTicks(stride/4)))
       }
-      assert.deepEqual(delivered,expected,id+' phase '+phase)
+      assert.deepEqual(delivered,expected,id+' phase '+phase+' / '+stride)
     }
   }
 })
 
 test('a five-second gap limits playback and ages fields even when the live window changes',()=>{
-  for(const [liveTicks,count] of [[undefined,2],[4,4],[100,6]] as const){
+  for(const [liveTicks,count] of [[undefined,2],[4,4],[6,6],[100,24]] as const){
     const q=new BattleQueue(),old:BattleEvent[]=[]
     const cloud:BattleEvent={t:'smoke',x:0,y:0,radius:3,duration:6}
     for(let i=1;i<=100;i++){
@@ -69,7 +70,7 @@ test('a five-second gap limits playback and ages fields even when the live windo
     const events=q.drain(e=>old.push(e),liveTicks)
     assert.deepEqual(events.filter(e=>e.t==='fire').map(e=>e.unit),Array.from({length:count},(_,i)=>101-count+i))
     assert.deepEqual(old,[{...cloud,duration:6-99*.05},...(count<6?[{...cloud,duration:5.75}]:[])])
-    assert.equal(events.includes(cloud),count===6)
+    assert.equal(events.includes(cloud),count>=6)
     assert.deepEqual(q.drain(()=>assert.fail(),6),[])
   }
 })

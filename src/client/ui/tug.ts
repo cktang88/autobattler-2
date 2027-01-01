@@ -12,6 +12,7 @@ import {
 } from '../net.ts';
 import { makeView } from '../render/viewfactory.ts';
 import type { BattleView } from '../render/view.ts';
+import { BattleClock } from '../battleClock.ts';
 import { applyViewSettings, loadSettings } from '../storage.ts';
 import { openModal, paintWhenLaidOut, ringsOf, sizeLabel } from './match-ui.ts';
 import { designInfo } from './deckstats.ts';
@@ -354,13 +355,20 @@ export const tugMatchScreen: ScreenFn<{ name: 'tugmatch'; launch: TugLaunch }> =
   const incomeBtn = h('button.tug-eco', { onclick: () => send({ t: 'income' }) });
   const tierBtn = h('button.tug-eco', { onclick: () => send({ t: 'tier' }) });
   const gunBtn = h('button.tug-eco.tug-gunbtn', { title: 'Buy a better gun for your castle (G)', onclick: () => openGunShop() });
+  const simClock = new BattleClock();
   let speed = 1, paused = false;
   const speedBtns = ai ? h('div.row.tug-speed', null,
     ...([0, 1, 2, 4] as const).map((s) => h('button.small', {
       'data-s': String(s),
-      onclick: () => { sfx('click'); if (s === 0) paused = !paused; else { speed = s; paused = false; } renderSpeed(); },
+      onclick: () => { sfx('click'); setSpeed(s); },
     }, s === 0 ? '❚❚' : `${s}×`)),
   ) : null;
+  const setSpeed = (s:number) => {
+    if (s===0) paused=!paused;
+    else { speed=s; paused=false; }
+    simClock.setSpeed(paused ? 0 : speed);
+    renderSpeed();
+  };
   const renderSpeed = () => speedBtns?.querySelectorAll('button').forEach((b) => {
     const s = Number((b as HTMLElement).dataset.s);
     b.classList.toggle('on', s === 0 ? paused : !paused && speed === s);
@@ -783,7 +791,7 @@ export const tugMatchScreen: ScreenFn<{ name: 'tugmatch'; launch: TugLaunch }> =
     else if (e.key === 'i' || e.key === 'I') send({ t: 'income' });
     else if (e.key === 'u' || e.key === 'U') send({ t: 'tier' });
     else if (e.key === 'g' || e.key === 'G') openGunShop();
-    else if (e.key === ' ' && ai) { paused = !paused; renderSpeed(); e.preventDefault(); }
+    else if (e.key === ' ' && ai) { setSpeed(0); e.preventDefault(); }
   };
   window.addEventListener('keydown', onKey);
   // while a squad card is picked Shift + wheel sets its spacing (captured before the camera's wheel zoom sees it);
@@ -1077,7 +1085,7 @@ export const tugMatchScreen: ScreenFn<{ name: 'tugmatch'; launch: TugLaunch }> =
   void pollLoop();
 
   // ---- main loop ----
-  let raf = 0, last = performance.now(), acc = 0, hudT = 0, ended = false;
+  let raf = 0, last = performance.now(), hudT = 0, ended = false;
   view.fit(true);
   const fps = createFpsMeter(fieldwrap);
   // ---- auto camera (phone and desktop): the view shows only part of the long field, so the view follows the fighting by itself; picking a
@@ -1347,40 +1355,34 @@ export const tugMatchScreen: ScreenFn<{ name: 'tugmatch'; launch: TugLaunch }> =
     view.frameWorldBox(cam[0] - hw, cam[1] - hh, cam[0] + hw, cam[1] + hh);
   };
 
+  const events=()=>view.pushEvents(g.battle.events,g.battle);
+  if (net) {
+    // Never predict a purchase. The server sets the last complete order
+    // tick and playback trails the estimated network clock by one tick.
+    simClock.start(g,()=>{
+      nextOrder=advance(g,orders,nextOrder,g.tick+1,events);
+    },1,now=>Math.min(frontier,clockTick+(now-clockAt)/MS_PER_TICK-1));
+  } else {
+    simClock.start(g,()=>{
+      for (const c of ai!.think(g)) applyLocal(1,c);
+      g.step();
+      events();
+    });
+  }
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
     fps.tick(now);
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     try {
-      if (!g.done) {
-        if (net) {
-          const target = Math.min(frontier, Math.floor(clockTick + (now - clockAt) / MS_PER_TICK) - 1);
-          if (target > g.tick) {
-            // catch up quickly after a stall, but never more than a burst of ticks per frame
-            nextOrder = advance(g, orders, nextOrder, Math.min(target, g.tick + 30), () => view.pushEvents(g.battle.events));
-          }
-        } else if (!paused) {
-          acc += dt * TICK_RATE * speed;
-          let n = 0;
-          const t0 = performance.now(); // time budget: a heavy tick must slow the game, not freeze frames
-          while (acc >= 1 && !g.done && n++ < 40 && performance.now() - t0 < 12) {
-            for (const c of ai!.think(g)) applyLocal(1, c);
-            g.step();
-            view.pushEvents(g.battle.events);
-            acc -= 1;
-          }
-          if (acc > 4) acc = 4;
-        }
-      }
       updateCam(now, dt);
-      view.drawBattle(g.battle, dt);
+      view.drawBattle(g.battle, dt, simClock.sample());
       drawOverlay();
       refreshTip(dt);
     } catch (e) { console.error('[tug] frame failed', e); }
     hudT -= dt;
     if (hudT <= 0) { hudT = 0.1; renderHud(); }
-    if (!ended && (g.done || finishedByServer !== null)) { ended = true; void showEnd(); }
+    if (!ended && (g.done || finishedByServer !== null)) { ended = true; simClock.stop(); void showEnd(); }
   };
   raf = requestAnimationFrame(frame);
 
@@ -1437,6 +1439,7 @@ export const tugMatchScreen: ScreenFn<{ name: 'tugmatch'; launch: TugLaunch }> =
       hideCardSheet(); hideCardHover(); hideTip();
       setField(STANDARD_FIELD); // TugGame switched to the tug field; every other screen plays on the standard one
       abort.abort();
+      simClock.stop();
       cancelAnimationFrame(raf);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('resize', onResize);

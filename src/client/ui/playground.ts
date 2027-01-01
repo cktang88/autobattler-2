@@ -12,6 +12,7 @@ import { playMusic, sfx } from '../audio.ts';
 import { allDesigns, isStandard, stripStandard } from '../collection.ts';
 import type { BoardOverlay, BoardUnit } from '../render/field.ts';
 import type { BattleView } from '../render/view.ts';
+import { BattleClock } from '../battleClock.ts';
 import { makeView } from '../render/viewfactory.ts';
 import { MAPS } from '../render/ground.ts';
 import { BATTLE_SPEEDS, applyViewSettings, loadSettings, speedLabel } from '../storage.ts';
@@ -142,7 +143,8 @@ export function playgroundScreen(app: App): Screen {
   let fought: [Placement[], Placement[]] = [[], []];
   let runNo = 0;
   let seed = randomSeed();
-  let acc = 0, endTimer = 0, paused = false;
+  const simClock = new BattleClock();
+  let endTimer = 0, paused = false;
 
   // ---------- rules ----------
   function capUse(sd: Side, skipUid = -1) {
@@ -273,9 +275,9 @@ export function playgroundScreen(app: App): Screen {
     redBtn.setAttribute('aria-pressed', String(showRed));
   }
   const infoEl = h('div.panel.info.hidden');
-  const speedBtns = BATTLE_SPEEDS.map((v) => h('button.small', { title: `${speedLabel(v)} speed`, onclick: () => { speed = v; paused = false; renderSpeed(); } }, speedLabel(v)));
+  const speedBtns = BATTLE_SPEEDS.map((v) => h('button.small', { title: `${speedLabel(v)} speed`, onclick: () => { speed = v; togglePause(false); } }, speedLabel(v)));
   const pauseBtn = h('button.small.pause-btn', { title: 'Pause / resume (Space or P)', 'aria-label': 'Pause', onclick: () => togglePause() }, '❚❚');
-  function togglePause(on = !paused) { paused = on; renderSpeed(); }
+  function togglePause(on = !paused) { paused = on; simClock.setSpeed(on ? 0 : speed); renderSpeed(); }
   const skipBtn = h('button.small', { title: 'Skip to the end (Enter)', onclick: () => skipBattle() }, 'Skip ▸▸');
   const stopBtn = h('button.small', { title: 'Stop and go back to editing (Esc)', onclick: () => backToEdit() }, 'Edit');
   const speedbar = h('div.speedbar.hidden', null, stopBtn, pauseBtn, ...speedBtns, skipBtn);
@@ -1233,7 +1235,7 @@ export function playgroundScreen(app: App): Screen {
       return;
     }
     runNo++;
-    acc = 0; endTimer = 0; paused = false;
+    endTimer = 0; paused = false;
     selCard = -1; sel = null; multi = []; escortPick = null; hover = null; hoverUnit = null;
     boxSel = null; drawBox();
     hideTip();
@@ -1244,9 +1246,11 @@ export function playgroundScreen(app: App): Screen {
     try { view.fit(); } catch { /* */ }
     autoCam.start(loadSettings().autoCam !== false);
     renderAll();
+    simClock.play(battle, view, speed);
   }
   function skipBattle() {
     if (phase !== 'battle' || !battle) return;
+    simClock.stop();
     let n = 0;
     while (!battle.done && n++ < MAX_TICKS + 100) battle.step();
     showResult();
@@ -1260,6 +1264,7 @@ export function playgroundScreen(app: App): Screen {
   }
   function backToEdit() {
     if (phase === 'edit') return;
+    simClock.stop();
     phase = 'edit';
     battle = null;
     hideTip();
@@ -1355,19 +1360,13 @@ export function playgroundScreen(app: App): Screen {
     try {
       if (phase !== 'edit' && battle) {
         if (phase === 'battle') {
-          if (!paused) acc += dt * TICK_RATE * speed;
-          let n = 0;
-          // a time budget as well as a step cap: a heavy late-battle tick at 4x must slow the replay, not freeze frames
-          const t0 = performance.now();
-          while (acc >= 1 && !battle.done && n++ < 40 && performance.now() - t0 < 12) { battle.step(); acc -= 1; view.pushEvents(battle.events); }
-          if (acc > 4) acc = 4; // don't bank a backlog to burn through later
           if (battle.done) { endTimer += dt; if (endTimer > 1.2) showResult(); }
           topT += dt;
           if (topT > 0.25) { topT = 0; renderTop(); }
         }
         rings.clear(); // first: a slow (3D) or throwing drawBattle must not leave edit rings up
         if (phase === 'battle') autoCam.update(battle, dt);
-        view.drawBattle(battle, dt);
+        view.drawBattle(battle, dt, simClock.sample());
         refreshLiveTip(dt);
       } else {
         view.drawBoard(boardUnits(), { showZone: true, hover: outline() }, now / 1000);
@@ -1401,6 +1400,7 @@ export function playgroundScreen(app: App): Screen {
     el,
     destroy() {
       gone = true;
+      simClock.stop();
       cancelAnimationFrame(raf);
       ro.disconnect();
       window.removeEventListener('resize', onResize);
