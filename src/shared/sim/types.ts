@@ -141,7 +141,7 @@ export interface SimUnit {
   odometer: number;
   /** 0..1 height while leaping (jump legs); 0 otherwise */
   leap: number;
-  /** Extra height in field cells while flying over a tall hull. */
+  /** Clearance above nominal flight height, including low-mounted ordnance. */
   flightLift?: number;
   mounts: MountState[];
   /** recent damage taken, 0..1 decaying (hit flash) */

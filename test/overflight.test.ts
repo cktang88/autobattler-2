@@ -75,6 +75,46 @@ test('the approach covers both armies and descends smoothly after a cluster disa
   assert.equal(prev,0);
 });
 
+test('rotors and ventral gravlift guns clear friendly and enemy armor at full bank',()=>{
+  // Maximum underside below the rig origin measured on 70 armed fits,
+  // including an Avenger at its lower stop. Clear a .78-cell crest plus bob.
+  const craft=[
+    [kit('drone','twinmg'),.347], [kit('gunship','rockets','rockets'),.931],
+    [kit('heavyheli','rockets','rockets'),1.37], [kit('carrier','avenger','flak'),2.366],
+    [kit('dreadnought','avenger','heavyflak','heavyflak'),2.805], [kit('bomberhull','firebomb','firebomb'),1.346],
+  ] as const;
+  for(const [airframe,drop] of craft){
+    const b=fight();
+    b.spawnBlock(0,1,airframe,1,[{x:10,y:46}]);
+    const u=b.units[0], path=b['overflight'], cruise=u.flightLift??0;
+    const keel=()=>flyHeight(u.stats.size)+.4+(u.flightLift??0)-drop-.05-.78;
+    assert.ok(keel()>0,airframe.id+' starts below grade');
+    b.spawnBlock(0,2,kit('goliath','avenger','cannon'),1,[{x:28,y:46}]);
+    b.spawnBlock(1,3,titan,1,[{x:69,y:46}]);
+    let prev=cruise;
+    for(let n=0;n<=340;n++){
+      u.x=10+n*.25;
+      path.update();
+      const h=u.flightLift??0;
+      assert.ok(Math.abs(h-prev)<.26,airframe.id+' stepped');
+      if(Math.abs(28-u.x)<=3.8)assert.ok(keel()>2.7,airframe.id+' struck Goliath');
+      if(Math.abs(69-u.x)<=7)assert.ok(keel()>12.3,airframe.id+' struck Titan');
+      prev=h;
+    }
+    b.units[2].alive=false;
+    for(let i=0;i<80;i++)path.update();
+    assert.ok(Math.abs((u.flightLift??0)-cruise)<1e-7);
+  }
+});
+
+test('Hornets clear a rising artillery barrel even away from giants',()=>{
+  const b=fight();
+  b.spawnBlock(1,1,kit('longarm','howitzer'),1,[{x:48,y:43}]);
+  b.spawnBlock(0,2,kit('drone','twinmg'),1,[{x:50,y:43}]);
+  const u=b.units[1];
+  assert.ok(flyHeight(1)+.4+u.flightLift!-.35-.05 > 3.22+.78);
+});
+
 test('a flak mount reacquires after an overhead bombing run while the aircraft returns fire',()=>{
   const b=fight();
   b.spawnBlock(0,1,kit('strategic','cannon',null,'bombs'),3,[{x:48,y:63.5}]);

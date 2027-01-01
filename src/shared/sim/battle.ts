@@ -909,7 +909,7 @@ export class Battle {
       if (I.jammer > 0) this.jammers.push(I);
       if (I.pdRange > 0) this.pds.push(I);
       if (I.isStatic) this.staticOn[I.u.side] = true;
-      this.overflight.add(I.u,I.u.flying && I.wpns.some(w=>w?.bomb));
+      this.overflight.add(I.u);
       this.radA[i] = I.radius;
       this.snapB[i] = I.bound;
       this.sepQ[i] = Math.max(I.bound, I.radius);
