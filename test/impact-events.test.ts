@@ -119,7 +119,7 @@ test('the pressure wave around a direct hit does not confer the projectile on a 
   add(1,'scout',['mg'],49,46,3,1.05);
   for (let i=0;i<100;i++) {
     b.step();
-    const hits=b.events.filter(e=>e.t==='hit' && e.moduleId==='concussion');
+    const hits=b.events.filter(e=>e.t==='hit').filter(e=>e.moduleId==='concussion');
     if (hits.length<2) continue;
     assert.equal(hits.filter(h=>!h.indirect).length,1);
     for (const h of hits.filter(h=>h.indirect)) {
