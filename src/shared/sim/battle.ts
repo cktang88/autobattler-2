@@ -634,6 +634,7 @@ function deathKindOf(moduleId: string): [DeathKind, number] {
 }
 
 type HitEvent = Extract<BattleEvent, { t: 'hit' }>;
+type Transmission = NonNullable<MountState['transmission']>;
 interface Proj extends SimProjectile {
   /** proximity fuse (flak): bursts as soon as an enemy aircraft is within this many cells of the shell (0 = none) */
   prox?: number;
@@ -723,6 +724,7 @@ export class Battle {
   projectiles: SimProjectile[] = [];
   /** events produced by the most recent step() only */
   events: BattleEvent[] = [];
+  private transmitting = new Map<MountState, SimUnit>();
 
   private rng: Rng;
   private blockCount = 0;
@@ -1280,6 +1282,7 @@ export class Battle {
 
     this.tick++;
     this.checkEnd();
+    if (this.transmitting.size) this.retireRays();
   }
 
   // ---------------------------------------------------------------- visibility + support systems
@@ -1492,6 +1495,7 @@ export class Battle {
     u.stats = { ...u.stats, armor: old.stats.armor };
     old.alive = false;
     old.moving = false;
+    if (this.transmitting.size) this.retireRays();
     for (const s of [0, 1] as Side[]) if (this.cores[s] === id) this.cores[s] = nid;
     this.rebuildHash();
     return nid;
@@ -2177,6 +2181,7 @@ export class Battle {
       const onTarget = !busy && !w.masked && (w.bomb
         ? !!t && (Math.abs(angDiff(u.angle, want)) < BOMB_CONE || Math.hypot(t.x - u.x, t.y - u.y) < 1.5)
         : laid);
+      if (m.transmission && (!onTarget || t?.id !== m.transmission.target || I.leapT >= 0)) m.transmission = undefined;
       if (m.focus !== undefined) {
         if (!onTarget || !t || t.id !== w.rampT || I.leapT >= 0) m.focus = undefined;
         else m.focus = Math.min(1, (this.tick - w.rampStart) / (RAMP_TIME * TICK_RATE));
@@ -2376,6 +2381,31 @@ export class Battle {
 
 
   // ---------------------------------------------------------------- firing
+
+  /** Preserve just the live optical path for a camera joining mid-shot.
+   * Keep the original events, including upgrades and shield interception.
+   * A view restoring this sample must not issue a new trigger or hit. */
+  private transmit(u: SimUnit, mi: number, target: number, beam: Transmission['beam'], rail?: Transmission['rail']) {
+    const m = u.mounts[mi], prev = m.transmission, tick = this.tick + 1;
+    if (!prev) this.transmitting.set(m, u);
+    m.transmission = { target, start: prev?.target === target ? prev.start : tick, tick, beam };
+    if (rail) m.transmission.rail = rail;
+  }
+
+  /** Later weapons and projectiles can interrupt a gun that already
+   * stepped. Retire those paths in the same snapshot. A ready gun
+   * holding fire has also stopped, even if it kept the same target. */
+  private retireRays() {
+    for (const [m, u] of this.transmitting) {
+      const ray = m.transmission;
+      if (!ray || this.done || !u.alive || u.stun > 0 || u.disarm > 0 ||
+          ray.target !== m.target || !this.units[ray.target].alive ||
+          (m.cooldown <= 1e-9 && ray.tick !== this.tick)) {
+        m.transmission = undefined;
+        this.transmitting.delete(m);
+      }
+    }
+  }
 
   private fire(I: Internal, mi: number, w: Wpn, t: SimUnit | null, ax: number, ay: number, salvoK = 0, salvoN = 1): void {
     this.curSrc = this.dmgSrc = I.u.id;
@@ -2578,6 +2608,10 @@ export class Battle {
       beam.energy = raw + t.maxHp * pct;
       const hit = this.damage(t, beam.energy, ap, airBonus, u.side, def.id, t.x, t.y, fx, lm, mx, my, cls);
       if (hit?.shieldHit) beam.shieldHit = true;
+      if ((def.cooldown ?? 1) <= .26) {
+        if (hit) this.transmit(u, mi, t.id, beam);
+        else m.transmission = undefined;
+      }
       if (def.split && def.split > 1) {
         // A nearby contact can be ahead of the trunnion yet behind the
         // end of the optical path. Measure from the actual split.
@@ -2624,7 +2658,7 @@ export class Battle {
       return;
     }
     if (kind === 'rail') {
-      this.rail(u, w, aim, raw, ap, airBonus, mx, my, fx, lm, mi, t?.id, reach);
+      this.rail(u, w, aim, raw, ap, airBonus, mx, my, fx, lm, mi, t?.id, reach, fire);
       return;
     }
     if (kind === 'none') return;
@@ -2779,7 +2813,9 @@ export class Battle {
     this.events.push({ t: 'chain', moduleId: w.def.id, points: pts, side: u.side, unit: u.id, mount: mi, aimHeight:u.mounts[mi]?.aimHeight });
   }
 
-  private rail(u: SimUnit, w: Wpn, aim: number, raw: number, ap: number, airBonus: number, mx: number, my: number, fx: ModuleDef | null, lm: number, mi: number, target:number|undefined, reach:number): void {
+  private rail(u: SimUnit, w: Wpn, aim: number, raw: number, ap: number, airBonus: number, mx: number, my: number,
+               fx: ModuleDef | null, lm: number, mi: number, target: number | undefined, reach: number,
+               shot?: Extract<BattleEvent, { t: 'fire' }>): void {
     const c = Math.cos(aim), s = Math.sin(aim);
     // reaches as far as a held target may be (range * RANGE_KEEP, to the target's footprint, like inRange): measured to
     // the centre, a big hull whose edge is in range sat beyond the slug and every shot missed
@@ -2839,13 +2875,23 @@ export class Battle {
       }
       hits.length=count;
     }
+    const crossings: HitEvent[] | undefined = shot && (w.def.cooldown ?? 1) <= .26 ? [] : undefined;
     let k = 1;
     for (const h of hits) {
       const o = units[h.j];
-      this.damage(o, raw * k, ap, airBonus, u.side, w.def.id, o.x, o.y, fx, lm, mx, my, w.cls);
+      const hit = this.damage(o, raw * k, ap, airBonus, u.side, w.def.id, o.x, o.y, fx, lm, mx, my, w.cls);
+      if (hit && crossings) crossings.push(hit);
       k *= keep;
     }
-    this.events.push({ t: 'beam', moduleId: w.def.id, energy:raw, x1: mx, y1: my, x2: mx+c*visible, y2: my+s*visible, side: u.side, unit: u.id, mount: mi, aimHeight:u.mounts[mi]?.aimHeight });
+    const beam: Transmission['beam'] = { t: 'beam', moduleId: w.def.id, energy:raw, x1: mx, y1: my, x2: mx+c*visible, y2: my+s*visible, side: u.side, unit: u.id, mount: mi, aimHeight:u.mounts[mi]?.aimHeight };
+    this.events.push(beam);
+    if (crossings && shot) {
+      // A crossing in front of the intended contact cannot inherit a
+      // continuous lock when the primary falls outside the rail window.
+      if (target !== undefined && crossings.some(hit => hit.unit === target))
+        this.transmit(u, mi, target, beam, { shot, hits: crossings });
+      else u.mounts[mi].transmission = undefined;
+    }
   }
 
   private updateHeal(I: Internal, w: Wpn, m: MountState): void {

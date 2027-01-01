@@ -53,6 +53,19 @@ export interface MountState {
   aimHeight?: number;
   /** Continuous cutting channel on target. Absent while the beam is off. */
   focus?: number;
+  /** Visual snapshot between damage samples. Both ticks use Battle.tick
+   * after step(). The last emitted energy belongs to beam.focus, while
+   * the mount's focus can keep rising between samples. */
+  transmission?: {
+    target: number;
+    start: number;
+    tick: number;
+    beam: Extract<BattleEvent, { t: 'beam' }>;
+    rail?: {
+      shot: Extract<BattleEvent, { t: 'fire' }>;
+      hits: Extract<BattleEvent, { t: 'hit' }>[];
+    };
+  };
   /** seconds until it can fire again */
   cooldown: number;
   /** 0..1 visual recoil / muzzle flash, decays after firing */
