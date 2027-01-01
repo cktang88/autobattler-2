@@ -45,6 +45,8 @@ To check the full roster, sample ticks 18, 32 and 46. The first frame renders on
 
 The live armor material has room for one localized reflection per vehicle. A cutter scar owns that channel when present. The separate fire, sparks, arcs and mist still run at their own contact points. Distant formations skip triangle searches. Check detailed attachments again when zooming in.
 
+The [crossfire comparison](../screenshots/crossfire.mp4) uses the [previous renderer](https://github.com/cktang88/autobattler-2/commit/06b6f923) on the left. The two five-second takes put four flamer Scouts, two machine guns, a Slow Beam and a Focus Laser around a moving Titan and then a Matriarch. All 200 frame pairs match on unit positions, health, status timers, event IDs and camera transforms. Check the feet [at 3.2 seconds](../screenshots/crossfire.jpg).
+
 ## Mounts and motion
 
 - [x] **Viper, Drone and Striker**. [The production mounts](https://github.com/cktang88/autobattler-2/commit/8588d086) supersede the archived [Drone](drone.patch) and [Striker](striker.patch) drafts. Keep those for historical comparison only. Use `test/viper-mount.test.ts`, `test/flight-yokes.test.ts` and `test/light-forks.test.ts` for the working yokes, feeds and braces.

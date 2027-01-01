@@ -56,6 +56,14 @@ On the left, one light flamer used to engulf the entire Titan. On the right, wat
 
 The clip uses the battle renderer on Sea Bastion. The Titan is unarmed and the Torchbug stops firing after a single burst. The last ground hazard expires at 3.8 seconds. The knee stops taking burn damage at 8.4 seconds.
 
+### Crossfire
+
+[![Four flame jets, two machine guns and two beams striking a Titan from different sides. The right panel shows the individual contacts.](docs/screenshots/crossfire.jpg)](docs/screenshots/crossfire.mp4)
+
+[Watch the side-by-side replay](docs/screenshots/crossfire.mp4) · [Inspect the legs at full size](docs/screenshots/crossfire.jpg)
+
+Four Torchbugs surround an unarmed Titan, then repeat the attack on a Matriarch. Watch the separate fires stay on the moving joints while the two beams track their own plates. The strongest active burn sets the damage. Both panels use the same camera and simulation ticks.
+
 ### Where the shot lands
 
 [![A Giant's track takes a stun bolt and a Titan's shield deflects a round. The updated effects are on the right.](docs/screenshots/status-contacts.jpg)](docs/screenshots/status-contacts.mp4)
