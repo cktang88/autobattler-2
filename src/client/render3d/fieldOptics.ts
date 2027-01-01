@@ -70,10 +70,13 @@ vec3 fieldPath(float id, vec3 dye, float x, float y, float age, float seed,
     // Cryogenic disruptor. Wisps shear from a narrow blue-white spine.
     float flow=drift*1.76-age*13.;
     float vapor=sin(flow)*sin(1.79*flow+seed+age*6.);
-    float side=1.47+.82*vapor;
-    float mist=gauss((y-1.17*vapor)*.52);
+    float side=1.93+1.17*vapor;
+    float mist=gauss((y-1.9*vapor)*.39);
     float splinter=gauss((r-side)/width)*smoothstep(-.38,.61,vapor);
-    light=white*core*.92+dye*(.22*mist*haze+.49*splinter*detail);
+    vec3 ice=mix(dye,vec3(.48,1.,1.),macro*.76);
+    float edge=gauss((y+3.12*vapor)*.56)*(.33+.31*sin(flow*.68));
+    light=ice*core*1.06+dye*(.34*mist*haze+.52*splinter*detail);
+    light+=white*(.08*core+.23*edge*envelope*detail*haze);
   }else if(id==10.){
     // The returning edge of the vapour is uneven, brighter downstream
     // where the spray picks up fragments from the attacked coating.

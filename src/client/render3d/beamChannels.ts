@@ -248,10 +248,15 @@ const fragment = /* glsl */ `
         light+=vHalo*mix(vapor,dye,.62)*vPower.y*(sheath*.29+veil*.122*scatter);
         if(vPower.w<=0.)light*=1.-smoothstep(.85,1.,x);
       }
-      // A diffraction pair on prism paths. Separate the lobes only when
-      // the projected beam is wide enough to resolve them.
-      if (family == 5.) light += mix(vec3(.18,.5,1.),vec3(.64,.3,1.),step(0.,y))
-                              * gauss(abs(y)-2.2)*power*.32*coverage;
+      // A prism throws a colour fringe on either side of a white pulse.
+      // Merge the two orders into a violet afterimage at tactical zoom.
+      if (family == 5.) {
+        float spread=(.87+1.54*smoothstep(.0,.36,x))*(1.-.71*smoothstep(.8,1.,x));
+        vec3 band=mix(vec3(.012,.54,1.),vec3(.92,.024,.61),step(0.,y));
+        light*=mix(vec3(.34,.2,1.),vec3(.93,.87,1.),macro);
+        light+=band*gauss((abs(y)-spread)*.94)*power*.43*coverage;
+        light+=dye*veil*power*.37*(1.-macro)*vHalo;
+      }
       if (family == 3. || family == 6.) {
         float wave = pow(.5+.5*sin(flow),4.);
         light += dye * (wave * .41 * aa * gauss((abs(y)-2.6)*(1.+macro))) * vPower.y;
@@ -276,7 +281,8 @@ const fragment = /* glsl */ `
         float wake = smoothstep(-.015,.064,t-x)*(1.-smoothstep(.17,.66,t-x));
         float pilot = .39*(1.-smoothstep(.015,.093,age));
         light *= pilot + wake*.71 + tip*1.24;
-        light += hot*tip*gauss(y*(.48+.75*macro))*power*(1.63-.76*macro);
+        vec3 spike=family==5. ? mix(dye,white,.53) : hot;
+        light += spike*tip*gauss(y*(.48+.75*macro))*power*(1.63-.76*macro);
       } else {
         if (family!=1.) light *= mix(1.,.70,coverage);
       }
@@ -315,6 +321,21 @@ const fragment = /* glsl */ `
         float line=gauss(a*31.)*gauss(b*3.7);
         light*=.71;
         light+=tint*(.41+.64*pump)*line*(1.-cool);
+        if(family==9. || family==10.){
+          // Several bright fissures at the edge of the attacked coating.
+          // Confine them to the receiver; they never span the whole hull.
+          float u=(age*8.+phase);
+          float flare=sin(u+29.*b)*sin(u*2.35-19.*b);
+          float strip=gauss((a+.029*flare)*59.)*gauss(b*4.5);
+          light+=dye*(.21+.62*abs(flare))*strip*(1.-cool);
+        }
+      } else if(hit && family==5.){
+        // The reflected orders walk outwards as the pulse lands.
+        float a=dot(uv,vAxis), b=dot(uv,vec2(-vAxis.y,vAxis.x));
+        float wave=gauss((age-.083)*32.);
+        float orders=gauss((abs(b)-.12-.15*wave)*7.7)*gauss(a*42.);
+        vec3 spectral=mix(vec3(.014,.56,1.),vec3(1.,.04,.57),step(0.,b));
+        light+=spectral*orders*(.31+1.16*wave)*(1.-cool)*vHalo;
       } else if(hit && family==4.){
         vec2 axis=dot(vAxis,vAxis)>.5 ? vAxis : vec2(1.,0.);
         light+=voidContact(uv,axis,age,phase,vHalo);

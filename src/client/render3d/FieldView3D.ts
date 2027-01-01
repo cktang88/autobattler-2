@@ -276,7 +276,7 @@ function beamStyle(moduleId: string): { color: string; life: number; wob: number
   if (def?.disarm) return { color: '#ffcb38', life: 0.26, wob: 0.15 }; // amber jamming beam
   if (def?.ramp) return { color: '#327bff', life: 0.15, wob: 0 };
   if (def?.lifesteal) return { color: '#ff2a5a', life: 0.18, wob: 0.2 }; // leech: crimson
-  if (def?.split) return { color: '#75d3ff', life: 0.144, wob: 0 }; // prism: cyan-white
+  if (def?.split) return { color: '#8966ff', life: 0.144, wob: 0 }; // prism: short indigo pulse
   if (def?.pctHp) return { color: '#9624ff', life: 0.225, wob: 0.1 }; // void lance: violet
   if (def?.shred) return { color: '#c8e83a', life: 0.16, wob: 0.3 }; // entropy: corrosive yellow-green
   if (v === 'gravity') return { color: '#9a5cff', life: 0.18, wob: 0.45 };
@@ -285,7 +285,7 @@ function beamStyle(moduleId: string): { color: string; life: number; wob: number
     case 'heatray': return { color: '#ff8a2a', life: 0.16, wob: 0.25 };
     case 'plasma': return { color: '#e070ff', life: 0.18, wob: 0.2 };
     case 'tesla': case 'emp': return { color: '#9fc8ff', life: 0.22, wob: 0 };
-    case 'slowbeam': return { color: '#5ec8ff', life: 0.16, wob: 0.35 };
+    case 'slowbeam': return { color: '#25ecff', life: 0.16, wob: 0.35 };
     case 'rail': case 'gauss': return { color: '#9fb8ff', life: 0.24, wob: 0 };
     case 'repair': case 'nanite': return { color: '#7dff9a', life: 0.14, wob: 0.2 };
     default: return { color: '#ffd890', life: 0.14, wob: 0 };
@@ -4340,14 +4340,14 @@ export class FieldView3D implements BattleView {
             case 'laser': fx.burnHit(hx, hy, hz, strike*.68, 1.04); break;
             case 'focus': break; // continuous molten spray is driven by the optical path
             case 'heatray': fx.burnHit(hx, hy, hz, strike*.63, 1.1); break;
-            case 'slow': fx.beamMotes(x, y, z, hx, hy, hz, RAMPS.frost, 3); fx.frostHit(hx, hy, hz, strike); break;
-            case 'disarm': fx.beamMotes(x, y, z, hx, hy, hz, RAMPS.jam, 4); fx.jamHit(hx, hy, hz, strike); break;
+            case 'slow': fx.stripPlate(x, y, z, hx, hy, hz, strike, true); break;
+            case 'disarm': fx.beamMotes(x, y, z, hx, hy, hz, RAMPS.jam, strike); fx.jamHit(hx, hy, hz, strike); break;
             // The returning charge is part of the moving optical path.
             case 'gravity': break;
             case 'leech': fx.burnHit(hx, hy, hz, strike, 0.6); break;
             case 'prism': fx.burnHit(hx, hy, hz, strike * 0.6, 0.5); break;
             case 'void': break; // the packet releases metal on arrival
-            case 'entropy': fx.beamMotes(x, y, z, hx, hy, hz, RAMPS.jam, 3); fx.burnHit(hx, hy, hz, strike, 0.5); break;
+            case 'entropy': fx.stripPlate(x, y, z, hx, hy, hz, strike, false); break;
             case 'plasma': break; // the continuous column carries its own moving gas
             default: break;
           }

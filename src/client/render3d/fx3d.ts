@@ -75,6 +75,8 @@ export const RAMPS = {
   /** slow / freeze: icy glints and mist */
   frost: [1.6, 2.4, 3.0, 0.9, 0.7, 1.4, 2.0, 0.6, 0.4, 0.7, 1.0, 0],
   frostMist: [0.78, 0.92, 1.0, 0.42, 0.72, 0.88, 1.0, 0.28, 0.7, 0.85, 0.95, 0],
+  etchant: [1.6,2.6,.22,.84, .71,1.,.11,.57, .27,.24,.04,0],
+  oxides: [.58,.67,.21,.62, .39,.37,.18,.48, .18,.18,.16,0],
   /** disarm: amber sputter */
   jam: [3.0, 2.2, 0.4, 1, 2.0, 1.1, 0.1, 0.8, 0.6, 0.2, 0, 0],
   /** gauss slug: blue-white */
@@ -3107,13 +3109,39 @@ export class Fx3D {
     }
   }
 
-  /** motes streaming along a beam from a to b (disarm beam: toward the target; gravity beam: back to the projector) */
-  beamMotes(ax: number, ay: number, az: number, bx: number, by: number, bz: number, ramp: Ramp, n = 3): void {
+  /** The contact shader follows the plate. Shed only the material that
+   * separates: a cold falling fog or rising etchant, and short spicules
+   * ejected back out of the surface. No molten burn for either field. */
+  stripPlate(ax:number,ay:number,az:number,x:number,y:number,z:number,strike:number,cold:boolean):void {
+    const dx=ax-x,dy=ay-y,dz=az-z,len=Math.hypot(dx,dy,dz)||1;
+    const nx=dx/len,ny=dy/len,nz=dz/len,plane=Math.hypot(dx,dz);
+    const sx=plane>1e-5 ? dz/plane : 1,sz=plane>1e-5 ? -dx/plane : 0;
+    const size=Math.sqrt(strike),push=.39+size;
+    const mist=cold ? RAMPS.frostMist : RAMPS.oxides;
+    const shard=cold ? RAMPS.frost : RAMPS.etchant;
+    const n=this.lodN(cold?4:3);
+    for(let i=0;i<n;i++){
+      const fan=(i%2===0 ? 1 : -1)*R(.31,1.44);
+      const a=.17*size,along=R(.74,1.34);
+      const u=nx*along+sx*fan,v=ny*along+R(-.25,.49),w=nz*along+sz*fan;
+      const speed=push*R(2.18,4.43);
+      this.add.emit(x+a*nx,y+a*ny,z+a*nz,u*speed,v*speed,w*speed,R(.21,.41),.14*size,.024,0,3.06,-8,3,shard,this.hdr);
+      if(i&1)continue;
+      const gust=R(.58,1.16)*push;
+      this.alpha.emit(x+a*u,y+a*v,z+a*w,u*gust,v*gust+(cold?-.37:.69),w*gust,
+        R(.52,.84),.46*size,(cold?1.52:1.24)*size,R(-1.4,1.4),1.8,cold?-1.26:.74,1+((i>>1)&1),mist);
+    }
+  }
+
+  /** Jammer packets travel from the aperture towards the target. */
+  beamMotes(ax: number, ay: number, az: number, bx: number, by: number, bz: number, ramp: Ramp, strike: number): void {
     const dx = bx - ax, dy = by - ay, dz = bz - az, l = Math.hypot(dx, dy, dz) || 1;
-    const m = this.lodN(n);
+    const m = this.lodN(4), size = Math.sqrt(strike);
     for (let i = 0; i < m; i++) {
       const t = Math.random(), sp = R(4, 8);
-      this.add.emit(ax + dx * t, ay + dy * t, az + dz * t, (dx / l) * sp, (dy / l) * sp, (dz / l) * sp, R(0.12, 0.22), 0.09, 0.04, 0, 0, 0, 0, ramp, this.hdr);
+      const life=Math.min(R(.12,.22),l*(1-t)/sp);
+      if(life<.016)continue;
+      this.add.emit(ax + dx * t, ay + dy * t, az + dz * t, (dx / l) * sp, (dy / l) * sp, (dz / l) * sp, life, .126*size, .056*size, 0, 0, 0, 0, ramp, this.hdr);
     }
   }
 
