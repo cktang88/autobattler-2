@@ -1,3 +1,7 @@
+import { Group } from 'three'
+import { GunLinkage } from '../gunLinkage.ts'
+import type { GunCast } from './fitGun.ts'
+import type { Turret } from '../weapons3d.ts'
 import { warlordDrives } from './siegeActuators.ts'
 import { makeShell } from './hulls.ts'
 import { millShell } from './bipedShell.ts'
@@ -8,6 +12,114 @@ import type { Tooling } from './platforms.ts'
 // superstructure. Both arm drives hang on the same shoulder line, with an
 // independent rocker and slide on each end. Measurements in hip spans.
 export const warlordPin={lead:.168,height:.234,span:.286}
+const cheek=(kind:string)=>kind==='twin30'||kind==='autocannon'?76:kind==='plasma'?65:52
+
+// The elevation motor is on the outside of the fork. A crank on the
+// shaft drives a captive rod. Its 52 mm throw (per metre of hip span)
+// leaves 18 mm of rod inside the cylinder even at maximum extension.
+const baseX=-.028,baseY=.164,throwY=.052
+export function warlordLift(far:boolean,w:number,guns:Turret[],bake:GunCast) {
+  const parts:Group[]=[]
+  const sides=guns.map((gun,i)=>{
+    const s=i?1:-1
+    function member(key:string,make:(die:ReturnType<typeof crawler>)=>void) {
+      const section=makeShell(far), node=new Group()
+      make(crawler(section.tools,far,s,1,1))
+      node.name=key+i
+      bake(node.name,section.finish(),node,w,w,w)
+      parts.push(node)
+      return node
+    }
+    const cap=member('liftCrank',({turn,cast,bolt})=>{
+      turn('armor',[0,0,440],[0,0,456],42,36,18)
+      cast('steel',[-22,-3,42,7,454],[-11,-17,66,9,456],
+        [10,-17,66,9,456],[22,-3,42,7,454])
+      turn('steel',[0,52,452],[0,52,496],15,13,12)
+      if(!far){
+        turn('recess',[0,0,461],[0,0,466],20,16,16)
+        turn('steel',[0,0,466],[0,0,472],12,11,8)
+        bolt(0,52,495,6,true)
+      }
+    })
+    cap.position.set(warlordPin.lead*w,warlordPin.height*w,0)
+    const tube=member('liftCylinder',({turn})=>{
+      turn('steel',[0,0,477],[128,0,477],17,14,14)
+      turn('steel',[0,0,462],[0,0,493],22,18,14)
+      turn('recess',[116,0,477],[134,0,477],17,15,12)
+      if(!far){
+        turn('armor',[26,0,477],[98,0,477],19,17,14)
+        turn('trim',[110,0,477],[116,0,477],16,16,10)
+      }
+    })
+    tube.position.set(baseX*w,baseY*w,0)
+    const rod=member('liftRod',({turn})=>{
+      turn('trim',[-144,0,477],[-9,0,477],9,9,12)
+      turn('steel',[0,0,465],[0,0,490],18,16,12)
+    })
+    return {pitch:gun.pitch,cap,tube,rod}
+  })
+  const linkage=new GunLinkage(resolve=>{
+    const drives=sides.map(({pitch,cap,tube,rod})=>({
+      gun:resolve(pitch),crank:resolve(cap),barrel:resolve(tube),piston:resolve(rod),
+    }))
+    return ()=>{
+      for(const {gun,crank,barrel,piston} of drives){
+        const angle=crank.rotation.z=gun.rotation.z
+        const x=crank.position.x-throwY*w*Math.sin(angle)
+        const y=crank.position.y+throwY*w*Math.cos(angle)
+        piston.position.set(x,y,0)
+        barrel.rotation.z=piston.rotation.z=Math.atan2(y-barrel.position.y,x-barrel.position.x)
+      }
+    }
+  })
+  linkage.add(...parts)
+  linkage.updateMatrix()
+  return linkage
+}
+
+// The rounded cheeks turn inside the fork. The pressure sleeve elevates
+// with the receiver while the liner has its own recoil stroke. Bake them
+// into the gun in hip-span units so the pins still fit on a long barrel.
+export function warlordSleeve(gun:Group,far:boolean,kind:string,axial:number,radial:number) {
+  const {tools,finish}=makeShell(far)
+  const throat=cheek(kind)
+  // Move the pulse capacitors with the lance. The arm carries the main
+  // coolant tank, but that stationary mass cannot balance the hot end
+  // about the elevation pin. The heel clears the fork on upward shots.
+  if(kind==='plasma'){
+    const {stock}=millShell(tools,far).sides()
+    stock('steel',[[-186,-21,33,41],[-155,-44,59,57],[-100,-32,72,55],[-61,11,51,47]])
+  }
+  for(const s of [-1,1]){
+    const {turn,cast,bolt}=crawler(tools,far,s,1,1)
+    turn('steel',[0,0,31],[0,0,throat+10],44,43,18)
+    turn('recess',[0,0,throat+7],[0,0,throat+18],45,39,18)
+    turn('steel',[0,0,throat+16],[0,0,116],34,25,18)
+    cast('steel',[-51,-39,24,10,throat-7],[5,-51,38,15,throat-4],
+      [69,-43,36,12,throat-10],[107,-21,28,8,throat-17])
+    cast('armor',[20,-27,33,10,throat+4],[62,-20,39,12,throat-3],[112,7,24,6,throat-14])
+    if(kind==='plasma'){
+      turn('steel',[-175,37,36],[-62,48,41],27,26,14)
+      cast('armor',[-182,22,56,16,37],[-148,37,75,25,38],[-87,42,82,24,39],[-52,43,60,18,40])
+      if(!far){
+        turn('recess',[-171,37,39],[-179,36,39],24,22,12)
+        turn('brass',[-178,36,39],[-182,36,39],17,15,12)
+        turn('steel',[-161,10,53],[-68,23,59],9,8,10)
+        turn('trim',[-73,22,59],[-27,21,67],6,7,9)
+      }
+    }
+    if(!far){
+      turn('steel',[29,-31,throat+6],[90,-18,throat-3],8,7,9)
+      turn('trim',[87,-19,throat-3],[114,-13,throat-7],4,4,8)
+      bolt(59,8,throat+9,5,true)
+    }
+  }
+  for(const part of [...finish().children]){
+    part.scale.set(axial,radial,radial)
+    gun.add(part)
+  }
+}
+
 export function warlordCell(h:Tooling,far:boolean) {
   const {sides}=millShell(h,far,.75,.8625)
   const {stock,rod,optic,vent}=sides()
@@ -23,7 +135,7 @@ export function warlordCell(h:Tooling,far:boolean) {
       rod('steel',[x,41,z],[x*1.036,56,z*1.036],6,5,6)
     }
   }
-  stock('steel',[[-221,90,191,69],[-129,36,222,128],[-12,61,237,154],
+  stock('steel',[[-221,90,191,69],[-129,36,222,128],[-12,61,237,137],
     [98,49,214,111],[167,62,163,82],[213,107,151,45]])
   // Electric drive case deep behind the breastplate. The forward keel
   // tapers below the pressure cell so the knees can rise while strafing.
@@ -32,15 +144,17 @@ export function warlordCell(h:Tooling,far:boolean) {
   stock('steel',[[113,156,211,93],[173,146,179,78],[237,115,146,54]])
   for(const s of [-1,1]){
     const {stock,rod,optic,panel}=sides(s)
-    stock('armor',[[-108,101,217,32,114],[-61,97,242,58,128],[31,96,213,66,135],
-      [126,82,179,54,106],[187,112,168,28,78],[231,132,149,16,57]])
-    stock('team',[[16,161,221,61,132],[69,148,207,62,119],[102,136,191,60,114]])
-    stock('steel',[[-101,77,112,41,136],[35,69,116,62,149],[105,89,118,46,121]])
-    stock('armor',[[-72,64,96,28,142],[20,53,101,59,144],[143,72,109,33,105]])
-    rod('steel',[75,128,132],[167,109,85],18,14)
+    // Scallop the breastplate behind each fork. The inboard heel
+    // of an elevated projector can pass quite close on a split aim.
+    stock('armor',[[-108,101,217,32,114],[-61,97,242,46,117],[31,96,213,39,104],
+      [126,82,179,45,98],[187,112,168,28,78],[231,132,149,16,57]])
+    stock('team',[[16,161,221,44,103],[69,148,207,44,103],[102,136,191,44,98]])
+    stock('steel',[[-101,77,112,41,136],[35,69,116,47,105],[105,89,118,46,102]])
+    stock('armor',[[-72,64,96,28,142],[20,53,101,49,108],[143,72,109,33,105]])
+    rod('steel',[75,128,121],[167,109,85],18,14)
     if(!far){
-      panel('recess',177,16,[[-82,117],[-27,117],[16,143],[-39,171],[-81,161]])
-      for(let i=0;i<5;i++)rod('steel',[-76+i*12,125,195],[-73+i*12,158,194],4,4,6)
+      panel('recess',152,10,[[-86,117],[-37,117],[-14,143],[-39,171],[-81,161]])
+      for(let i=0;i<5;i++)rod('steel',[-76+i*10,125,164],[-73+i*10,158,163],4,4,6)
       for(const y of [63,77]){
         rod('steel',[31,y,135],[123,y+7,123],9,8)
         rod('trim',[122,y+7,123],[164,y+22,82],5,5,8)
@@ -80,38 +194,47 @@ export function warlordCell(h:Tooling,far:boolean) {
   vent(-119,292,0,68,48)
   // Independent search head above the breastplate. Two adjacent IR
   // objectives occupy a deep brow with a separate daylight periscope.
-  rod('recess',[23,218,0],[23,281,0],83,78,n)
-  rod('steel',[23,263,0],[23,282,0],91,92,n)
-  stock('steel',[[-78,298,348,52],[-42,271,367,79],[43,262,366,97],[111,282,344,63]])
-  stock('recess',[[29,265,336,88],[118,267,327,71],[159,279,316,55]])
-  stock('armor',[[-91,314,341,48],[-46,304,378,72],[63,325,374,96],[134,319,356,81],[179,312,333,60]])
-  stock('armor',[[63,252,282,63],[131,243,270,57],[165,259,272,44]])
+  rod('steel',[23,207,0],[23,251,0],119,109,n)
+  rod('recess',[23,251,0],[23,315,0],83,78,n)
+  rod('steel',[23,283,0],[23,319,0],89,92,n)
+  if(!far){
+    rod('steel',[23,252,0],[23,262,0],97,93,n)
+    rod('trim',[23,282,0],[23,288,0],92,93,n)
+  }
+  stock('steel',[[-78,337,387,52],[-42,310,406,79],[43,301,405,97],[111,321,383,63]])
+  stock('recess',[[29,304,375,88],[118,306,366,71],[159,318,355,55]])
+  stock('armor',[[-91,353,380,48],[-46,343,417,72],[63,364,413,96],[134,358,395,81],[179,351,372,60]])
+  stock('armor',[[63,291,321,63],[131,282,309,57],[165,298,311,44]])
   for(const s of [-1,1]){
     const {stock,rod}=sides(s)
-    stock('armor',[[-65,292,345,18,74],[5,257,346,21,94],[72,264,336,20,86],[129,267,299,11,69]])
-    rod('steel',[3,306,88],[3,306,114],31,26,far?8:20)
-    rod('recess',[3,306,111],[3,306,117],19,20)
-    if(!far)rod('steel',[3,306,117],[3,306,122],12,11,8)
+    stock('armor',[[-65,331,384,18,74],[5,296,385,21,94],[72,303,375,20,86],[129,306,338,11,69]])
+    rod('steel',[3,345,88],[3,345,114],31,26,far?8:20)
+    rod('recess',[3,345,111],[3,345,117],19,20)
+    if(!far){
+      rod('steel',[3,345,117],[3,345,122],12,11,8)
+      rod('steel',[86,194,86],[76,258,79],14,12)
+      rod('trim',[76,258,79],[68,306,76],8,7)
+    }
   }
-  stock('steel',[[85,338,368,83],[149,322,351,76],[179,314,333,63]])
-  stock('recess',[[126,327,357,39],[184,316,335,29]])
-  stock('steel',[[139,342,357,21],[185,326,334,19]])
-  optic(169,294,18,25)
+  stock('steel',[[85,377,407,83],[149,361,390,76],[179,353,372,63]])
+  stock('recess',[[126,366,396,39],[184,355,374,29]])
+  stock('steel',[[139,381,396,21],[185,365,373,19]])
+  optic(169,333,18,27)
   for(const s of [-1,1]){
     const {rod,stock}=sides(s)
-    stock('steel',[[-42,315,358,14,88],[38,323,369,17,86],[137,297,326,8,78]])
+    stock('steel',[[-42,354,397,14,88],[38,362,408,17,86],[137,336,365,8,78]])
     if(!far) {
-      rod('trim',[8,342,97],[79,337,92],3,3,8)
-      rod('steel',[16,350,73],[86,353,67],8,8,10)
-      rod('steel',[75,353,68],[129,340,56],6,5,9)
+      rod('trim',[8,381,97],[79,376,92],3,3,8)
+      rod('steel',[16,389,73],[86,392,67],8,8,10)
+      rod('steel',[75,392,68],[129,379,56],6,5,9)
     }
   }
   if(!far) {
-    optic(165,299,-26,13,'light')
-    optic(163,274,-31,8)
-    stock('steel',[[-23,354,369,27],[29,363,386,26],[68,372,381,21]])
-    stock('glass',[[53,368,381,22],[74,367,379,20]])
-    vent(-34,372,0,43,75)
+    optic(165,338,-26,13,'light')
+    optic(163,313,-31,8)
+    stock('steel',[[-23,393,408,27],[29,402,425,26],[68,411,420,21]])
+    stock('glass',[[53,407,420,22],[74,406,418,20]])
+    vent(-34,411,0,43,75)
     for(const [z,l] of [[-96,464],[-143,399]]){
       rod('steel',[-148,242,z],[-148,324,z],14,10)
       rod('rubber',[-148,311,z],[-148,341,z],9,7)
@@ -129,84 +252,96 @@ export function warlordYoke(far:boolean,kind:string,paired:boolean) {
   for(const s of [-1,1]) {
     const {cast,sheet,turn,bolt,pipe}=crawler(tools,far,s,1,1)
     const {panel,vent,optic}=millShell(tools,far).sides(s)
-    // Two swept spars under the drive. The void under the breech
-    // is reserved for depression and shell ejection.
-    cast('steel',[-249,91,142,69,222],[-148,42,149,134,212],[-57,37,146,138,214],
-      [37,81,137,142,253],[139,128,156,91,272])
-    cast('steel',[-238,138,218,51,269],[-168,73,183,123,266],
-      [-48,91,179,117,275],[95,131,159,142,283],[152,177,202,113,280])
-    // The wide outer cheeks are the recoil stop and shoulder gearbox.
-    cast('steel',[-212,102,214,62,331],[-141,53,251,72,358],[-62,61,238,69,374],
-      [72,83,232,54,382],[145,146,309,59,387],[217,174,294,37,382],[262,201,251,21,381])
-    // A bolt-on reduction case projects below each arm, ahead of the
-    // magazine. Its lower return wraps around the recoil damper.
-    cast('recess',[-188,42,129,72,273],[-87,18,156,84,314],[14,47,131,63,337],[83,103,131,29,338])
-    cast('steel',[-204,64,159,49,336],[-122,16,123,47,353],
-      [-49,7,127,61,363],[28,49,152,46,377],[85,99,148,27,380])
-    cast('armor',[-173,36,107,34,355],[-105,19,84,29,388],[-52,11,89,29,414],
-      [26,54,109,19,429],[69,91,126,15,412])
-    panel('steel',368,53,[[-195,153],[-101,65],[24,79],[191,167],[213,239],[117,238],[-127,238]])
-    cast('armor',[-164,89,219,41,384],[-91,84,237,43,402],[39,97,212,48,415],
-      [128,173,241,29,416],[174,191,228,16,416])
-    panel('steel',412,15,[[-112,57],[-47,24],[6,56],[-4,97],[-103,114]])
+    // The shoulder pivot carries a deep drop link. Its heel is below
+    // the drum so the two fork tines can rise outside the moving breech.
+    cast('steel',[-249,103,176,61,243],[-164,62,226,102,248],
+      [-97,36,189,117,250],[-43,24,138,119,261],[5,46,103,91,266])
+    turn('steel',[-147,176,155],[-147,176,353],69,78,20)
+    turn('recess',[-147,176,180],[-147,176,213],72,77,20)
+    // The inner tine sits below the full depression arc. A transverse
+    // casting ties both tines together behind the pitch axis.
+    cast('steel',[-87,43,131,54,211],[-39,29,106,39,177],
+      [43,63,136,23,134],[132,147,237,19,138],[176,195,258,20,144])
+    cast('steel',[-87,42,138,96,279],[-29,23,107,112,284],
+      [8,31,80,113,284],[39,45,66,82,285])
+    cast('armor',[-112,48,80,59,z],[-65,21,51,85,z],[-1,16,51,77,z],[49,47,73,47,z])
+    turn('steel',[-48,61,182],[-48,61,377],42,41,16)
     if(!far){
-      for(let j=0;j<4;j++){
-        const q=-86+j*18
-        turn('steel',[q,56,433],[q+8,96,433],6,6,8)
+      for(const p of [230,342]){
+        turn('steel',[-69,25,p],[21,26,p],10,9,10)
+        turn('trim',[18,26,p],[51,44,p],6,6,8)
+        turn('steel',[46,45,p-11],[46,45,p+11],13,12,10)
       }
-      turn('steel',[-134,28,254],[37,89,279],16,14,12)
-      turn('trim',[-152,49,240],[-31,35,274],7,8,8)
     }
-    panel('recess',441,12,[[-77,114],[19,128],[63,156],[48,186],[-59,183],[-96,142]])
-    panel('armor',450,9,[[-70,121],[12,133],[52,156],[39,176],[-55,176],[-87,143]])
-    // The converging autocannon pair needs a wider throat than the
-    // single centred liner, especially against low flying targets.
-    turn('steel',[x,y,161],[x,y,chain?201:arc?223:237],58,51,20)
-    turn('steel',[x,y,343],[x,y,410],64,84,24)
-    turn('recess',[x,y,396],[x,y,441],81,77,26)
-    turn('steel',[x,y,431],[x,y,452],72,68,24)
-    turn('armor',[x,y,448],[x,y,459],53,49,22)
-    turn('steel',[x,y,458],[x,y,465],39,37,16)
+    cast('steel',[-229,124,211,40,348],[-163,84,251,62,365],
+      [-97,26,201,61,370],[-52,17,122,62,369],[-7,37,111,46,372])
+    cast('armor',[-182,117,208,30,387],[-139,66,232,42,396],
+      [-96,49,173,43,405],[-48,70,117,24,413])
+    // A thick taper through the elbow and a separate cylinder take
+    // recoil back into the drum. Leave a slot under the ram.
+    cast('steel',[-100,44,106,39,377],[-48,22,112,51,385],
+      [24,60,132,14,434],[116,146,199,13,434],[171,202,254,24,411])
+    panel('steel',422,12,[[-53,35],[9,62],[122,160],[177,205],[128,220],[43,149],[-49,94]])
+    panel('armor',432,14,[[-21,58],[24,78],[150,187],[102,203],[36,147],[-33,96]])
+    panel('team',445,5,[[28,83],[60,110],[37,146],[6,125]])
+    turn('steel',[-53,68,317],[-53,68,443],49,54,20)
+    turn('recess',[-53,68,441],[-53,68,450],46,43,20)
+    turn('armor',[-53,68,448],[-53,68,457],36,30,20)
+    turn('steel',[-53,68,456],[-53,68,464],22,18,12)
+    // Fork bearings end at the rounded cheeks on the moving sleeve.
+    turn('steel',[x,y,144],[x,y,z-102],45,28,20)
+    turn('recess',[x,y,147],[x,y,140],37,36,16)
+    turn('armor',[x,y,140],[x,y,137],28,25,14)
+    turn('steel',[x,y,z+102],[x,y,410],28,62,20)
+    turn('recess',[x,y,405],[x,y,434],66,62,24)
+    turn('steel',[x,y,431],[x,y,446],57,53,24)
+    const empty=!kind || (!paired && s>0)
+    if(!empty)turn('steel',[-28,164,382],[-28,164,499],25,17,14)
+    else {
+      turn('armor',[x,y,445],[x,y,455],41,37,20)
+      turn('steel',[x,y,454],[x,y,460],26,22,16)
+    }
     if(!far){
-      turn('recess',[x,y,464],[x,y,468],24,23,18)
-      turn('steel',[x,y,468],[x,y,475],14,13,8)
-      for(let i=0;i<10;i++){
-        const a=i*Math.PI/5
-        bolt(x+60*Math.cos(a),y+60*Math.sin(a),452,4,true)
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4
+        bolt(x+47*Math.cos(a),y+47*Math.sin(a),446,4,true)
       }
-      turn('steel',[-71,195,420],[66,216,431],15,16,14)
-      turn('recess',[53,214,430],[72,217,431],19,18,14)
-      turn('trim',[72,217,431],[114,224,434],11,10)
-      turn('steel',[115,222,408],[115,222,442],19,17)
-      pipe(6,[-163,103,388],[-106,85,432],[8,108,454],[69,130,439],[89,157,427])
-      bolt(29,155,459,6,true)
-      bolt(-56,157,459,6,true)
+      bolt(-53,68,464,6,true)
+      if(!empty)bolt(-28,164,499,6,true)
+      pipe(6,[-151,104,391],[-127,77,441],[-96,32,441],
+        [-53,14,440],[-9,30,432],[78,113,422],[109,158,414])
+      pipe(5,[-90,168,213],[-19,118,150],[36,132,145],[109,198,156])
     }
-    // Top blades bolt to the outboard side of the clevis. Inner ends
-    // stop short of the bore throughout its complete depression arc.
-    sheet('steel',32,[-239,331,419,252,201],[-77,338,449,289,242],
-      [67,349,441,325,261],[172,350,419,327,264],[242,357,389,279,257])
-    sheet('armor',27,[-224,326,409,267,225],[-66,341,450,314,253],
-      [86,344,445,336,284],[174,353,424,343,288],[246,353,397,298,264])
-    sheet('team',14,[-133,335,442,305,253],[-51,343,451,323,264])
-    // Recessed access door, hood lip and the protected trunnion pin.
-    sheet('recess',14,[-42,354,432,324,275],[82,352,439,344,292],[127,354,432,347,293])
-    sheet('steel',11,[-33,361,424,324,285],[81,359,428,344,302],[118,361,427,346,303])
-    sheet('armor',16,[-11,367,416,326,298],[59,364,423,339,312],[95,367,419,343,315])
-    sheet('steel',26,[139,359,394,354,322],[179,361,395,357,324],[205,357,387,338,304])
-    if(!far){
-      turn('steel',[168,352,368],[168,325,416],14,12,14)
-      for(const px of [9,75]){
-        bolt(px,331+(px-9)*.17,377,5)
-        bolt(px,299+(px-9)*.17,410,5)
+    // The guard covers the shoulder drive, leaving the sliding breech
+    // visible from above and the optical head clear in profile.
+    cast('steel',[-235,178,243,34,350],[-160,145,263,55,366],
+      [-93,133,249,51,372],[-43,143,205,42,381],[-16,151,179,29,396])
+    sheet('steel',34,[-233,329,421,248,207],[-162,331,441,287,249],
+      [-87,338,451,267,226],[-27,349,441,213,189])
+    sheet('armor',27,[-232,329,415,263,219],[-163,326,445,302,259],
+      [-90,337,455,284,241],[-19,349,433,222,189])
+    sheet('team',15,[-159,325,446,307,264],[-97,334,455,291,249])
+    if(!far) {
+      sheet('recess',12,[-85,341,446,286,248],[-34,352,433,242,207])
+      sheet('steel',10,[-80,348,438,285,251],[-40,353,429,250,219])
+      for(const px of [-197,-67])
+        for(const pz of [367,412])bolt(px,px===-197?268-(pz-367)*.4:275-(pz-367)*.42,pz,5)
+      pipe(6,[-191,221,417],[-160,232,443],[-94,213,448],[-45,187,439],[-36,168,429])
+    }
+    // Empty stations keep their load-bearing fork and weather seals.
+    // The rangefinder sits behind the blanking plate, out of the way
+    // of its neighbouring gun and the knee on the recovery stroke.
+    if(empty) {
+      cast('steel',[-221,122,230,73,z],[-146,78,251,86,z],[-63,73,164,75,z])
+      cast('armor',[-236,149,211,63,z],[-176,122,267,87,z],[-93,131,234,79,z],[-59,142,189,76,z])
+      cast('steel',[84,205,244,59,z],[119,177,275,88,z],[183,179,275,91,z],[211,205,259,56,z])
+      cast('armor',[90,231,257,53,z],[144,252,285,74,z],[224,242,264,51,z])
+      turn('steel',[x,y,183],[x,y,393],34,34,16)
+      optic(203,221,z,28)
+      if(!far){
+        turn('steel',[-147,175,215],[-147,175,367],67,62,18)
+        pipe(7,[-120,207,z],[-59,174,z],[27,152,z],[104,222,z])
       }
-      pipe(5,[-142,280,408],[-119,274,433],[-11,277,447],[102,290,439],[146,301,418])
-    }
-    // A single arm fit carries an optical relay in the empty fork.
-    if(!paired && s>0) {
-      cast('steel',[-99,133,226,51,z],[-9,153,292,81,z],[153,166,309,82,z],[223,183,264,69,z])
-      cast('armor',[28,252,303,76,z],[117,278,326,81,z],[253,241,275,47,z])
-      optic(225,224,z,42)
       continue
     }
     // Magazine covers curve around the drive pin on ballistic fits.
@@ -248,6 +383,6 @@ export function warlordYoke(far:boolean,kind:string,paired:boolean) {
     }
   }
   const group=finish()
-  if(!far)warlordDrives(group,arc,paired)
+  if(!far && kind)warlordDrives(group,arc,paired)
   return group
 }

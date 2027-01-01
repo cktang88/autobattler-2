@@ -4,7 +4,7 @@ import { titanDepression, titanFork, titanWing } from './titanBattery.ts'
 import { titanCap } from './titanCap.ts'
 import { lanceBed, lanceCradle } from './lance.ts'
 import { walkingPress } from './walkingPress.ts'
-import { warlordYoke, warlordPin } from './warlord.ts'
+import { warlordYoke, warlordPin, warlordSleeve, warlordLift } from './warlord.ts'
 import { outboardStations } from '../../../shared/outriggers.ts';
 import {titanWalker} from './titanWalker.ts';
 import {aegisDeck,radarBlade,aegisDepression} from './aegis.ts';
@@ -301,6 +301,11 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     hull.add(mantle)
     // An empty frame in the designer still needs the complete torso.
     // A fitted battery later takes that torso onto its own azimuth joint.
+    if(ch.id==='warlord'&&!primary){
+      const yoke=warlordYoke(far,'',false)
+      yoke.scale.set(W/L,W/H,1)
+      hull.add(yoke)
+    }
     if(lumbar&&!primary){
       const torso=ch.id==='lance'?lanceCradle(far,'',false):monolithTurret('',false,far)
       torso.position.y=lumbar.race*W/H
@@ -841,6 +846,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
       continue
     }
     const gun=buildGun(mod.id,seed,far,ch.id,paired&&!sister?-1:1,length/breadth);
+    if(warlord)warlordSleeve(gun,far,mod.id,W/length,W/breadth);
     if(lumbar&&outrigger?.down)wristGrip(gun,far,breadth/length);
     if(convoy&&mod.id==='mlrs')trainLatch(gun,far)
     if(alternateWalker&&main&&mod.id==='gauss'){
@@ -881,6 +887,8 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
     }
     t.tris=tris-start;
   }
+  const linkage=ch.id==='warlord' && primary ? warlordLift(far,W,weapons.map(i=>turrets[i]),bake) : undefined
+  if(linkage)turrets[leader].yaw.add(linkage)
   // Match the distance clock from units-adapter.phaseFor. Shorter spider
   // cycles keep the outstretched end legs within reach while strafing.
   const giant=drive==='legs'&&['titan','lance','monolith','warlord'].includes(ch.id)
@@ -903,7 +911,7 @@ export function buildFoundryUnit(design:Design,team:0|1,far:boolean,shadow:(l:nu
   }):undefined
   const restHeights=moving.map(joint=>joint.position.y);
   root.name='foundry';
-  return {root,body,design,team,turrets,turbines,L,W,S,flying,radius:Math.max(L,W)*.65,tris,
+  return {root,body,design,team,turrets,turbines,linkage,L,W,S,flying,radius:Math.max(L,W)*.65,tris,
     animate(time,dt,speed,dir=0,brace=0,fanTime=time){
       convoy?.steer(dir)
       if(walk)walk(time,dt,speed,dir)
