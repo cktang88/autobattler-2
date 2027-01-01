@@ -36,6 +36,23 @@ const lowStart = 2.41;
 const lowRate = .036;
 const halfOrbit = lowRate*takeLength*.5;
 const orbitMid = lowStart - halfOrbit;
+const revealDepth = .62;
+const revealPeak = .55;
+const revealAt = (t:number) => t<=revealPeak ? ease(t/revealPeak) : 1-.78*ease((t-revealPeak)/(1-revealPeak));
+// Bound both the retreat and the closing distance of a blocker. The
+// widest framing happens well before the end of the take. Add the
+// furthest eye in each interval to the longest possible travel in it.
+const returnSteps = 6;
+const returnPath = Array.from({length:returnSteps},(_,i)=>({
+  depth:revealAt(revealPeak+(1-revealPeak)*i/returnSteps),
+  travel:revealPeak+(1-revealPeak)*(i+1)/returnSteps,
+}));
+function pathDepth(full:number, start:number, travel:number) {
+  if (!start || !travel) return full+travel;
+  let max = 0;
+  for(const step of returnPath)max=Math.max(max,start+(full-start)*step.depth+travel*step.travel);
+  return max;
+}
 
 /** Follow engagements in long takes. Work from public, visible units only.
  * Shot duration uses presentation time so fast-forward won't cause rapid cuts. */
@@ -57,6 +74,7 @@ export class BattleDirector {
   private takes = 0;
   private flank = false;
   private low = false;
+  private reveal = 0;
   private framing = {field:0, minField:0, lift:0};
   // The title demonstration deliberately opens on the featured walker.
   // Regular matches open wide to establish both armies.
@@ -114,10 +132,10 @@ export class BattleDirector {
   }
 
   /** Prefer an open flank over lifting a low take above a wall or filming through smoke. */
-  private approach(unit: SimUnit, angle: number, side: number, cast: readonly {unit:SimUnit}[]) {
+  private approach(unit: SimUnit, angle: number, side: number, cast: readonly {unit:SimUnit}[], field: number) {
     if (!this.scene) return {cost:0, pitch:0};
     const backX = -side*Math.sin(angle), backY = side*Math.cos(angle);
-    const distance = this.scene.distance(this.framing.field);
+    const distance = this.scene.distance(field);
     let haze = 0;
     for (const w of this.scene.wrecks()) {
       if (w.smoke <= 0) continue;
@@ -131,14 +149,33 @@ export class BattleDirector {
     // A formation of drones at turret height can mask the entire volley.
     // Price the strip from the bearing to the projected gun tip, allowing
     // one aircraft to cross without surrendering the firing shoulder.
-    let crowd = 0;
+    let crowd = 0, overlap = 0;
     const hull = this.scene.hull(unit.id);
     if (hull && hull[1]>0) {
       const barrel = .9*hull[1];
       const tip = barrel*Math.sin(this.aim-angle);
       const front = -barrel*Math.cos(this.aim-angle);
       for (const {unit:flight} of cast) {
-        if (!flight.flying) continue;
+        if (!flight.flying) {
+          // A clear foreground can still put another walker's legs
+          // directly on the hero's roof. Compare the projected heights
+          // and widths of the two silhouettes from the opening lens.
+          if (flight===unit || flight.stats.size<4) continue;
+          const x=flight.x-unit.x, y=flight.y-unit.y;
+          const depth=-(x*backX+y*backY);
+          if (depth<=0 || depth>2.5*distance) continue;
+          const other=this.scene.hull(flight.id);
+          if (!other) continue;
+          const scale=distance/(distance+depth);
+          const rise=(other[3]-this.framing.lift)*scale + this.framing.lift - hull[3];
+          const width=.4*unit.stats.size+scale*.4*flight.stats.size;
+          // At either end of the orbit the sight can be closer to the
+          // background vehicle than at the midpoint of the arc.
+          const separation=Math.max(0,Math.abs(x*backY-y*backX)-depth*Math.tan(halfOrbit))*scale;
+          if (rise>0 && separation<width)
+            overlap=Math.max(overlap,Math.min(1,1.5*rise/hull[3])*Math.min(1,2*(1-separation/width)));
+          continue;
+        }
         const x = flight.x-unit.x, y = flight.y-unit.y;
         const along = x*backX+y*backY;
         if (along<=0 || along>distance+1) continue;
@@ -156,7 +193,7 @@ export class BattleDirector {
     const rise = this.scene.perimeter?.(unit.x, unit.y, backX, backY, distance, this.framing.lift) ?? 0;
     // In a swarm, come just above the rotor line. The horizon stays in
     // frame. One crossing in an otherwise open shot adds useful depth.
-    return {cost:haze + 3*rise + .15*crowd, pitch:crowd>1 ? Math.min(.14,.05*crowd) : 0};
+    return {cost:haze + 3*rise + .15*crowd + overlap, pitch:crowd>1 ? Math.min(.14,.05*crowd) : 0};
   }
 
   /** Plan a single uninterrupted sweep. Prefer following the actual line
@@ -371,7 +408,7 @@ export class BattleDirector {
       this.orbit *= -1;
       // Check camera approaches once per take. Don't swing back and forth
       // as formations pass, or reveal a hidden enemy by avoiding it.
-      const obstruction = (subject:SimUnit, yaw:number, close:boolean, distance=0, lift=0) => {
+      const obstruction = (subject:SimUnit, yaw:number, close:boolean, distance=0, lift=0, start=0) => {
         const backX = -side * Math.sin(yaw), backY = side * Math.cos(yaw);
         // A stationary battery can finish its volley and start advancing
         // partway through the take, carrying a low lens along with it.
@@ -383,7 +420,7 @@ export class BattleDirector {
           const along = x * backX + y * backY;
           // Two advancing columns can close on a tracking camera from
           // opposite directions during a single unbroken take.
-          const reach = distance ? distance + other.stats.size + travel + (other.moving ? takeLength*other.stats.speed : 0)
+          const reach = distance ? other.stats.size + pathDepth(distance,start,travel + (other.moving ? takeLength*(other.stats.speed??0) : 0))
             : other.stats.size*3.5;
           if (along < 0 || along > reach) continue;
           const across = Math.abs(x * backY - y * backX);
@@ -461,18 +498,35 @@ export class BattleDirector {
       if (this.recent.length > 3) this.recent.pop();
       if (opening) this.orbit = 1;
       this.minPitch = 0;
+      this.reveal = 0;
       if (this.low && !opening) {
+        // Plan a pull-back along the clear sightline, looking down the
+        // gun's line of fire. Once rolling, a fresh lock (or a cloak)
+        // must not send the camera chasing another target.
+        const target = b.units[lead.mounts[chosen.slot]?.target];
+        const {field,lift} = this.framing;
+        const reach = visible(target) ? Math.hypot(target.x-lead.x,target.y-lead.y) : 0;
+        const reveal = Math.min(1,reach/(2*field));
+        const start = this.scene?.distance(field) ?? field/(2*halfAngle);
         const approach = (dir: number) => {
           const solid = lowCost(lead, this.aim, dir);
-          if (solid > .2) return {cost:Infinity,pitch:0};
-          const view = this.approach(lead, this.aim + dir*orbitMid, side, cast);
-          view.cost += solid;
-          return view;
+          if (solid > .2) return {cost:Infinity,pitch:0,reveal:0};
+          const angle = this.aim + dir*orbitMid;
+          let room = reveal;
+          while (room>0) {
+            const wide = field*(1+revealDepth*room);
+            const d = this.scene?.distance(wide) ?? wide/(2*halfAngle);
+            if (obstruction(lead,angle,true,d,lift,start)<=.2) break;
+            room = Math.max(0,room-.25);
+          }
+          const view = this.approach(lead, angle, side, cast,field*(1+revealDepth*room));
+          return {cost:view.cost+solid-.35*room,pitch:view.pitch,reveal:room};
         };
         const near = approach(this.orbit), far = approach(-this.orbit);
         const flip = near.cost > far.cost + .2;
         if (flip) this.orbit *= -1;
         this.minPitch = (flip ? far : near).pitch;
+        this.reveal = (flip ? far : near).reveal;
       } else {
         const angle = this.orbit * this.sweepAngle(this.low ? 0 : takeLength*.5);
         if (obstruction(lead,this.aim+angle,this.flank || this.low) > obstruction(lead,this.aim-angle,this.flank || this.low) + .5)
@@ -513,6 +567,17 @@ export class BattleDirector {
       zoom: this.zoom(lead)*scale,
       yaw, cut, ...this.framing, minField:this.framing.minField/scale, minPitch:this.minPitch,
     };
+    if (this.reveal) {
+      // Let the exchange fill the left or right third, then close back
+      // on the firing mount. Pan around the eye, not around the focus:
+      // this preserves the checked camera path even on portrait screens.
+      const amount = this.reveal*revealAt(this.age/takeLength);
+      shot.field *= 1+revealDepth*amount;
+      const d = this.scene?.distance(shot.field) ?? shot.field/(2*halfAngle);
+      shot.yaw -= this.orbit*Math.atan2(.245*amount*shot.field,d);
+      shot.x += sign*d*(Math.sin(shot.yaw)-Math.sin(yaw));
+      shot.y += sign*d*(Math.cos(yaw)-Math.cos(shot.yaw));
+    }
     // Follow the climbing aircraft while retaining the ground reference
     // beneath it. The X/Z sweep and held lens are unchanged.
     if (lead.flightLift) shot.lift += .65*lead.flightLift;

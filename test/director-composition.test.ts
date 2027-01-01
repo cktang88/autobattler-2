@@ -138,3 +138,62 @@ test('a stopped firing platform can resume its advance during a low shot',()=>{
   const shot = next();
   assert.ok(shot.field>0 && shot.yaw< -2);
 });
+
+test('a low exchange opens down the gun line, keeps its clear orbit and closes back on the firing mount',()=>{
+  for (const viewer of [0,1] as const) for(const aspect of [1,.36]) {
+    const lead=actor(1,48,58,4,viewer), opponent=actor(2,48,46,1,1-viewer);
+    const units=[actor(0,12,85,1,viewer),lead,opponent];
+    const battle={units} as unknown as Battle;
+    const distance=(f:number)=>f/(2*aspect*Math.tan(FOV*Math.PI/360));
+    const lens=new BattleDirector(false,{distance,hull:id=>hulls[units[id].stats.size],wrecks:()=>[]});
+    const next=()=>lens.shot(battle,viewer,.05)!;
+    units[0].hitFlash=1;
+    for(let n=0;n<141;n++)next();
+    units[0].hitFlash=0;
+    lead.mounts[0].target=2;
+    const start=next();
+    assert.ok(start.cut && start.field>0);
+    const s=viewer ? -1:1;
+    const orbit=Math.sign(s*Math.sin(start.yaw));
+    let prev=start;
+    for(let i=1;i<=139;i++){
+      // The take is planned once. A cloak, a move to the opposite
+      // flank and an idle gun cannot drag the lens around.
+      if(i===12){opponent.cloaked=true;opponent.y=74;}
+      if(i===32)lead.mounts[0].target=-1;
+      const shot=next(), d=distance(shot.field);
+      assert.ok(!shot.cut && shot.field>0);
+      assert.ok(Math.abs(shot.field-prev.field)<.018*start.field);
+      assert.ok(Math.abs(shot.yaw-prev.yaw)<.006);
+      const angle=start.yaw-orbit*.036*i*.05;
+      assert.ok(Math.abs(shot.x-s*d*Math.sin(shot.yaw)-(start.x-s*d*Math.sin(angle)))<1e-6);
+      assert.ok(Math.abs(shot.y+s*d*Math.cos(shot.yaw)-(start.y+s*d*Math.cos(angle)))<1e-6);
+      if(i===77){
+        assert.ok(shot.field>1.45*start.field);
+        const offset=s*((lead.x-shot.x)*Math.cos(shot.yaw)+(lead.y-shot.y)*Math.sin(shot.yaw));
+        assert.ok(orbit*offset>.22*shot.field && orbit*offset<.38*shot.field);
+      }
+      prev=shot;
+    }
+    assert.ok(prev.field<1.22*start.field);
+  }
+});
+
+test('a low shot avoids merging a taller background walker into the gun carriage',()=>{
+  const lead=actor(1,48,58,4);
+  const yaw=2.41;
+  const other=actor(2,48+12*Math.sin(yaw),58-12*Math.cos(yaw),5,1);
+  const shot=()=>{
+    lead.mounts[0].target=-1;
+    lead.hitFlash=0;
+    const next=firstTake([actor(0,12,85,1),lead,other,actor(3,48,46,1,1)]);
+    lead.mounts[0].target=3;
+    return next();
+  };
+  assert.ok(shot().yaw< -2);
+  other.cloaked=true;
+  assert.ok(shot().yaw>2,'never reveal a cloaked walker');
+  other.cloaked=false;
+  other.stats.size=4;
+  assert.ok(shot().yaw>2,'retain depth behind the gun if both roofs clear');
+});
