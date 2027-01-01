@@ -201,7 +201,7 @@ function shoulder(g:T.Group,m:Mill,s:number,far:boolean){
   m.journal(5,hub,z,79,69);
   m.sheet('steel',38,[-92,z-47,z+38,hub+37,hub+21],[-52,z-66,z+69,hub+95,hub+81],
     [30,z-71,z+78,hub+103,hub+92],[86,z-44,z+48,hub+71,hub+49]);
-  m.sheet('armor',30,[-94,z-55,z+51,hub+51,hub+35],[-62,z-75,z+69,hub+106,hub+95],
+  m.sheet('team',30,[-94,z-55,z+51,hub+51,hub+35],[-62,z-75,z+69,hub+106,hub+95],
     [8,z-67,z+78,hub+121,hub+102],[64,z-51,z+68,hub+97,hub+86],[87,z-17,z+37,hub+78,hub+63]);
   // A double lip protects the ram purge port. Its outboard half
   // stays open so the eye can follow the shoulder's circular race.
@@ -219,7 +219,7 @@ function shoulder(g:T.Group,m:Mill,s:number,far:boolean){
       m.rod('steel',[x,y,270],[x,y,292],5,5,10);
       m.bolt(x,y,292,3,true);
     }
-    m.sheet('team',11,[-67,z-50,z+52,hub+102,hub+99],[-43,z-54,z+64,hub+119,hub+105]);
+    m.sheet('steel',11,[-67,z-50,z+52,hub+102,hub+99],[-43,z-54,z+64,hub+119,hub+105]);
     m.rod('trim',[8,hub,186],[8,hub,193],82,82,28);
     m.rod('steel',[8,hub,264],[8,hub,269],85,86,28);
     m.rod('brass',[8,hub,273],[8,hub,281],79,79,26);

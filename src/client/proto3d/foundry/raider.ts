@@ -108,7 +108,9 @@ export function raider({sides,far}:Die){
       [-157,161,301,48,407],[-59,162,266,31,421],[3,204,247,18,421]],.22)
     // The plate breaks on the diagonal at the heat exchanger. The
     // exposed slats and peripheral ribs stay substantial in the distant rig.
-    stock('armor',[[-419,263,288,32,307],[-372,234,334,57,321],
+    // Carry the recognition colour over the aft cooler lid and down
+    // the outer access flap. Keep the vents and hinge frame bare.
+    stock('team',[[-419,263,288,32,307],[-372,234,334,57,321],
       [-323,246,367,69,338],[-263,258,360,61,354]],.17)
     stock('steel',[[-328,298,354,53,341],[-232,302,383,78,356],
       [-143,316,396,81,356],[-72,283,359,78,371]],.16)
@@ -129,7 +131,7 @@ export function raider({sides,far}:Die){
       [23,326,404,84,362],[82,301,373,75,369],[143,283,331,58,363],[167,289,303,33,356]],.16)
     stock('team',[[-53,324,431,91,352],[-23,331,423,92,356],[1,330,416,89,361]],.15)
     panel('steel',435,15,[[-138,217],[-95,184],[-54,187],[5,218],[10,294],[-48,358],[-113,337]])
-    panel('armor',449,12,[[-131,225],[-89,194],[-62,196],[-11,223],[-23,288],[-58,319],[-125,316]])
+    panel('team',449,12,[[-131,225],[-89,194],[-62,196],[-11,223],[-23,288],[-58,319],[-125,316]])
     // A guarded designator replaces the port inspection hatch. Its
     // objective faces forward and stays visible above the elbow.
     if(s<0){
