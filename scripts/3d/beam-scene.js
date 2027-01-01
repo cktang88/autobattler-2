@@ -5,6 +5,7 @@ import { MODULE_BY_ID } from '../../src/shared/parts.ts';
 import { frameErrors } from '../../src/shared/frames.ts';
 import { DT } from '../../src/shared/sim/types.ts';
 import { ArmorSocket } from '../../src/client/render3d/statusPatch.ts';
+import { nearestPlate, surfaceStop } from '../../src/client/render3d/bore-clearance.ts';
 import { reliefRevision } from '../../src/client/proto3d/terrain3d.ts';
 import { battle, subject, view } from './battle-scene.js';
 import { arsenal, installation, rangeRig, rangeTarget } from './arsenal.ts';
@@ -216,7 +217,20 @@ window.record=async(id,plan,samples,yaw,scale,take='muzzle',quality=1,fixedSpan,
         const end=new Vector3().fromBufferAttribute(column.getAttribute('iB'),index);
         const width=column.getAttribute('iA').getW(index);
         const sigma=width*column.getAttribute('iColor').getW(index);
+        // Measure the rendered endpoint independently of the simulation's
+        // hit event. Shield interceptions and through-shots leave the hull.
+        let surface;
+        if(receiver?.posed && target.alive){
+          const body=receiver.rig, armor=body.tpl.solids, nearest=new Vector3();
+          const mesh=nearestPlate(armor,body,end,nearest);
+          const entry=end.clone().addScaledVector(end.clone().sub(start).normalize(),.05);
+          const first=surfaceStop(armor,body,start,entry,false);
+          if(mesh>=0)surface={mesh,gap:end.distanceTo(nearest),first,
+            inside:first<0?undefined:start.distanceTo(end)-start.distanceTo(entry),
+            shield:target.shield>0||target.auraShield>0};
+        }
         return {start:start.toArray(),end:end.toArray(),tipDistance:start.distanceTo(tip),width,sigma,
+          surface,
           shaft:column.getAttribute('iPower').getX(index),charge:column.getAttribute('iDrive').getX(index),
           angle:dir.angleTo(end.sub(start))*180/Math.PI};
       });
