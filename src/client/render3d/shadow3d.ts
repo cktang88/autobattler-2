@@ -111,7 +111,10 @@ export class SunShadow {
   casterInView(view: THREE.Frustum, box: THREE.Box3): boolean {
     const [x, y, z] = this.basis.z;
     if (y <= 0) return true;
-    const { min, max } = box, pad = this.casterPad;
+    const { min, max } = box;
+    // The ground receiver's upper blocker band samples a 0.245-cell
+    // disk in light space. It cannot see a low wheel or foot pad.
+    const pad = max.y>=3.84*y ? Math.max(this.casterPad,.28) : this.casterPad;
     let start = 0, end = Math.max(0, (max.y + pad) / y);
     for (const plane of view.planes) {
       const n = plane.normal;

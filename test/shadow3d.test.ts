@@ -50,6 +50,7 @@ test('caster sweep covers camera edges, penumbra and receivers above ground', ()
   assert.ok(shaded(3, 1, 0), 'shadow touches right field edge');
   assert.ok(shaded(3, 3, 0), 'shadow crosses a roof but lands well out of frame');
   assert.ok(shaded(3, 1, 1.09), 'filter tap touches right rear corner');
+  assert.ok(shaded(4, 2, 1.26), 'soft high shadow extends into the frame');
   assert.equal(shaded(3, .3, 0), false, 'too low to reach the field');
   assert.equal(shaded(-2, 3, 0), false, 'shadow travels away from view');
   assert.equal(shaded(3, 3, 1.5), false, 'parallel to a plane outside the frame');

@@ -1,4 +1,5 @@
 import { groundSkin, skinDeclarations, skinFragment } from './groundSkin.ts';
+import { sunScale, readSun, groundFilter, groundLights } from './groundShadow.ts';
 import { rangeLights, rangeLightFragment } from './rangeLights.ts';
 import { ejecta } from './ejecta.ts';
 // Battlefield terrain: fbm-based albedo + height (dirt, sand, gravel, scrub, tire tracks, craters, scorch), a shader
@@ -280,16 +281,19 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
     sh.uniforms.strataColors={value:theatre[biome].map(c=>new THREE.Color(c))};
     sh.uniforms.scanMean = { value: new THREE.Vector3(...scans[biome]) };
     sh.uniforms.scanScale = { value: biome === 'bastion' ? 0.73 : 1 };
-    const varyings = 'varying vec2 vGP, vGrade; varying vec3 vEast;';
+    const varyings = 'varying vec2 vGP, vGrade; varying vec3 vEast;' + sunScale;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + varyings)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vGP = position.xz * vec2(1.0, -1.0);
+        ${readSun}
         // The terrain turns with the key when the player changes sides.
         // Sample the grade before applying aggregate and normal maps.
         vGrade = vec2(position.y, dot(normal.xz, vec2(.577, -.817)));
         vEast = normalize(modelViewMatrix[0].xyz);`);
     sh.fragmentShader = sh.fragmentShader
+      .replace('#include <shadowmap_pars_fragment>', groundFilter)
+      .replace('#include <lights_fragment_begin>', groundLights)
       .replace('#include <common>', `#include <common>
         ${varyings}
         ${skinDeclarations}
@@ -406,7 +410,7 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
           reflectedLight.directSpecular /= 1. + mix(2.4,3.5,isDeck) * peak;
         }`);
   };
-  m.customProgramCacheKey = () => lights?'groundStrata7Bastion':'groundStrata7';
+  m.customProgramCacheKey = () => lights?'groundStrata8Bastion':'groundStrata8';
 }
 
 export function rockGeometry(seed: number, flat: number): THREE.BufferGeometry {
