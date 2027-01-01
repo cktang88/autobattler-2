@@ -6,6 +6,8 @@ import type { BattleView } from './render/view.ts';
 export interface Playback {
   time: number;
   rate: number;
+  /** Simulation seconds since the previous sample, across speed changes. */
+  elapsed: number;
   liveTicks: number;
 }
 
@@ -143,10 +145,10 @@ export class BattleClock {
     }
     // A frame may race an expired timer, or the network estimate may
     // move back. Interpolate only between available states, monotonically.
-    const tick=this.state.tick;
+    const tick=this.state.tick, previous=this.shown;
     this.shown=Math.max(this.shown,tick,Math.min(tick+1,this.goal(this.timer.now())));
     const liveTicks=liveWindowTicks(this.peak);
     this.peak=this.speed;
-    return {time:this.shown,rate:this.speed*TICK_RATE,liveTicks};
+    return {time:this.shown,rate:this.speed*TICK_RATE,elapsed:(this.shown-previous)/TICK_RATE,liveTicks};
   }
 }

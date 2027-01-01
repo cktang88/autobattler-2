@@ -180,9 +180,28 @@ test('a speed switch between draws keeps the old rate for the pending interval o
   clock.setSpeed(.25);
   const {liveTicks,rate}=clock.sample()!;
   assert.equal(state.tick,16);
+  assert.equal(clock.sample()!.elapsed,0,'a repeated draw must not age a second time');
   assert.ok(liveTicks>=16);
   assert.equal(rate,5);
   assert.equal(clock.sample()!.liveTicks,2);
+  clock.stop();
+});
+
+test('battle time drives motion and muzzle age across slow motion, pause and resume',()=>{
+  const timer=new Wall(), clock=new BattleClock(timer), state={tick:0,done:false};
+  const sample=(ms:number)=>{timer.advance(ms);return clock.sample()!;};
+  clock.start(state,()=>state.tick++);
+  assert.equal(sample(50).elapsed,.05);
+  clock.setSpeed(.25);
+  assert.equal(sample(250).elapsed,.05);
+  timer.advance(350);
+  clock.setSpeed(0);
+  assert.equal(sample(850).elapsed,.025);
+  assert.equal(sample(8850).elapsed,0);
+  assert.equal(state.tick,2);
+  clock.setSpeed(4);
+  assert.equal(sample(8875).elapsed,.1);
+  assert.equal(state.tick,4);
   clock.stop();
 });
 

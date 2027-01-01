@@ -1746,7 +1746,7 @@ export function matchScreen(app: App, route: Extract<Route, { name: 'match' }>):
           }
         }
         clearRings(); // first: a slow (3D) or throwing drawBattle must not leave deploy rings up
-        if (phase === 'battle') autoCam.update(battle, dt);
+        if (phase === 'battle' && !paused) autoCam.update(battle, dt);
         view.drawBattle(battle, dt, simClock.sample());
         refreshLiveTip(dt);
       } else {

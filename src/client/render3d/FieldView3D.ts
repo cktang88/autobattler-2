@@ -1579,8 +1579,12 @@ export class FieldView3D implements BattleView {
 
   drawBattle(battle: Battle, frameDt: number, playback?: Playback): void {
     this.checkSize();
-    const dt = clamp(frameDt, 0, 0.1);
-    this._lastFrameDt = dt || 1 / 60;
+    // The viewer can move and inspect a frozen frame. Animation, recoil
+    // and flight trails advance with the fight, including slow motion.
+    // Bound a single effects integration after a stall, never the game clock.
+    const cameraDt=clamp(frameDt,0,.1);
+    const dt=playback ? Math.min(.2,playback.elapsed) : cameraDt;
+    this._lastFrameDt = playback ? dt : dt || 1 / 60;
     this.time += dt;
     if (battle !== this.battle || battle.tick < this.lastTick) this.reset(battle);
     let newTicks: BattleEvent[] | null = null;
@@ -1627,7 +1631,9 @@ export class FieldView3D implements BattleView {
       if (!this.usePush) newTicks = battle.events;
     } else this.sinceTick += dt;
     if (playback) {
-      this.tickRate=playback.rate;
+      // dt already includes playback speed. Velocities derived from
+      // snapshots and rotary drives must use the original step length.
+      this.tickRate=1/DT;
       this.rt=Math.max(this.rt,playback.time-1);
     } else {
       const target = this.curTick + this.sinceTick * this.tickRate - 1;
@@ -1687,12 +1693,14 @@ export class FieldView3D implements BattleView {
     if(catchUp)this.resumeBeams(byId);
     if (this.director && this.cam.userAt !== this.directorInput) this.setDirector(false);
     if (this.director && !battle.done) {
-      const shot = this.director.shot(battle, this.viewerSide, dt);
+      // Shot length is measured in viewing seconds, excluding pause.
+      const takeDt=playback?.rate===0 ? 0 : cameraDt;
+      const shot = this.director.shot(battle, this.viewerSide, takeDt);
       if (shot) {
         this.cam.tyaw = shot.yaw;
         if (shot.cut) this.cam.yaw = shot.yaw;
         const low = this.tiltOn && shot.field > 0;
-        const mix = shot.cut ? 1 : 1 - Math.exp(-dt*4);
+        const mix = shot.cut ? 1 : 1 - Math.exp(-takeDt*4);
         this.lowTake = lerp(this.lowTake,low ? 1 : 0,mix);
         this.minTakePitch = shot.minPitch;
         this.lensHeight = lerp(this.lensHeight,this.tiltOn ? shot.lift : 0,mix);
@@ -1702,7 +1710,9 @@ export class FieldView3D implements BattleView {
         this.focusOn(shot.x, shot.y, zoom, shot.cut);
       }
     }
-    this.cam.update(dt);
+    // Hold the exact lens pose, including any unfinished automatic
+    // glide. Manual input above releases the director immediately.
+    if (!this.director || playback?.rate!==0) this.cam.update(cameraDt);
     this.syncCamera();
     this.ui.begin(this.camera, this.cam.k);
     this.shields.begin();

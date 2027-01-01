@@ -1365,7 +1365,7 @@ export function playgroundScreen(app: App): Screen {
           if (topT > 0.25) { topT = 0; renderTop(); }
         }
         rings.clear(); // first: a slow (3D) or throwing drawBattle must not leave edit rings up
-        if (phase === 'battle') autoCam.update(battle, dt);
+        if (phase === 'battle' && !paused) autoCam.update(battle, dt);
         view.drawBattle(battle, dt, simClock.sample());
         refreshLiveTip(dt);
       } else {
