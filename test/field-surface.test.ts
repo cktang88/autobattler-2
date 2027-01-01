@@ -69,7 +69,7 @@ test('field cameras pick the drawn slope, including a low forward ray and an air
   for (const viewerSide of [0,1]) for (const tiltOn of [true,false]) for (const yaw of [-.64,1.73]) {
     const camera=new PerspectiveCamera(32);
     const view=Object.assign(Object.create(FieldView3D.prototype),{
-      surface,camera,cam:{cx:34,cy:46,k:51,minK:5,yaw},camAt:[],cssW:864,cssH:486,
+      surface,map:{id:'plains'},camera,cam:{cx:34,cy:46,k:51,minK:5,yaw},camAt:[],cssW:864,cssH:486,
       tiltOn,viewerSide,battle:{},lowTake:0,minTakePitch:0,lensHeight:0,
       ndc:new Vector2(),ray:new Raycaster(),v3:new Vector3(),
     });

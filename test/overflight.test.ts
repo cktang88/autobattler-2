@@ -124,7 +124,7 @@ test('the overhead camera sees the interpolated hull and hit box while the conta
   const camera=new PerspectiveCamera(32), cam={cx:48,cy:46,k:640/21,minK:4,yaw:1.17};
   const snap={x:u.x,y:u.y,angle:u.angle,flightLift:u.flightLift!-.2};
   const view=Object.assign(Object.create(FieldView3D.prototype),{
-    time:0,alpha:.5,cam,camera,camAt:[],cssW:640,cssH:360,tiltOn:false,
+    time:0,alpha:.5,map:{id:'bastion'},cam,camera,camAt:[],cssW:640,cssH:360,tiltOn:false,
     viewerSide:0,bu:new Map([[u.id,{rig}]]),boxes:new Map(),
     curU:new Map([[u.id,u]]),prevU:new Map([[u.id,snap]]),
   });
@@ -155,7 +155,7 @@ test('picking separates a newly deployed jet from the deck beneath it above or b
     const camera=new PerspectiveCamera(32);
     const cam={cx:48,cy:46,k:640/(tiltOn?38:21),minK:4,yaw:1.17};
     const view=Object.assign(Object.create(FieldView3D.prototype),{
-      cam,camera,camAt:[],cssW:640,cssH:360,tiltOn,viewerSide:0,battle:b,
+      cam,camera,map:{id:'bastion'},camAt:[],cssW:640,cssH:360,tiltOn,viewerSide:0,battle:b,
       lowTake:tiltOn?1:0,lensHeight:8,minTakePitch:0,
       ndc:new Vector2(),ray:new Raycaster(),v3:new Vector3(),
     });
@@ -174,7 +174,7 @@ test('a squad shares its pick plane all the way back to ordinary cruise',()=>{
     Array.from({length:12},(_,i)=>({x:48+i*2,y:46})));
   const camera=new PerspectiveCamera(32);
   const view=Object.assign(Object.create(FieldView3D.prototype),{
-    cam:{cx:48,cy:46,k:640/30,minK:4,yaw:.63},camera,camAt:[],cssW:640,cssH:360,
+    cam:{cx:48,cy:46,k:640/30,minK:4,yaw:.63},map:{id:'bastion'},camera,camAt:[],cssW:640,cssH:360,
     tiltOn:true,viewerSide:0,battle:b,lowTake:0,lensHeight:0,minTakePitch:0,
     ndc:new Vector2(),ray:new Raycaster(),
   });

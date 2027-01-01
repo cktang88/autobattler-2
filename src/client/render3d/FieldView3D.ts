@@ -80,6 +80,7 @@ import { SunShadow } from './shadow3d.ts';
 import { uploadPrefix } from './upload.ts';
 import { Deployment, selectionBatch } from './deployment.ts';
 import { BattleDirector } from './director.ts';
+import { perimeterPitch } from './perimeterPitch.ts';
 import { GroundScatter } from './groundScatter.ts';
 import { Ruts, type Axle } from './ruts.ts';
 import { CameraShake, setActiveShake } from './shake3d.ts';
@@ -735,6 +736,7 @@ export class FieldView3D implements BattleView {
   setDirector(on: boolean, showcase = false): void {
     this.director = on ? new BattleDirector(showcase, {
       hull: id => this.bu.get(id)?.rig.hull,
+      perimeter: (x,z,dx,dz,d,h) => perimeterPitch(0, this.map.id, x, z, dx, dz, d, h + (this.surface?.height(x,z) ?? 0)),
       distance: field => {
         const k = clamp(this.directorSpan()/field, this.cam.minK, this.cam.maxK);
         return this.cssH / (2*k*Math.tan(FOV*Math.PI/360));
@@ -1103,13 +1105,14 @@ export class FieldView3D implements BattleView {
     // the lens backs out considerably, so cap the drop above the ground.
     const lowPitch = -Math.min(.028, .44 * height / D);
     const pitch = Math.max(this.minTakePitch, pitchAt(k / c.minK, !!this.battle));
-    const e = this.tiltOn ? lerp(pitch,lowPitch,this.lowTake) : Math.PI / 2 - 1e-3;
+    const desired = this.tiltOn ? lerp(pitch,lowPitch,this.lowTake) : Math.PI / 2 - 1e-3;
     this.camera.aspect = this.cssW / Math.max(1, this.cssH);
     this.camera.near = Math.max(0.5, D * 0.05);
     this.camera.far = D * 4 + 300;
     // turned view (Camera.yaw): the camera orbits the look-at point; screen down is the visual (-sin, cos) direction,
     // which the side-1 flip turns into s * that in the world
     const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
+    const e = perimeterPitch(desired, this.map.id, t.x, t.y, -s * sy, s * cy, D, height);
     this.camera.position.set(t.x - s * sy * D * Math.cos(e), height + D * Math.sin(e), t.y + s * cy * D * Math.cos(e));
     if (this.surface && this.camera.position.y < 1.4) {
       const eye = this.camera.position;

@@ -12,6 +12,8 @@ interface DirectorScene {
   hull(id: number): readonly [number, number, number, number, number, number] | undefined;
   /** Distance in cells from the optical centre to the focus at this field height. */
   distance(field: number): number;
+  /** Upward angle needed to see the subject over the near terrain. */
+  perimeter?(x: number, z: number, dx: number, dz: number, distance: number, height: number): number;
   wrecks(): readonly { x: number; z: number; S: number; smoke: number; smoke0: number }[];
 }
 
@@ -94,8 +96,8 @@ export class BattleDirector {
     return shot;
   }
 
-  /** Prefer a clear viewing lane through the burning wrecks between lens and subject. */
-  private smokeCost(unit: SimUnit, angle: number, side: number) {
+  /** Prefer an open flank over lifting a low take above a wall or filming through smoke. */
+  private approachCost(unit: SimUnit, angle: number, side: number) {
     if (!this.scene) return 0;
     const backX = -side*Math.sin(angle), backY = side*Math.cos(angle);
     const distance = this.scene.distance(this.framing.field);
@@ -109,7 +111,9 @@ export class BattleDirector {
       const width = 1 + w.S*.6;
       haze += Math.max(0, 1 - across/width) * w.smoke / Math.max(1, w.smoke0);
     }
-    return haze;
+    // Lifting by about twenty degrees costs the same as one fresh plume.
+    const rise = this.scene.perimeter?.(unit.x, unit.y, backX, backY, distance, this.framing.lift) ?? 0;
+    return haze + 3 * rise;
   }
 
   /** Plan a single uninterrupted sweep. Prefer following the actual line
@@ -329,7 +333,7 @@ export class BattleDirector {
         const cost = (dir: number) => {
           const solid = lowCost(lead, this.aim, dir);
           if (solid > .2) return Infinity;
-          return solid + this.smokeCost(lead, this.aim + dir*orbitMid, side);
+          return solid + this.approachCost(lead, this.aim + dir*orbitMid, side);
         };
         if (cost(this.orbit) > cost(-this.orbit) + .2) this.orbit *= -1;
       } else {
