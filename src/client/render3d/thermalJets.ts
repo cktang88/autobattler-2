@@ -2,6 +2,8 @@ import * as T from 'three'
 import type {Fx3D, Ramp} from './fx3d.ts'
 import {uploadPrefix} from './upload.ts'
 import {gasScale} from './ordnance.ts'
+import {HeightBinding, surfaceGLSL, type FieldSurface} from './fieldSurface.ts'
+import {surfacePlane} from './battleResidue.ts'
 
 // Fuel packets are 100 or 150 ms apart. Connect adjacent samples of the
 // same stream, then let the last parcel break free as the valve closes.
@@ -13,6 +15,7 @@ const capacity=768
 const siege=0, bolt=1, pulse=2
 type Spectrum=typeof siege|typeof bolt|typeof pulse
 const vertex=/* glsl */`
+  ${surfaceGLSL}
   attribute vec4 iFrom, iTo, iFlow, iEnds;
   uniform float uPxK;
   varying vec4 plume;
@@ -42,7 +45,14 @@ const vertex=/* glsl */`
     // Roll a wide front back over roughly one local diameter. Leave
     // the start of even a very short pulse seated against the lip.
     ends=vec3(iEnds.xy,clamp(1.78*iTo.w/len,.36,.84));
-    altitude=p.y;
+    float terrain=groundHeight(p.xz);
+    if(iFlow.w<-.5 && fieldExtent.x>0.){
+      // A reflection can straddle several faces of a crest. Keep it
+      // just above the interpolated surface across the whole strip.
+      float cell=.25*max(len,2.*radius);
+      p.y+=terrain+min(.037,cell*(.006+.004*cell));
+    }
+    altitude=p.y-terrain;
     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
   }`
 const fragment=/* glsl */`
@@ -284,6 +294,7 @@ export const onNozzle=(age:number, distanceSq:number, gel:boolean)=>
   age<(gel?.178:.138) && distanceSq<5.3
 
 export class ThermalJets {
+  surface:FieldSurface|null=null
   private geo=new T.InstancedBufferGeometry()
   private from=attr()
   private to=attr()
@@ -297,15 +308,17 @@ export class ThermalJets {
   private now=0
   readonly mesh:T.Mesh<T.InstancedBufferGeometry,T.ShaderMaterial>
 
-  constructor(noise:T.Texture,pixel:{value:number}){
-    this.geo.setAttribute('position',new T.Float32BufferAttribute([0,-1,0,1,-1,0,1,1,0,0,1,0],3))
-    this.geo.setIndex([0,1,2,0,2,3])
+  constructor(noise:T.Texture,pixel:{value:number},heights=new HeightBinding()){
+    const plane=surfacePlane(2,4).scale(.5,1,1).translate(.5,0,0)
+    this.geo.setAttribute('position',plane.attributes.position)
+    this.geo.index=plane.index
+    this.geo.setDrawRange(0,6)
     this.geo.setAttribute('iFrom',this.from)
     this.geo.setAttribute('iTo',this.to)
     this.geo.setAttribute('iFlow',this.flow)
     this.geo.setAttribute('iEnds',this.ends)
     const material=new T.ShaderMaterial({
-      uniforms:{uNoise:{value:noise},uTime:{value:0},uPower:{value:1},uPxK:pixel},
+      uniforms:{...heights.uniforms,uNoise:{value:noise},uTime:{value:0},uPower:{value:1},uPxK:pixel},
       vertexShader:vertex,fragmentShader:fragment,
       transparent:true,depthWrite:false,side:T.DoubleSide,
       blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,
@@ -463,8 +476,10 @@ export class ThermalJets {
     // use any space left in the same draw and never steal a live segment.
     const submitted=this.size
     for(let i=0;i<submitted && this.size<capacity;i++){
-      const x=this.from.getX(i),y=this.from.getY(i),z=this.from.getZ(i)
+      const x=this.from.getX(i),z=this.from.getZ(i)
       const kind=this.flow.getW(i)
+      if(kind!==0 && kind!==2)continue
+      const y=Math.max(0,this.from.getY(i)-(this.surface?.height(x,z)??0))
       if(kind===2 && y<3.2){
         const w=this.from.getW(i),size=.38+1.52*w+.63*y
         const strength=.38*Math.min(1,w*2.2)*(1-y/3.2)**2
@@ -475,7 +490,8 @@ export class ThermalJets {
         this.ends.setXYZW(j,0,0,strength,this.ends.getW(i))
       }
       if(kind!==0)continue
-      const a=this.to.getX(i),b=this.to.getY(i),c=this.to.getZ(i)
+      const a=this.to.getX(i),c=this.to.getZ(i)
+      const b=Math.max(0,this.to.getY(i)-(this.surface?.height(a,c)??0))
       const w=this.from.getW(i),r=this.to.getW(i)
       if(Math.min(y,b)>2.1 || (a-x)**2+(c-z)**2<.0004)continue
       const j=this.size++

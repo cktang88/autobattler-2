@@ -8,7 +8,8 @@
 
 import * as THREE from 'three';
 import { BlastExposure, particleStep } from './combatTiming.ts';
-import { BattleResidue } from './battleResidue.ts';
+import { BattleResidue, surfacePlane } from './battleResidue.ts';
+import { HeightBinding, surfaceGLSL, type FieldSurface } from './fieldSurface.ts';
 import { ArcPath, arcEnergy, readElectrodes, type ArcTracking, type TerminalPlate } from './discharge.ts';
 import { ArcLens, arcLensVertex, arcLensFragment, arcLoad } from './arcLens.ts';
 import { cannonJet, gasReach, gasScale, rapidFlash } from './ordnance.ts';
@@ -217,6 +218,7 @@ const fxView = {
  *  11 motor wake, 12 + 13 shearing blast gas (same atlas as 1 + 2). */
 class Particles {
   readonly mesh: THREE.Mesh;
+  surface: FieldSurface | null = null;
   n = 0;
   private px: Float32Array; private py: Float32Array; private pz: Float32Array;
   private vx: Float32Array; private vy: Float32Array; private vz: Float32Array;
@@ -230,7 +232,7 @@ class Particles {
   private mat: THREE.ShaderMaterial;
 
   readonly cap: number;
-  constructor(cap: number, atlas: THREE.Texture, mode: 'add' | 'alpha' | 'fire', lights: FlashLights, noise: THREE.Texture) {
+  constructor(cap: number, atlas: THREE.Texture, mode: 'add' | 'alpha' | 'fire', lights: FlashLights, noise: THREE.Texture, heights: HeightBinding) {
     this.cap = cap;
     const f = (k: number) => new Float32Array(cap * k);
     this.px = f(1); this.py = f(1); this.pz = f(1); this.vx = f(1); this.vy = f(1); this.vz = f(1);
@@ -248,9 +250,10 @@ class Particles {
     this.geo = geo;
     const kind = mode === 'add' ? 0 : mode === 'fire' ? 1 : 2;
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uNoise: { value: noise }, uLightPos: { value: lights.positions }, uLightFlux: { value: lights.radiance }, map: { value: atlas }, uMode: { value: 0 }, uSun: fxView.uSun, uPxK: fxView.uPxK },
+      uniforms: { ...heights.uniforms, uNoise: { value: noise }, uLightPos: { value: lights.positions }, uLightFlux: { value: lights.radiance }, map: { value: atlas }, uMode: { value: 0 }, uSun: fxView.uSun, uPxK: fxView.uPxK },
       defines: { KIND: kind },
       vertexShader: /* glsl */ `
+        ${surfaceGLSL}
         attribute vec3 iPos; attribute vec2 iSR; attribute vec4 iCol; attribute float iTex; attribute vec3 iVel;
         uniform vec3 uLightPos[2], uLightFlux[2]; uniform float uMode; uniform vec3 uSun; uniform float uPxK;
         varying vec2 vUv; varying vec4 vCol; varying float vT; varying float vTile; varying vec2 vRot; varying vec3 vSunV;
@@ -383,7 +386,7 @@ class Particles {
           #endif
           // soft particles against the ground plane: fade as the billboard nears y = 0 along the view ray
           vec3 fwd = -vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);
-          vSoft = (wp.y / max(0.3, -fwd.y)) / max(0.04, iSR.x * 0.3);
+          vSoft = ((wp.y - groundHeight(wp.xz)) / max(0.3, -fwd.y)) / max(0.04, iSR.x * 0.3);
           vSunV = normalize((viewMatrix * vec4(uSun, 0.0)).xyz);
           vTile = tile;
           vUv = uv;
@@ -395,7 +398,7 @@ class Particles {
           vCol.a *= mix(0.052, 1.0, smoothstep(0.23, 1.58, inverseHeight));
         }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D map, uNoise; uniform float uMode;
+        uniform sampler2D map, uNoise; uniform float uMode; uniform vec2 fieldExtent;
         varying vec2 vUv; varying vec4 vCol; varying float vT; varying float vTile; varying vec2 vRot; varying vec3 vSunV;
         varying float vSoft; varying float vGain; varying vec3 vSpill;
         #if KIND == 1
@@ -445,6 +448,9 @@ class Particles {
             float r2 = dot(p, p);
             float edge = max(0.0, 1.0 - r2);
             a = vCol.a * vGain * edge * edge / (1.0 + 11.0 * r2);
+            // Fade the lower edge of the airborne veil into the draped
+            // reflection before the hillside cuts a line through it.
+            if (fieldExtent.x > 0.) a *= smoothstep(0., .17, vSoft);
           } else if (vTile > 7.5) {
             // Fuel carried up through a twisting shear layer. Erode the
             // edges first, leaving separated ribbons at the cooling tip.
@@ -639,7 +645,10 @@ class Particles {
       const dk = Math.max(0, 1 - this.drag[i] * step);
       this.vx[i] *= dk; this.vy[i] = this.vy[i] * dk + this.grav[i] * step; this.vz[i] *= dk;
       this.px[i] += this.vx[i] * step; this.py[i] += this.vy[i] * step; this.pz[i] += this.vz[i] * step;
-      if (this.py[i] < 0.03 && this.grav[i] < 0) { this.py[i] = 0.03; this.vy[i] = 0; this.vx[i] *= 0.5; this.vz[i] *= 0.5; }
+      if (this.grav[i] < 0) {
+        const floor = .03 + (this.surface?.height(this.px[i], this.pz[i]) ?? 0);
+        if (this.py[i] < floor) { this.py[i] = floor; this.vy[i] = 0; this.vx[i] *= .5; this.vz[i] *= .5; }
+      }
       i++;
     }
     const aP = this.aPos.array as Float32Array, aS = this.aSR.array as Float32Array, aC = this.aCol.array as Float32Array, aT = this.aTex.array as Float32Array, aV = this.aVel.array as Float32Array;
@@ -684,9 +693,30 @@ class Particles {
 
 /* ------------------------------------------------------------------------------------------ flat decal pool */
 
+function drape(mat: THREE.MeshBasicMaterial, heights: HeightBinding) {
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, heights.uniforms);
+    sh.vertexShader = surfaceGLSL + sh.vertexShader.replace('#include <begin_vertex>', `
+      #include <begin_vertex>
+      if (fieldExtent.x > 0.) {
+        transformed.y += groundHeight((instanceMatrix * vec4(transformed, 1.)).xz);
+        // The .002 glow film is thinner than the interpolation error
+        // over a ridge. Bias by the actual span between samples, keeping
+        // small reflections underneath the wheels and tracks.
+        if (instanceMatrix[3].y < .01) {
+          float cell = length(instanceMatrix[0].xyz) / 8.;
+          transformed.y += min(.045,cell*(.006+.004*cell));
+        }
+      }
+    `);
+  };
+  mat.customProgramCacheKey = () => 'fxSurface';
+}
+
 /** ground-plane quads (shock rings, light pools) with life + per-instance colour fade */
 class Flats {
   readonly mesh: THREE.InstancedMesh;
+  surface: FieldSurface | null = null;
   n = 0;
   private d: { x: number; z: number; y: number; s0: number; s1: number; rot: number; age: number; life: number; r: number; g: number; b: number }[] = [];
   readonly cap: number;
@@ -719,9 +749,10 @@ class Flats {
         // Only the tactical overlay has an exact circular boundary. At
         // ground level keep the physical shock wave and airborne dust.
         // Re-evaluate while paused so a zoom never freezes the overlay.
-        const range = p.set(e.x, e.y, e.z).distanceTo(eye);
+        const ground = this.surface?.height(e.x,e.z) ?? 0;
+        const range = p.set(e.x, ground + e.y, e.z).distanceTo(eye);
         gain = THREE.MathUtils.smoothstep(range * fxView.uPxK.value, 1/36, 1/13)
-          * THREE.MathUtils.smoothstep((eye.y - e.y) / Math.max(.01, range), .22, .55);
+          * THREE.MathUtils.smoothstep((eye.y - ground - e.y) / Math.max(.01, range), .22, .55);
         if (gain <= .002) continue;
       }
       const t = e.age / e.life;
@@ -767,6 +798,7 @@ const shardStride = 18;
  *  half second, tumbling, bouncing and shrinking away. */
 class Debris {
   readonly mesh: THREE.InstancedMesh;
+  surface: FieldSurface | null = null;
   private n = 0;
   private cap: number;
   private a: Float32Array; // x y z vx vy vz rx ry rz wx wy wz length life age heat thickness width
@@ -828,9 +860,9 @@ class Debris {
       a[o + 4] -= 14 * dt;
       a[o] += a[o + 3] * dt; a[o + 1] += a[o + 4] * dt; a[o + 2] += a[o + 5] * dt;
       a[o + 15] = Math.max(0, a[o + 15] - dt * 1.6);
-      const half = a[o + 16] * .29;
-      if (a[o + 1] < half) {
-        a[o + 1] = half;
+      const floor = (this.surface?.height(a[o],a[o+2]) ?? 0) + a[o+16] * .29;
+      if (a[o + 1] < floor) {
+        a[o + 1] = floor;
         if (a[o + 4] < -1) a[o + 4] *= -0.32;
         else {
           a[o + 4] = 0;
@@ -888,6 +920,7 @@ function tornPlate(): THREE.BufferGeometry {
  *  Pieces fly ballistically, then lie flat where they land; only flying pieces cost per-frame work. */
 class Scrap {
   readonly mesh: THREE.InstancedMesh;
+  surface: FieldSurface | null = null;
   private n = 0;
   private flying = 0;
   private cap: number;
@@ -904,9 +937,11 @@ class Scrap {
   add(x: number, y: number, z: number, ang: number, d: number, s: number, tone: number, plate: boolean, rgb: THREE.Color | null = null): void {
     // past the cap a random old piece is recycled
     const i = this.n < this.cap ? this.n++ : Math.floor(Math.random() * this.cap);
-    const o = i * 13, a = this.a, vy = R(3, 6.5), t = (vy + Math.sqrt(vy * vy + 28 * y)) / 14;
+    const dx = Math.cos(ang) * d, dz = Math.sin(ang) * d;
+    const drop = y - (this.surface?.height(x+dx,z+dz) ?? 0);
+    const o = i * 13, a = this.a, vy = R(3, 6.5), t = (vy + Math.sqrt(Math.max(0, vy * vy + 28 * drop))) / 14;
     a[o] = x; a[o + 1] = y; a[o + 2] = z;
-    a[o + 3] = Math.cos(ang) * d / t; a[o + 4] = vy; a[o + 5] = Math.sin(ang) * d / t;
+    a[o + 3] = dx / t; a[o + 4] = vy; a[o + 5] = dz / t;
     a[o + 6] = Math.random() * 6.28; a[o + 7] = R(-3, 3); a[o + 8] = R(-3, 3);
     a[o + 9] = s * R(0.7, 1.4); a[o + 10] = plate ? s * R(0.12, 0.25) : s * R(0.4, 0.8); a[o + 11] = s * R(0.5, 1.1); a[o + 12] = 1;
     const c = this.mesh.instanceColor!.array as Float32Array;
@@ -935,7 +970,8 @@ class Scrap {
       a[o] += a[o + 3] * dt; a[o + 1] += a[o + 4] * dt; a[o + 2] += a[o + 5] * dt;
       a[o + 7] += a[o + 3] * dt * 2; a[o + 8] += a[o + 5] * dt * 2;
       // landed: lie (nearly) flat, half sunk into the dirt
-      if (a[o + 1] <= a[o + 10] * 0.3) { a[o + 1] = a[o + 10] * 0.3; a[o + 7] = R(-0.15, 0.15); a[o + 8] = R(-0.15, 0.15); a[o + 12] = 0; } else fl++;
+      const floor = (this.surface?.height(a[o],a[o+2]) ?? 0) + a[o+10] * .3;
+      if (a[o + 1] <= floor) { a[o + 1] = floor; a[o + 7] = R(-0.15, 0.15); a[o + 8] = R(-0.15, 0.15); a[o + 12] = 0; } else fl++;
       this.put(i);
     }
     this.flying = fl;
@@ -1657,23 +1693,32 @@ interface FuelPatch {
 class GroundFire {
   readonly mesh: THREE.Mesh;
   private geo: THREE.InstancedBufferGeometry;
+  private readonly flatCount: number;
   private aA: THREE.InstancedBufferAttribute; // x, z, r, seed
   private aB: THREE.InstancedBufferAttribute; // intensity
   private mat: THREE.ShaderMaterial;
   readonly cap: number;
-  constructor(cap: number, noise: THREE.Texture) {
+  constructor(cap: number, noise: THREE.Texture, heights: HeightBinding) {
     this.cap = cap;
     const geo = new THREE.InstancedBufferGeometry();
     // Negative y marks the bed. For a strip, x spans its length, y is
     // normalized height, z places it on a spiral around the spill.
-    const vertices = [-1,-1,-1, 1,-1,-1, 1,-1,1, -1,-1,1];
-    const indices = [0,1,2, 0,2,3];
+    const vertices: number[] = [], bed: number[] = [], strips: number[] = [];
+    for (let j=0;j<=4;j++) for (let i=0;i<=4;i++) {
+      const v=j*5+i;
+      vertices.push(i*.5-1,-1,j*.5-1);
+      if (i<4 && j<4) bed.push(v,v+1,v+6, v,v+6,v+5);
+    }
     for (let i=0;i<7;i++) {
       const j=vertices.length/3;
       vertices.push(-1,0,i, 1,0,i, 1,1,i, -1,1,i);
-      indices.push(j,j+1,j+2, j,j+2,j+3);
+      strips.push(j,j+1,j+2, j,j+2,j+3);
     }
-    geo.setIndex(indices);
+    // The glowing bed must blend before the upright tongues in both
+    // ranges. On the deck the four corners alone describe the whole bed.
+    this.flatCount=6+strips.length;
+    geo.setIndex([0,4,24,0,24,20,...strips, ...bed,...strips]);
+    geo.setDrawRange(0,this.flatCount);
     geo.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
     this.aA = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); this.aA.setUsage(THREE.DynamicDrawUsage);
     this.aB = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); this.aB.setUsage(THREE.DynamicDrawUsage);
@@ -1681,8 +1726,9 @@ class GroundFire {
     geo.instanceCount = 0;
     this.geo = geo;
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uHdr: { value: 1 }, uNoise: { value: noise }, uWind: { value: new THREE.Vector2() } },
+      uniforms: { ...heights.uniforms, uTime: { value: 0 }, uHdr: { value: 1 }, uNoise: { value: noise }, uWind: { value: new THREE.Vector2() } },
       vertexShader: /* glsl */ `
+        ${surfaceGLSL}
         attribute vec4 iA; attribute float iB;
         uniform vec2 uWind;
         varying vec2 vUv; varying float vSeed; varying float vI; varying vec3 vStrip;
@@ -1703,13 +1749,13 @@ class GroundFire {
             // A wind-bent sheet viewed edge-on would leave a hot needle.
             // Test the eye ray at this particular tongue, even off-centre.
             vec2 base=iA.xy+center*iA.z;
-            vec3 eye=normalize(cameraPosition-vec3(base.x,.028,base.y));
+            vec3 eye=normalize(cameraPosition-vec3(base.x,groundHeight(base)+.028,base.y));
             vec3 n=cross(vec3(axis.x,0.,axis.y),vec3(uWind.x,1.,uWind.y));
             vI*=smoothstep(.19,.515,abs(dot(eye,n)));
             lift=position.y*min(1.22,iA.z*1.33)*smoothstep(0.,.62,iB)*(1.16-.31*r+.18*j);
           }
           vec2 xz=iA.xy+vUv*iA.z+uWind*lift;
-          vec3 p=vec3(xz.x,.028+lift,xz.y);
+          vec3 p=vec3(xz.x,groundHeight(xz)+.028+lift,xz.y);
           gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: /* glsl */ `
@@ -1767,13 +1813,17 @@ class GroundFire {
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 5;
   }
+  drape(enabled: boolean): void {
+    this.geo.setDrawRange(enabled ? this.flatCount : 0, enabled ? Infinity : this.flatCount);
+  }
   /** write the live patches (intensity 0..~1.3 each) */
   set(list: readonly { x: number; z: number; r: number; seed: number; k: number }[], time: number, hdr: number, wx:number, wz:number): void {
     const A = this.aA.array as Float32Array, B = this.aB.array as Float32Array;
     const n = Math.min(this.cap, list.length);
     for (let i = 0; i < n; i++) { const f = list[i]; A[i * 4] = f.x; A[i * 4 + 1] = f.z; A[i * 4 + 2] = f.r; A[i * 4 + 3] = f.seed; B[i] = f.k; }
     this.geo.instanceCount = n;
-    this.aA.needsUpdate = this.aB.needsUpdate = true;
+    uploadPrefix(this.aA,n);
+    uploadPrefix(this.aB,n);
     this.mat.uniforms.uTime.value = time;
     this.mat.uniforms.uHdr.value = hdr;
     this.mat.uniforms.uWind.value.set(wx,wz);
@@ -1834,18 +1884,21 @@ export class Fx3D {
   private lights = new FlashLights();
   private atlas = makeAtlas();
   private noise = plumeNoise();
-  readonly thermal = new ThermalJets(this.noise,fxView.uPxK);
-  private add = new Particles(4000, this.atlas, 'add', this.lights, this.noise);
-  private fire = new Particles(3000, this.atlas, 'fire', this.lights, this.noise);
-  private alpha = new Particles(8000, this.atlas, 'alpha', this.lights, this.noise);
+  /** World-space height queries for specialised emitters. Use setSurface to switch maps. */
+  surface: FieldSurface | null = null;
+  private heights = new HeightBinding();
+  readonly thermal = new ThermalJets(this.noise,fxView.uPxK,this.heights);
+  private add = new Particles(4000, this.atlas, 'add', this.lights, this.noise, this.heights);
+  private fire = new Particles(3000, this.atlas, 'fire', this.lights, this.noise, this.heights);
+  private alpha = new Particles(8000, this.atlas, 'alpha', this.lights, this.noise, this.heights);
   private rings: Flats;
   /** splash-radius rings (sized exactly to the sim's blast radius) */
   private aoe: Flats;
   private pools: Flats;
   private debris = new Debris(500);
   private scrap = new Scrap(2400);
-  private scars = new BattleResidue(true, this.noise, fxView.uSun.value, 384);
-  private wake = new BattleResidue(false, this.noise, fxView.uSun.value, 640);
+  private scars = new BattleResidue(true, this.noise, fxView.uSun.value, 384, this.heights);
+  private wake = new BattleResidue(false, this.noise, fxView.uSun.value, 640, this.heights);
   scorchLife = Infinity;
   private channels = new BeamChannels(fxView.uPxK);
   private air?:Pick<AirShimmer,'add'>;
@@ -1871,7 +1924,7 @@ export class Fx3D {
   /** burning ground patches (sim 'fireField') */
   private fields: FuelPatch[] = [];
   private fuelPatches = new WeakMap<object,FuelPatch>();
-  private groundFire = new GroundFire(200, this.noise);
+  private groundFire = new GroundFire(200, this.noise, this.heights);
   /** radioactive zones (sim 'fireField' with rad): green motes rising and a drifting haze, no flames */
   private radZones: { x: number; z: number; r: number; left: number; acc: number }[] = [];
   private time = 0;
@@ -1895,10 +1948,12 @@ export class Fx3D {
     // Keep the damage marker exact. Only the physical shockfront breaks up
     // into patchy condensation and dust as it rolls along the ground.
     const aoeMat = new THREE.MeshBasicMaterial({ color: '#ffffff', map: makeRingTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-    const ringGeo = new THREE.PlaneGeometry(2 / 0.9, 2 / 0.9).rotateX(-Math.PI / 2);
+    const ringGeo = surfacePlane(2 / .9, 10).rotateX(-Math.PI/2);
+    drape(aoeMat, this.heights);
     const ringMat = new THREE.ShaderMaterial({
-      uniforms: { uNoise: { value: this.noise } },
+      uniforms: { ...this.heights.uniforms, uNoise: { value: this.noise } },
       vertexShader: /* glsl */ `
+        ${surfaceGLSL}
         varying vec2 vUv;
         varying vec3 vEnergy;
         varying float vSize;
@@ -1906,7 +1961,9 @@ export class Fx3D {
           vUv = uv * 2.0 - 1.0;
           vEnergy = instanceColor;
           vSize = length(instanceMatrix[0].xyz);
-          gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+          vec4 pos = instanceMatrix * vec4(position, 1.);
+          pos.y += groundHeight(pos.xz);
+          gl_Position = projectionMatrix * modelViewMatrix * pos;
         }`,
       fragmentShader: /* glsl */ `
         varying vec2 vUv;
@@ -1933,10 +1990,12 @@ export class Fx3D {
     this.aoe = new Flats(160, ringGeo, aoeMat, 7, true);
     this.aoe.mesh.name = 'blast-extent';
     this.rings.mesh.name = 'pressure-front';
+    this.groundFire.mesh.name = 'fuel-bed';
     const poolTex = this.atlas.clone();
     poolTex.repeat.set(0.5, 0.5); poolTex.offset.set(0, 0); poolTex.needsUpdate = true;
     const poolMat = new THREE.MeshBasicMaterial({ color: '#ffffff', map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-    this.pools = new Flats(220, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), poolMat, 7);
+    drape(poolMat, this.heights);
+    this.pools = new Flats(220, surfacePlane(1,8).rotateX(-Math.PI/2), poolMat, 7);
     this.pools.mesh.name = 'ground-lights';
     this.debris.mesh.renderOrder = 3;
     whenFxAtlas((t) => {
@@ -1947,6 +2006,22 @@ export class Fx3D {
       this.atlasReady = true;
     });
     for (const o of [this.scars.mesh, this.wake.mesh, this.groundFire.mesh, this.debris.mesh, this.scrap.mesh, this.alpha.mesh, this.pools.mesh, this.rings.mesh, this.aoe.mesh, this.fire.mesh, this.add.mesh, this.beams.mesh, this.rails.group, this.proj.group]) this.group.add(o);
+  }
+
+  /** Projectile, plate and hull anchors are in world space. Ground decals
+   * keep their local offsets while the vertex shader follows each grade. */
+  setSurface(surface: FieldSurface | null): void {
+    this.heights.setSurface(surface);
+    this.groundFire.drape(!!surface);
+    this.surface = this.thermal.surface = this.scrap.surface = this.debris.surface = surface;
+    this.add.surface = this.fire.surface = this.alpha.surface = surface;
+    for (const batch of [this.aoe,this.pools,this.rings]) {
+      batch.surface = surface;
+      batch.mesh.geometry.setDrawRange(surface ? 6 : 0, surface ? Infinity : 6);
+    }
+    for (const batch of [this.scars,this.thermal]) {
+      batch.mesh.geometry.setDrawRange(surface ? 6 : 0, surface ? Infinity : 6);
+    }
   }
 
   /** per-frame view state for the effect shaders: pixel footprint (streak / ribbon minimum width) and the sun direction
@@ -2021,8 +2096,10 @@ export class Fx3D {
   private spill(x: number, y: number, z: number, size: number, life: number, ramp: Ramp, strength: number, lift = .08): void {
     if (!(strength > 0)) return;
     this.add.emit(x, y + lift, z, 0, 0, 0, life, size * 0.84, size, 0, 0, 0, 9, ramp, strength);
-    if (y > size * 0.72 || size < 1.4) return;
-    const energy = strength * 0.47 * (1 - y / size);
+    if (size < 1.4) return;
+    const liftY = y - (this.surface?.height(x,z) ?? 0);
+    if (liftY > size * .72) return;
+    const energy = strength * .47 * (1 - liftY / size);
     this.pools.add(x, z, GROUND_SPILL_Y, size * 0.88, size * 1.35, life, ramp[0] * energy, ramp[1] * energy, ramp[2] * energy);
   }
 
@@ -2103,7 +2180,7 @@ export class Fx3D {
     }
     this.add.emit(x, y, z, 0, 0, 0, .047 + .055 * spread, flash, flash * .19, 0, 0, 0, hot ? 10 : 4, hot ? RAMPS.ignition : RAMPS.needle, h);
     if (hot && big > .18) this.add.emit(x, y, z, -nx * 0.44, 0.25, -nz * 0.44, .16 * spread, flash * .94, .14, 0, 4, 0, 9, RAMPS.exhaust, h * 0.58);
-    if (big > 0.28) this.puff(x, y + 0.06, z, -Math.cos(angle), 0.6, -Math.sin(angle), 0.9, 0.34, 0.86, R(-1, 1), 2.4, 0, 1, y < 0.25 ? this.dust : RAMPS.oilSmoke);
+    if (big > 0.28) this.puff(x, y + 0.06, z, -Math.cos(angle), 0.6, -Math.sin(angle), 0.9, 0.34, 0.86, R(-1, 1), 2.4, 0, 1, y - (this.surface?.height(x,z) ?? 0) < .25 ? this.dust : RAMPS.oilSmoke);
   }
 
   /** shield hit: a cyan flare */
@@ -2483,20 +2560,22 @@ export class Fx3D {
 
   private nearField(x: number, z: number): boolean {
     // Skip fine spray once its smallest fragments would be subpixel.
-    const d2 = (x - this.eye.x) ** 2 + (z - this.eye.z) ** 2 + this.eye.y ** 2;
+    const dy = this.eye.y - (this.surface?.height(x,z)??0);
+    const d2 = (x - this.eye.x) ** 2 + (z - this.eye.z) ** 2 + dy * dy;
     return d2 * fxView.uPxK.value ** 2 < .015 ** 2;
   }
 
   /** A tread or foot compresses the ground. Two low fans of dislodged
    * material escape across the contact normal, without a gun flash. */
   crush(x:number,z:number,nx:number,nz:number,energy:number):void {
+    const ground = this.surface?.height(x,z) ?? 0;
     const s=clamp(Math.sqrt(energy/70),.45,1.35);
     for(let i=0,n=Math.max(2,this.lodN(4*s)); i<n; ++i) {
       const across=(i%2 ? -1 : 1)*s*R(1.5,2.7), push=s*R(.25,.91);
       const dx=nx*push-nz*across, dz=nz*push+nx*across;
-      this.alpha.emit(x,.052,z,dx,R(.24,.47)*s,dz,.31+.18*s,.106*s,.57*s,
+      this.alpha.emit(x,ground+.052,z,dx,R(.24,.47)*s,dz,.31+.18*s,.106*s,.57*s,
         R(-1.3,1.3),3.1,-.25,1+(i%2),this.dust);
-      if(this.lod>.54) this.debris.add(x,.07,z,dx*.75,R(.84,1.66)*s,dz*.75,
+      if(this.lod>.54) this.debris.add(x,ground+.07,z,dx*.75,R(.84,1.66)*s,dz*.75,
         R(.026,.058)*s,i<2?this.dirtRgb:.16);
     }
   }
@@ -2505,6 +2584,7 @@ export class Fx3D {
    *  translucent, drifting back along the path and gone in well under a second. (bx, bz) = backward unit vector,
    *  S = hull size, k = 0..1 how fast it moves. */
   trackDust(x: number, z: number, bx: number, bz: number, S: number, k: number): void {
+    const ground = this.surface?.height(x,z) ?? 0;
     // Fine grit hangs in the wake while the heavier clods settle.
     if (k > 0.16 && Math.random() < 0.28) {
       this.wake.add(x, 0.13, z, this.time, -(0.38 + 0.17 * S) * (0.7 + 0.53 * k),
@@ -2515,12 +2595,12 @@ export class Fx3D {
     if (k > .25 && this.nearField(x, z) && Math.random() < .34 * k) {
       const side = R(-1.2, 1.2), throwSpeed = R(.8, 1.7) * k;
       const vx = bx * throwSpeed - bz * side, vz = bz * throwSpeed + bx * side;
-      this.debris.add(x, .07, z, vx, R(.9, 2), vz, R(.023, .046), this.dirtRgb);
-      this.alpha.emit(x, .07, z, vx * .72, R(.44, .82), vz * .72, R(.25, .48),
+      this.debris.add(x, ground+.07, z, vx, R(.9, 2), vz, R(.023, .046), this.dirtRgb);
+      this.alpha.emit(x, ground+.07, z, vx * .72, R(.44, .82), vz * .72, R(.25, .48),
         .055, .18 + .08 * k, 0, 1.7, -2.6, 7, this.dirt);
     }
     const sp = R(0.3, 0.8) * (0.5 + k);
-    this.alpha.emit(x, R(0.05, 0.15), z, bx * sp + R(-0.15, 0.15), R(0.08, 0.3), bz * sp + R(-0.15, 0.15), R(0.6, 1.0),
+    this.alpha.emit(x, ground+R(0.05, 0.15), z, bx * sp + R(-0.15, 0.15), R(0.08, 0.3), bz * sp + R(-0.15, 0.15), R(0.6, 1.0),
       0.15 + 0.05 * S, (0.4 + 0.18 * S) * (0.7 + 0.5 * k), R(-0.8, 0.8), 1.4, 0, 1 + (Math.random() < 0.5 ? 1 : 0), this.travelDust);
   }
 
@@ -2531,7 +2611,8 @@ export class Fx3D {
     const a=R(0,Math.PI*2),c=Math.cos(a),s=Math.sin(a);
     const v=r*R(1.4,2.4)*(1+thrust);
     const twist=v*R(.18,.43);
-    this.alpha.emit(x+c*r,.066,z+s*r,v*c-twist*s,.16+thrust*.17,v*s+twist*c,
+    const px=x+c*r, pz=z+s*r;
+    this.alpha.emit(px,(this.surface?.height(px,pz)??0)+.066,pz,v*c-twist*s,.16+thrust*.17,v*s+twist*c,
       R(.36,.64),r*.64,r*(1.61+thrust),R(-1.4,-.5),2.1,-.23,1,this.travelDust);
   }
 
@@ -2539,7 +2620,8 @@ export class Fx3D {
     const n = this.lodN(4 + Math.round(r * 4));
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.283, s = R(0.6, 1.8) * r;
-      this.puff(x + Math.cos(a) * r * 0.3, 0.12, z + Math.sin(a) * r * 0.3, Math.cos(a) * s, R(0.1, 0.5), Math.sin(a) * s, R(0.6, 1.1), r * 0.35, r * 1.0, R(-1, 1), 3.2, 0, 1 + (i & 1), this.dust);
+      const px=x+Math.cos(a)*r*.3, pz=z+Math.sin(a)*r*.3;
+      this.puff(px, (this.surface?.height(px,pz)??0)+.12, pz, Math.cos(a) * s, R(0.1, 0.5), Math.sin(a) * s, R(0.6, 1.1), r * 0.35, r * 1.0, R(-1, 1), 3.2, 0, 1 + (i & 1), this.dust);
     }
   }
   /** a lingering smoke screen (sim 'smoke' event) */
@@ -2653,10 +2735,11 @@ export class Fx3D {
         const plume = artillery ? .72 * axial / Math.max(.001, q) : Math.min(heavy ? .8 : 1.04, 1.12 / q);
         this.gunFlash(x, y, z, nx, nz, q, smooth ? 0 : 2, !smooth, light * .72,
           pressure ? .8 : plume, pressure ? .059 : .076, RAMPS.ignition, ny, axial, inset);
-        if (y < 2.6) this.pools.add(x + nx * q, z + nz * q, GROUND_SPILL_Y, q * 1.8, q * 3.6, 0.17, 0.42 * light, 0.18 * light, 0.06 * light);
+        const low = y - (this.surface?.height(x,z) ?? 0) < 2.6;
+        if (low) this.pools.add(x + nx * q, z + nz * q, GROUND_SPILL_Y, q * 1.8, q * 3.6, 0.17, 0.42 * light, 0.18 * light, 0.06 * light);
         // Break the pressure wake into separate lateral sheets that settle
         // into the same moving air as the wreck plume and vehicle wash.
-        if (y < 2.6 && q > 0.45) {
+        if (low && q > 0.45) {
           for (const side of [-1, 1]) {
             this.wake.add(x + nx * q, 0.14, z + nz * q, this.time, -q * 0.86,
               q * (nx * 0.62 + px * side * 1.59), q * (nz * 0.62 + pz * side * 1.59), 1.27);
@@ -2789,7 +2872,7 @@ export class Fx3D {
   /** a soft dark spot on the ground under an airborne round, for one frame (dt) */
   shadow(x: number, z: number, r: number, a: number, dt: number): void {
     _shadowRamp[3] = _shadowRamp[7] = _shadowRamp[11] = a;
-    this.alpha.emit(x, 0.05, z, 0, 0, 0, dt * 1.5, r, r, 0, 0, 0, 0, _shadowRamp);
+    this.alpha.emit(x, (this.surface?.height(x,z)??0)+.05, z, 0, 0, 0, dt * 1.5, r, r, 0, 0, 0, 0, _shadowRamp);
   }
 
   /** the blast's damage radius on the ground: a ring that snaps out to exactly `r` and fades (subtle for small
@@ -2900,7 +2983,7 @@ export class Fx3D {
   empHit(x: number, y: number, z: number, s: number): void {
     this.add.emit(x, y, z, 0, 0, 0, 0.16, 0.4 + s * 0.6, 0.2, 0, 0, 0, 0, RAMPS.emp, this.hdr);
     const k = this.hdr;
-    this.rings.add(x, z, y + 0.02, 0.035, 0.38 + s * 0.8, 0.19, 0.16 * k, 0.47 * k, 0.9 * k);
+    this.rings.add(x, z, y - (this.surface?.height(x,z)??0) + .02, .035, 0.38 + s * 0.8, 0.19, 0.16 * k, 0.47 * k, 0.9 * k);
     const n = this.lodN(2);
     for (let i = 0; i < n; i++) this.arcs(x, y, z, 0.2 + s * 0.3, 0.2 + s * 0.3);
   }
@@ -3019,7 +3102,7 @@ export class Fx3D {
     for(let i=0; i<n; i++){
       const along = R(1.2,4)*scale*(i&1 ? -1:1);
       const back = R(0,.7);
-      this.puff(x,.045,z,-nx*back-nz*along,R(.12,.62),-nz*back+nx*along,
+      this.puff(x,(this.surface?.height(x,z)??0)+.045,z,-nx*back-nz*along,R(.12,.62),-nz*back+nx*along,
         R(.33,.74),.11*scale,R(.32,.82)*scale,R(-1,1),2.6,0,1+(i&1),this.dust);
     }
   }
@@ -3065,7 +3148,8 @@ export class Fx3D {
     const n = this.lodN(Math.min(14, 5 + r * 3));
     for (let i = 0; i < n; i++) {
       const a = (i / n) * 6.283 + Math.random() * 0.5, sp = r * R(4, 7);
-      this.alpha.emit(x + Math.cos(a) * r * 0.32, 0.08, z + Math.sin(a) * r * 0.32, Math.cos(a) * sp,
+      const px=x+Math.cos(a)*r*.32, pz=z+Math.sin(a)*r*.32;
+      this.alpha.emit(px, (this.surface?.height(px,pz)??0)+.08, pz, Math.cos(a) * sp,
         R(0.15, 0.56), Math.sin(a) * sp, R(0.36, 0.6), r * 0.22, r * 0.84, R(-1, 1), 4, 0, 1 + (i & 1), this.dust);
     }
     this.rings.add(x, z, 0.08, r * 0.3, r * 1.95, 0.29, 0.29 * this.hdr, 0.26 * this.hdr, 0.21 * this.hdr);
@@ -3073,10 +3157,11 @@ export class Fx3D {
 
   /** earth thrown up by a shell that buried itself before going off (artillery) */
   dirtGeyser(x: number, z: number, r: number): void {
+    const ground = this.surface?.height(x,z) ?? 0;
     const n = this.lodN(Math.min(15, 4 + r * 3)), axis = R(0, 6.283);
     for (let i = 0; i < n; i++) {
       const a = axis + i * 2.39996, sp = (i % 3 === 0 ? 0.35 : 1.65) * r;
-      this.alpha.emit(x, 0.15, z, Math.cos(a) * sp, (i % 3 === 0 ? 7 : 4) * Math.sqrt(r), Math.sin(a) * sp, R(0.64, 1.1), r * 0.12, r * 0.68, R(-1, 1), 1.2, -6, 1 + (i & 1), this.dirt);
+      this.alpha.emit(x, ground+.15, z, Math.cos(a) * sp, (i % 3 === 0 ? 7 : 4) * Math.sqrt(r), Math.sin(a) * sp, R(0.64, 1.1), r * 0.12, r * 0.68, R(-1, 1), 1.2, -6, 1 + (i & 1), this.dirt);
     }
     // Group fine dirt in tight cones around a handful of ejection paths.
     // Fragments at the leading edge travel faster and separate from the soil.
@@ -3087,20 +3172,21 @@ export class Fx3D {
       for (let j = 0; j < 3; j++) {
         const d = a + R(-0.11, 0.11), k = 0.69 + 0.25 * j;
         const w = r * (0.45 - j * 0.103);
-        this.alpha.emit(x, 0.09, z, Math.cos(d) * speed * k, rise * k, Math.sin(d) * speed * k,
+        this.alpha.emit(x, ground+.09, z, Math.cos(d) * speed * k, rise * k, Math.sin(d) * speed * k,
           R(0.35, 0.66), w * 0.19, w, 0, 1.4, -11, 7, this.dirt);
       }
     }
     const nd = this.lodN(2 + Math.round(r * 2));
     for (let i = 0; i < nd; i++) {
       const a = Math.random() * 6.283, sp = R(1, 3) + r;
-      this.debris.add(x, 0.2, z, Math.cos(a) * sp, R(5, 9), Math.sin(a) * sp, R(0.06, 0.12) * (0.7 + r * 0.3), this.dirtRgb);
+      this.debris.add(x, ground+.2, z, Math.cos(a) * sp, R(5, 9), Math.sin(a) * sp, R(0.06, 0.12) * (0.7 + r * 0.3), this.dirtRgb);
     }
   }
 
   /** small high-explosive pop (autocannon round, grenade, an AP shell's bursting charge, bomblet): flash, a fist of
    *  flame, sparks and a puff; no smoke column or debris */
   pop(x: number, y: number, z: number, r: number, ramp: Ramp = RAMPS.fire, scorch = true): void {
+    if (y===0) y=this.surface?.height(x,z)??0;
     r = clamp(r, 0.1, 2);
     // Small explosive tips burn out quickly. Keep grenades and the
     // bursting charges of large AP shells visible for the full roll.
@@ -3110,7 +3196,8 @@ export class Fx3D {
     this.add.emit(x, y + 0.1, z, 0, 0, 0, 0.095 * life, r * 2.2, r * 0.88, 0, 0, 0, 10, RAMPS.ignition, h * kq);
     const fr = ramp === RAMPS.fire ? RAMPS.fireball : ramp;
     const nf = this.lodN((2 + r * 2) * life);
-    if (scorch && y < 0.2) this.pools.add(x, z, GROUND_SPILL_Y, r * 0.8, r * 2.4, 0.22, 0.75 * h * kq, 0.28 * h * kq, 0.06 * h * kq);
+    const marked = scorch && y - (this.surface?.height(x,z)??0) < .2;
+    if (marked) this.pools.add(x, z, GROUND_SPILL_Y, r * 0.8, r * 2.4, 0.22, 0.75 * h * kq, 0.28 * h * kq, 0.06 * h * kq);
     for (let i = 0; i < nf; i++) {
       const a = Math.random() * 6.283, sp = r * R(0.8, 2);
       this.fire.emit(x + Math.cos(a) * r * 0.2, y + 0.1 + r * 0.25, z + Math.sin(a) * r * 0.2, Math.cos(a) * sp, R(0.5, 1.5) * (0.6 + r), Math.sin(a) * sp, R(0.27, 0.51) * life, r * R(0.36, 0.54), r * R(1.05, 1.46), R(-1, 1), 4, 0, 1 + (i & 1), fr, h * (0.6 + 0.4 * kq));
@@ -3119,7 +3206,7 @@ export class Fx3D {
     for (let i = 0; i < nk; i++) { const a = Math.random() * 6.283, sp = R(3, 8) * life; this.add.emit(x, y + 0.1, z, Math.cos(a) * sp, R(1.5, 5.5), Math.sin(a) * sp, R(0.22, 0.5) * life, 0.05 + r * 0.04, 0.02, 0, 1.0, -10, 3, RAMPS.spark, h); }
     this.puff(x, y + 0.15 + r * 0.2, z, R(-0.2, 0.2) + this.windX, R(0.4, 0.9), R(-0.2, 0.2) + this.windZ, R(1.2, 2.0) * life, r * 0.7, r * 2.0, R(-0.4, 0.4), 1.2, 0, 1, RAMPS.blastSmoke);
     if (ramp === RAMPS.fire && r > 0.4 && Math.random() < r) this.firebrands(x, y + 0.1, z, 1 + Math.round(r), r * 0.6);
-    if (scorch && y < 0.2) this.addScorch(x, z, r * 0.8);
+    if (marked) this.addScorch(x, z, r * 0.8);
     this.trauma = Math.min(1, this.trauma + 0.01 + r * 0.03);
   }
 
@@ -3178,7 +3265,8 @@ export class Fx3D {
 
   /** a cluster shell splitting open just above the ground: a bright crack and a ring of sparks (the bomblets follow) */
   clusterBurst(x: number, z: number, r: number, base = 0, load = 1): void {
-    const y = base > 0 ? base + 0.15 : 0.7 + r * 0.25, h = this.hdr;
+    const ground = this.surface?.height(x,z) ?? 0;
+    const y = base > 0 ? Math.max(ground,base) + .15 : ground + .7 + r * .25, h = this.hdr;
     // The casing ruptures at the split altitude. Power the fixed crack
     // separately from the spread already represented by the burst radius.
     this.add.emit(x, y, z, 0, 0, 0, 0.12, 1.4 * load + r * 0.6, 0.6 * load, 0, 0, 0, 0, RAMPS.flash, h * 1.2);
@@ -3193,13 +3281,14 @@ export class Fx3D {
 
   /** incendiary splash: burning globs flung out low, and a column of dark smoke */
   fireSplash(x: number, z: number, r: number): void {
+    const ground = this.surface?.height(x,z) ?? 0;
     const h = this.hdr, n = this.lodN(6 + Math.round(r * 6));
     for (let i = 0; i < n; i++) {
       const a = Math.random() * 6.283, sp = R(1, 3) * r;
-      this.fire.emit(x, 0.2, z, Math.cos(a) * sp, R(1.5, 3.5), Math.sin(a) * sp, R(0.7, 1.3), r * R(0.25, 0.45), r * R(0.15, 0.3), R(-2, 2), 1.5, -6, 1 + (i & 1), RAMPS.ember, h);
+      this.fire.emit(x, ground+.2, z, Math.cos(a) * sp, R(1.5, 3.5), Math.sin(a) * sp, R(0.7, 1.3), r * R(0.25, 0.45), r * R(0.15, 0.3), R(-2, 2), 1.5, -6, 1 + (i & 1), RAMPS.ember, h);
     }
     const ns = this.lodN(3);
-    for (let i = 0; i < ns; i++) this.puff(x + R(-0.3, 0.3) * r, 0.4, z + R(-0.3, 0.3) * r, R(-0.3, 0.3), R(0.8, 1.6), R(-0.3, 0.3), R(1.6, 2.6), r * 0.5, r * 1.8, R(-0.6, 0.6), 0.5, 0.2, 1 + (i & 1), RAMPS.smoke);
+    for (let i = 0; i < ns; i++) this.puff(x + R(-0.3, 0.3) * r, ground+.4, z + R(-0.3, 0.3) * r, R(-0.3, 0.3), R(0.8, 1.6), R(-0.3, 0.3), R(1.6, 2.6), r * 0.5, r * 1.8, R(-0.6, 0.6), 0.5, 0.2, 1 + (i & 1), RAMPS.smoke);
   }
 
   /** a radioactive fallout zone (sim 'fireField' with rad) that glows for `dur` seconds */
@@ -3231,9 +3320,10 @@ export class Fx3D {
   /** Hot runoff makes the connection between an elevated strike and
    * the new spill below it. A refresh creates no extra shower. */
   fuelRunoff(plate: THREE.Vector3, x:number, z:number): void {
-    if (plate.y<.6 || plate.y>6 || this.lod<.4) return;
+    const fall=plate.y-(this.surface?.height(x,z)??0);
+    if (fall<.6 || fall>6 || this.lod<.4) return;
     const dx=x-plate.x, dz=z-plate.z;
-    const flight=Math.sqrt(2*plate.y/14);
+    const flight=Math.sqrt(2*fall/14);
     if (dx*dx+dz*dz>16*flight*flight) return;
     for (const f of this.fields) {
       if (f.age!==0 || f.x!==x || f.z!==z) continue;
@@ -3481,7 +3571,7 @@ export class Fx3D {
     }
     const ns = this.lodN(1 + Math.round(w * 2));
     for (let i = 0; i < ns; i++) this.puff(x - nx * r * 0.4, y + r * 0.3, z - nz * r * 0.4, R(-0.25, 0.25) - nx * 0.4 + this.windX, R(0.5, 1.0), R(-0.25, 0.25) - nz * 0.4 + this.windZ, R(1.2, 2.2), r * 0.6, r * 2.4, R(-0.4, 0.4), 1.1, 0, 1 + (i & 1), RAMPS.blastSmoke);
-    if (w > 0.7 && !air) this.rings.add(x, z, Math.max(0.06, y - 0.2), r * 0.4, r * 2.6, 0.22, 0.4 * h * kq, 0.36 * h * kq, 0.3 * h * kq);
+    if (w > 0.7 && !air) this.rings.add(x, z, Math.max(.06, y - (this.surface?.height(x,z)??0) - .2), r * .4, r * 2.6, 0.22, 0.4 * h * kq, 0.36 * h * kq, 0.3 * h * kq);
   }
 
   /** a heavy gun's muzzle blast slapping the ground under the barrel: a dust ring shoved out (mostly forward) and a
@@ -3505,7 +3595,8 @@ export class Fx3D {
         const ux = nx * c - nz * sn, uz = nz * c + nx * sn;
         const speed = s * R(3.7, 5.5) * (1 + 0.43 * c);
         const distance = s * R(0.11, 0.42);
-        this.alpha.emit(x + ux * distance, 0.094, z + uz * distance, ux * speed + this.windX,
+        const px=x+ux*distance, pz=z+uz*distance;
+        this.alpha.emit(px, (this.surface?.height(px,pz)??0)+.094, pz, ux * speed + this.windX,
           R(0.14, 0.36), uz * speed + this.windZ, R(0.34, 0.62), s * R(0.19, 0.37), s * R(0.72, 1.22),
           sign * R(0.5, 1.5), 4, 0.14, 1 + (i & 1), this.dust);
       }
@@ -3527,7 +3618,11 @@ export class Fx3D {
     // A detonation high on a walker or its shield cannot leave a crater
     // on the road below. Keep surface interaction for a low ground burst.
     const internal=entry?.internal;
-    if ((internal ? entry.y : y) > Math.max(.48, r * .75)) air = true;
+    const ground = this.surface?.height(x,z) ?? 0;
+    // Height arguments are world-space. A missing/zero base denotes
+    // a ground burst even on the raised shoulder of a ridge.
+    if (ground>0) y = Math.max(ground, y);
+    if ((internal ? entry.y : y) - ground > Math.max(.48, r * .75)) air = true;
     r = clamp(r, 0.3, 9);
     this.lights.pulse(this.eye, x, internal ? entry.y+.22*r : y + 0.35 + 0.58 * r, z, Math.min(10, 2 + 2.6 * r), 0.24 + 0.065 * r,
       style === 'fire' ? 0xff963b : style === 'emp' ? 0x74cbff : 0xb687ff, q * this.hdr);
@@ -3552,7 +3647,7 @@ export class Fx3D {
     this.add.emit(x, cy, z, 0, 0.3, 0, 0.42, r * 1.3, r * 1.9, 0, 0, 0, 0, style === 'fire' ? RAMPS.fire : fire, h * 0.18);
     if (!air) {
       this.pools.add(x, z, GROUND_SPILL_Y, r, r * 2.3, 0.42, red, green, blue);
-      if (q >= 1) this.rings.add(x, z, y + 0.07, r * 0.35, r * 2.6, 0.2 + r * 0.03, red * 0.52, green * 0.72, blue * 0.76);
+      if (q >= 1) this.rings.add(x, z, y-ground+.07, r * 0.35, r * 2.6, 0.2 + r * 0.03, red * 0.52, green * 0.72, blue * 0.76);
     }
     if (style !== 'fire') {
       // Plasma collapses inward while an EMP spits charge out along the discharge paths.
@@ -3604,7 +3699,7 @@ export class Fx3D {
       if (q >= 0.7) this.firebrands(x, cy, z, Math.min(9, lodN(2 + r * 2)), r, face);
       if (!air) for (let i = 0, n = lodN(5 + r * 2); i < n; i++) {
         const a = phase + i * 6.283 / n, sp = r * R(3, 5);
-        this.puff(x, 0.14, z, Math.cos(a) * sp, R(0, 0.55), Math.sin(a) * sp, R(0.72, 1.28), r * 0.34, r * 1.12, R(-0.5, 0.5), 3, 0, 1 + (i & 1), this.dust);
+        this.puff(x, ground+.14, z, Math.cos(a) * sp, R(0, 0.55), Math.sin(a) * sp, R(0.72, 1.28), r * 0.34, r * 1.12, R(-0.5, 0.5), 3, 0, 1 + (i & 1), this.dust);
       }
     }
     if (debris) {
@@ -3626,9 +3721,10 @@ export class Fx3D {
       const nw = air ? 0 : lodN(10 + Math.round(r * 2));
       for (let i = 0; i < nw; i++) {
         const a = (i / nw) * 6.283 + Math.random() * 0.3, sp = r * R(1.6, 2.4);
-        this.puff(x + Math.cos(a) * r * 0.5, 0.2, z + Math.sin(a) * r * 0.5, Math.cos(a) * sp, R(0.2, 0.6), Math.sin(a) * sp, R(2, 3), r * 0.4, r * 1.2, R(-0.3, 0.3), 1.4, 0, 1 + (i & 1), this.dust);
+        const px=x+Math.cos(a)*r*.5, pz=z+Math.sin(a)*r*.5;
+        this.puff(px, (this.surface?.height(px,pz)??0)+.2, pz, Math.cos(a) * sp, R(0.2, 0.6), Math.sin(a) * sp, R(2, 3), r * 0.4, r * 1.2, R(-0.3, 0.3), 1.4, 0, 1 + (i & 1), this.dust);
       }
-      if (!air) this.rings.add(x, z, y + 0.08, r * 0.6, r * 3.6, 0.8, 0.22 * h, 0.2 * h, 0.17 * h);
+      if (!air) this.rings.add(x, z, y-ground+.08, r * 0.6, r * 3.6, 0.8, 0.22 * h, 0.2 * h, 0.17 * h);
     }
     if (!air) this.addScorch(x, z, r * R(1.0, 1.35));
     if (style === 'fire' && r >= 0.72 && q >= 0.65) {
@@ -3661,7 +3757,7 @@ export class Fx3D {
     // Resolve the machinery deck at ignition, never latch its first pose.
     const ignite=(dx:number,dz:number,radius:number,debris:boolean,q:number)=>{
       const p=deck?.();
-      const inside=p ? {y:Math.max(.15,p.y),nx:0,nz:0,top:false,internal:true} : undefined;
+      const inside=p ? {y:Math.max((this.surface?.height(p.x+dx,p.z+dz)??0)+.15,p.y),nx:0,nz:0,top:false,internal:true} : undefined;
       this.explosion((p?.x??x)+dx,(p?.z??z)+dz,radius,'fire',y,debris,q,paint,air,inside);
     };
     ignite(0,0,r,true,1);
@@ -3731,9 +3827,10 @@ export class Fx3D {
         f.acc--;
         const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * f.r;
         const px = f.x + Math.cos(a) * d, pz = f.z + Math.sin(a) * d, edge = 1 - (d / f.r) * 0.45;
-        this.fire.emit(px, 0.06, pz, R(-0.15, 0.15), R(0.7, 1.5) * edge * fuel, R(-0.15, 0.15), R(0.35, 0.7), R(0.22, 0.4) * (0.6 + 0.4 * fade) * edge * fuel, R(0.08, 0.16), R(-2, 2), 1.2, 0.4, 8, RAMPS.flame, this.hdr * fuel);
-        if (Math.random() < 0.18) this.puff(px, 0.5, pz, R(-0.1, 0.1), R(0.6, 1.2), R(-0.1, 0.1), R(1.4, 2.4), 0.25, 0.9, R(-0.5, 0.5), 0.4, 0, 1 + (Math.random() < 0.5 ? 1 : 0), RAMPS.smoke);
-        if (Math.random() < 0.1) this.add.emit(px, 0.2, pz, R(-0.4, 0.4), R(1, 2.5), R(-0.4, 0.4), R(0.5, 1), 0.04, 0.02, 0, 0.5, 0.5, 3, RAMPS.ember, this.hdr);
+        const ground=this.surface?.height(px,pz)??0;
+        this.fire.emit(px, ground+.06, pz, R(-0.15, 0.15), R(0.7, 1.5) * edge * fuel, R(-0.15, 0.15), R(0.35, 0.7), R(0.22, 0.4) * (0.6 + 0.4 * fade) * edge * fuel, R(0.08, 0.16), R(-2, 2), 1.2, 0.4, 8, RAMPS.flame, this.hdr * fuel);
+        if (Math.random() < 0.18) this.puff(px, ground+.5, pz, R(-0.1, 0.1), R(0.6, 1.2), R(-0.1, 0.1), R(1.4, 2.4), 0.25, 0.9, R(-0.5, 0.5), 0.4, 0, 1 + (Math.random() < 0.5 ? 1 : 0), RAMPS.smoke);
+        if (Math.random() < 0.1) this.add.emit(px, ground+.2, pz, R(-0.4, 0.4), R(1, 2.5), R(-0.4, 0.4), R(0.5, 1), 0.04, 0.02, 0, 0.5, 0.5, 3, RAMPS.ember, this.hdr);
       }
     }
     this.groundFire.set(this.fields, this.time, this.hdr,this.windX,this.windZ);
@@ -3747,8 +3844,9 @@ export class Fx3D {
         f.acc--;
         const a = Math.random() * 6.283, d = (Math.random()<.44 ? R(.92,1) : Math.sqrt(Math.random())) * f.r;
         const px = f.x + Math.cos(a) * d, pz = f.z + Math.sin(a) * d;
-        this.add.emit(px,.13,pz,this.windX*.48,R(.28,.95),this.windZ*.48,R(.78,1.95),R(.067,.119),.017,0,.21,.34,3,RAMPS.rad,this.hdr);
-        if (Math.random()<.22) this.alpha.emit(px,.23,pz,this.windX,.18,this.windZ,
+        const ground=this.surface?.height(px,pz)??0;
+        this.add.emit(px,ground+.13,pz,this.windX*.48,R(.28,.95),this.windZ*.48,R(.78,1.95),R(.067,.119),.017,0,.21,.34,3,RAMPS.rad,this.hdr);
+        if (Math.random()<.22) this.alpha.emit(px,ground+.23,pz,this.windX,.18,this.windZ,
           R(1.52,2.71),.63,R(2.4,3.3),R(-.3,.3),.35,0,1+(Math.random()<.5?1:0),RAMPS.radHaze);
       }
     }
@@ -3760,7 +3858,8 @@ export class Fx3D {
       while (s.acc >= 1) {
         s.acc--;
         const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * s.r;
-        this.alpha.emit(s.x + Math.cos(a) * d, R(0.15, 0.6), s.z + Math.sin(a) * d, R(-0.2, 0.2), R(0.05, 0.25), R(-0.2, 0.2), R(1.5, 2.6), s.r * 0.3, s.r * 0.55, R(-0.4, 0.4), 0.3, 0, 1 + (Math.random() < 0.5 ? 1 : 0), RAMPS.screen);
+        const px=s.x+Math.cos(a)*d, pz=s.z+Math.sin(a)*d;
+        this.alpha.emit(px, (this.surface?.height(px,pz)??0)+R(.15,.6), pz, R(-0.2, 0.2), R(0.05, 0.25), R(-0.2, 0.2), R(1.5, 2.6), s.r * 0.3, s.r * 0.55, R(-0.4, 0.4), 0.3, 0, 1 + (Math.random() < 0.5 ? 1 : 0), RAMPS.screen);
       }
     }
     for (let i = this.brands.length - 1; i >= 0; i--) {
@@ -3771,7 +3870,8 @@ export class Fx3D {
       const dr = Math.exp(-0.8 * dt);
       b[3] *= dr; b[5] *= dr;
       b[0] += b[3] * dt; b[1] += b[4] * dt; b[2] += b[5] * dt;
-      if (b[1] < 0.05) { b[1] = 0.05; b[4] = b[4] < -1.5 ? -b[4] * 0.3 : 0; b[3] *= 0.5; b[5] *= 0.5; }
+      const floor = (this.surface?.height(b[0],b[2])??0)+.05;
+      if (b[1] < floor) { b[1] = floor; b[4] = b[4] < -1.5 ? -b[4] * 0.3 : 0; b[3] *= 0.5; b[5] *= 0.5; }
       const k = Math.min(1, b[6] / (b[7] * 0.6)), s = b[8] * (0.4 + 0.6 * k);
       // the hot head (one short-lived glow per frame), flame shed behind it, a thin pale smoke streak
       this.add.emit(b[0], b[1], b[2], b[3], b[4], b[5], 0.042, s * 0.71, s * 0.18,
@@ -3782,7 +3882,8 @@ export class Fx3D {
         b[9]--;
         // Space hot fragments along the actual arc, even in slow frames.
         const back = b[9] / rate;
-        const bx = b[0] - b[3] * back, by = Math.max(0.05, b[1] - b[4] * back - 5.5 * back * back), bz = b[2] - b[5] * back;
+        const bx = b[0] - b[3] * back, bz = b[2] - b[5] * back;
+        const by = Math.max((this.surface?.height(bx,bz)??0)+.05, b[1] - b[4] * back - 5.5 * back * back);
         this.fire.emit(bx, by, bz, R(-0.2, 0.2), R(0.2, 0.6), R(-0.2, 0.2), R(0.15, 0.28), s * 1.6, s * 0.4, R(-2, 2), 1, 0, 1 + (Math.random() < 0.5 ? 1 : 0), RAMPS.flame, this.hdr * (0.4 + 0.6 * k));
         this.alpha.emit(bx, by, bz, this.windX * 0.5, R(0.05, 0.2), this.windZ * 0.5, R(0.4, 0.75), s * 0.8, s * 1.8, R(-0.5, 0.5), 0.5, 0, 1, RAMPS.exhaustSmoke);
       }

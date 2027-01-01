@@ -1,6 +1,17 @@
 // Long-lived effects only upload spawn records. Time, wind drift, ballistic
 // deceleration, fading and expiry are evaluated in the vertex shaders.
 import * as THREE from 'three';
+import { HeightBinding, surfaceGLSL } from './fieldSurface.ts';
+
+// Keep the two-triangle path on a level deck. On a grade the same UVs
+// span a grid, so a wide decal doesn't bridge the top of a valley.
+export function surfacePlane(width: number, n: number) {
+  const g = new THREE.PlaneGeometry(width,width,n,n);
+  const bottom = n*(n+1);
+  g.setIndex([0,bottom,n, bottom,bottom+n,n, ...g.index!.array]);
+  g.setDrawRange(0,6);
+  return g;
+}
 
 const common = /* glsl */ `
   uniform float clockS;
@@ -27,6 +38,12 @@ const scarVertex = /* glsl */ `
     tint = soil;
     vec3 center = origin.xyz;
     center.xz += p * params.xy * step(0.001, opacity);
+    if (fieldExtent.x > 0.) {
+      center.y += groundHeight(center.xz);
+      // For the widest burns the half-width exceeds the six sample
+      // intervals. Bridge only the sub-grid curvature on a crest.
+      center.y += clamp(.00061*params.x*params.x-.014,0.,.055);
+    }
     gl_Position = projectionMatrix * modelViewMatrix * vec4(center, 1.0);
   }
 `;
@@ -39,8 +56,12 @@ const scarFragment = /* glsl */ `
     vec2 dir = p / max(0.015, r);
     vec2 q = p + seed;
     float rough = texture2D(noiseMap, q * 1.47).r - 0.5;
-    float grit = texture2D(noiseMap, q * 5.3).r - 0.5;
     float spokes = texture2D(noiseMap, dir * 1.12 + q * 0.4).r - 0.5;
+    // Fold the aggregate along the radial cracks. A straight UV repeat
+    // leaves the same bright, square ember pattern all across the lip.
+    vec2 fracture = mat2(.82,.57,-.57,.82) * (q * 4.47)
+                  + vec2(.68*rough+.27*spokes, .21*rough-.52*spokes);
+    float grit = texture2D(noiseMap, fracture).r - 0.5;
     float d = r + rough * 0.22 + grit * 0.14 + spokes * 0.19 * r;
     float floorK = 1.0 - smoothstep(0.16, 0.52, d);
     float lip = 1.0 - smoothstep(0.015, 0.145, abs(d - 0.46));
@@ -75,7 +96,9 @@ const plumeVertex = /* glsl */ `
     float push = 1.0 - exp(-sec * 1.85);
     vec3 center = origin.xyz;
     center.xz += params.yz * push + wind * (sec - 0.51 * push) * (0.57 + seed * 0.36 + soot * 0.32);
-    center.y += mix(0.17 * size, size * 0.57 + 0.58, soot) * (push + age * 1.5);
+    float terrain = groundHeight(center.xz);
+    // Dust follows the slope. Smoke rises from its absolute ignition point.
+    center.y += terrain * (1.-soot) + mix(0.17 * size, size * 0.57 + 0.58, soot) * (push + age * 1.5);
     vec4 view = modelViewMatrix * vec4(center, 1.0);
     p = position.xy * 2.0;
     vec2 draft = (viewMatrix * vec4(wind.x, 0.0, wind.y, 0.0)).xy;
@@ -86,7 +109,7 @@ const plumeVertex = /* glsl */ `
     vec2 span = p * vec2(1.0, aspect) + draft * p.y * (0.19 + 0.13 * soot);
     float radius = size * (0.36 + 0.5 * push + 0.79 * age);
     view.xy += span * radius;
-    float height = center.y + radius * (viewMatrix[1][0] * span.x + viewMatrix[1][1] * span.y);
+    float height = center.y - terrain + radius * (viewMatrix[1][0] * span.x + viewMatrix[1][1] * span.y);
     float fade = smoothstep(0.0, 0.14, age) * (1.0 - smoothstep(0.21, 1.0, age));
     // Long optical path at grazing angles, sparse enough to read units
     // through the same cloud from a tactical camera.
@@ -133,19 +156,20 @@ export class BattleResidue {
   private readonly params: THREE.InstancedBufferAttribute;
   private next = 0;
   private readonly capacity: number;
-  constructor(scar: boolean, noise: THREE.Texture, sun: THREE.Vector3, capacity: number) {
+  constructor(scar: boolean, noise: THREE.Texture, sun: THREE.Vector3, capacity: number, heights = new HeightBinding()) {
     this.capacity = capacity;
-    const plane = new THREE.PlaneGeometry(), geo = new THREE.InstancedBufferGeometry();
+    const plane = scar ? surfacePlane(1,6) : new THREE.PlaneGeometry(), geo = new THREE.InstancedBufferGeometry();
     geo.index = plane.index;
+    if (scar) geo.setDrawRange(0,6);
     geo.setAttribute('position', plane.attributes.position);
     this.origin = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
     this.params = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('origin', this.origin); geo.setAttribute('params', this.params);
     geo.instanceCount = 0;
     const mat = new THREE.ShaderMaterial({
-      uniforms: { clockS: { value: 0 }, longevity: { value: 1e8 }, noiseMap: { value: noise },
+      uniforms: { ...heights.uniforms, clockS: { value: 0 }, longevity: { value: 1e8 }, noiseMap: { value: noise },
         soil: { value: this.soil }, sun: { value: sun }, wind: { value: this.wind } },
-      vertexShader: common + (scar ? scarVertex : plumeVertex),
+      vertexShader: surfaceGLSL + common + (scar ? scarVertex : plumeVertex),
       fragmentShader: common + (scar ? scarFragment : plumeFragment),
       transparent: true, depthWrite: false, polygonOffset: scar, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
       side: scar ? THREE.DoubleSide : THREE.FrontSide, forceSinglePass: true,
