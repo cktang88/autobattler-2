@@ -52,7 +52,7 @@ The clip uses the battle renderer on Sea Bastion. The Titan is unarmed and the T
 
 [![A Giant's track takes a stun bolt and a Titan's shield deflects a round. The updated effects are on the right.](docs/screenshots/status-contacts.jpg)](docs/screenshots/status-contacts.mp4)
 
-[Watch six hits side by side](docs/screenshots/status-contacts.mp4) · [Run the same encounters](docs/wip/README.md#status-effects-on-giants-and-titans)
+[Watch six hits side by side](docs/screenshots/status-contacts.mp4) · [Inspect all 12 heavy chassis](docs/screenshots/heavy-status.jpg) · [Run the same encounters](docs/wip/README.md#status-effects-on-giants-and-titans)
 
 Watch the charge stay on the Giant’s track. On the Titan, the weapon receiver sparks when disarmed, a shield hit sends a ripple across one patch of the field, and a critical engine vents from the back. The icons above the vehicle stay visible even when its shoulders hide a damaged leg.
 

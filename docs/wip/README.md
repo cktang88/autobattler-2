@@ -32,6 +32,15 @@ CHROMIUM=/usr/bin/chromium OUT=/tmp/above TOP=1 TICK=116 FRAMES=1 node scripts/3
 
 At tick 108 of `overlap`, check the receiver, hip and legs as the Titan takes disarm, stun, slow and fire together. Direct repairs share a point with the incoming beam. An aura uses the engine access panel. The shield itself, cloak and overhead indicators still represent the whole vehicle.
 
+[Compare close and overhead shots of all 12 heavy chassis](../screenshots/heavy-status.jpg). Five Aegis units project slow beams while four Raiders fire paired stun guns. Each pair shows different moments in the same battle. Pass any [heavy chassis ID](../../scripts/3d/heavy-rigs.cjs) to `--status` to repeat the test. The capture reports the distance from each attached effect to the moving surface and fails if it reaches 0.0001 world units. It runs that check after timing the draw.
+
+```sh
+CHROMIUM=/usr/bin/chromium WIDTH=672 OUT=/tmp/close TICK=17 FRAMES=1 node scripts/3d/battle.cjs --status strategic
+CHROMIUM=/usr/bin/chromium WIDTH=672 OUT=/tmp/overhead TOP=1 TICK=31 FRAMES=1 node scripts/3d/battle.cjs --status strategic
+```
+
+To check the full roster, sample ticks 18, 32 and 46. The first frame renders one tick after `TICK`. Use the overhead camera for tick 32. All 36 samples showed both shock and frost on the armor. Four also showed an engine leak.
+
 The live armor material has room for one localized reflection per vehicle. A cutter scar owns that channel when present. The separate fire, sparks, arcs and mist still run at their own contact points. Distant formations skip triangle searches. Check detailed attachments again when zooming in.
 
 ## Unfinished mounts
