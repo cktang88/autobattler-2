@@ -1,4 +1,5 @@
 import { Group } from 'three'
+import { warlordPin } from '../../../shared/mechLoad.ts'
 import { GunLinkage } from '../gunLinkage.ts'
 import type { GunCast } from './fitGun.ts'
 import type { Turret } from '../weapons3d.ts'
@@ -11,7 +12,7 @@ import type { Tooling } from './platforms.ts'
 // The Warlord has two distinct axes. The waist traverses the entire
 // superstructure. Both arm drives hang on the same shoulder line, with an
 // independent rocker and slide on each end. Measurements in hip spans.
-export const warlordPin={lead:.168,height:.234,span:.286}
+export { warlordPin }
 const cheek=(kind:string)=>kind==='twin30'||kind==='autocannon'?76:kind==='plasma'?65:52
 
 // The elevation motor is on the outside of the fork. A crank on the

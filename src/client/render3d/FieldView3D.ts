@@ -1279,6 +1279,7 @@ export class FieldView3D implements BattleView {
       const ang = u.side === 0 ? -Math.PI / 2 : Math.PI / 2;
       rig.root.position.set(u.x, rig.flying ? flyHeight(rig.S, rig.jet) + 0.4 : 0, u.y);
       rig.root.rotation.y = -ang;
+      rig.carryWeapons();
       if (!u.ghost && (rig.tpl.animates || rig.tpl.hasActuators)) rig.locomote(0, false, time + u.x * 0.37, dt);
       if (!u.ghost && !u.dim && u.design.mobility === 'hover') this.lift.submit(rig,0);
       rig.update(dt);
@@ -1775,7 +1776,7 @@ export class FieldView3D implements BattleView {
           const pitch = Math.atan2((m.aimHeight ?? this.unitHeight(id, byId)) - pivot.y, range);
           rig.elevate(i, clamp(pitch, -1.4, 1.4), dt, ready ? 22 : 13);
         } else {
-          rig.elevate(i, 0, dt, 5);
+          rig.elevate(i, rig.tpl?.suspension?.balance?.rest[i]??0, dt, 5);
         }
       }
       // Share the traverse between two armed wrists. Ease back to the

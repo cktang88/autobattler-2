@@ -6,6 +6,7 @@
 
 import { aboveStop, clearBearing, insideOrbit, laneOpen, raceBearing, slewRace, stationLanes, withinSaddle, type FireLanes } from './fireControl.ts';
 import { artilleryRise } from './artillery.ts';
+import { mechLoad, slewStep } from '../mechLoad.ts';
 import { prismFan, prismFraction } from './prism.ts';
 import { advanceBank, flightBank, type FlightBank } from './flightBank.ts';
 import { laneHeights, laneLayer, type BoreOrbit, type Elevation, type MountStops, type Sweep } from './lanes.ts';
@@ -220,9 +221,14 @@ function angDiff(a: number, b: number): number {
 }
 /** Turret slew: always the short way round, but once swinging hard it keeps its direction while the target is near
  *  dead astern (~180°), where the "short way" flips sign tick to tick and would make the barrel reverse mid-swing. */
-function slewTurret(w: { turnDir: number }, a: number, b: number, max: number): number {
+function slewTurret(w: Wpn, a: number, b: number, max: number): number {
   let d = angDiff(a, b);
   if (w.turnDir !== 0 && Math.abs(d) > Math.PI - 0.35 && Math.sign(d) !== w.turnDir) d += w.turnDir * TAU;
+  if (w.drive) {
+    const step = w.drive.step = slewStep(d,w.drive.step,max,w.drive.acceleration);
+    w.turnDir = step===d ? 0 : Math.sign(step);
+    return step===d ? b : a+step;
+  }
   if (d > max) { w.turnDir = 1; return a + max; }
   if (d < -max) { w.turnDir = -1; return a - max; }
   w.turnDir = 0;
@@ -284,6 +290,8 @@ interface Wpn {
   preaim: number;
   /** direction (+1/-1) of the last full-speed swing; keeps a turret committed when the target sits ~180° away */
   turnDir: number;
+  /** Current yaw travel per tick and its maximum change per tick. */
+  drive?: { step:number; acceleration:number };
   /** bomb on a flyer: aimed by flying at the target (bay follows the hull), reach includes the forward throw */
   bomb: boolean;
   /** only reloads over its own deploy zone (bomb bays: a bomber flies home to rearm, see needsResupply) */
@@ -935,6 +943,7 @@ export class Battle {
     const offs = stationOffsets(design,stats.size);
     const lanes = stationLanes(design);
     const stops = stationStops(design);
+    const load = mechLoad(design);
     const hullS = (CHASSIS_BY_ID.get(design.chassis) ?? CHASSIS_BY_ID.get('scout')!).size;
     const bs = bodyScale(stats.size), hk = hullK(stats.size);
     for (const mid of design.mounts) {
@@ -970,6 +979,9 @@ export class Battle {
         ox: offs[mounts.length - 1].x, oy: offs[mounts.length - 1].y,
         muz: melee ? 0 : 0.5 * approxTurretD(def.mount, hullS) * bs,
       };
+      if (load && isWeapon) {
+        w.drive = {step:0,acceleration:load.accel[mounts.length-1]*DT*DT};
+      }
       if (isWeapon) {
         hasWeapon = true;
         canHitG ||= w.hitG;
@@ -1930,7 +1942,11 @@ export class Battle {
       const w = I.wpns[mi];
       if (!w) continue;
       if (m.focus !== undefined && (u.stun > 0 || u.disarm > 0)) m.focus = undefined;
-      if (u.stun > 0) continue; // paralysed: no aiming, no firing, no reloading
+      if (u.stun > 0) {
+        // A locked drive loses its previous momentum while paralysed.
+        if(w.drive){w.drive.step=0;w.turnDir=0;}
+        continue;
+      }
       if (m.cooldown > -DT && !(w.resupply && m.reloading && !this.overHome(u))) m.cooldown -= DT * (1 - u.slow) * (I.fireRate + I.rateAura) * (w.def.spinUp ? SPIN_MIN + (1 - SPIN_MIN) * w.spin : 1);
       if (m.reloading && m.cooldown <= 1e-9) { m.reloading = false; m.ammo = w.def.magazine; }
       if (m.cooldown <= 1e-9 && !m.reloading) w.readyT++; // (firing resets it, see fireImpl)

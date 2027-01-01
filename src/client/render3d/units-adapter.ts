@@ -1,4 +1,5 @@
 import { flightSpring } from '../../shared/sim/flightBank.ts';
+import { mechLoad } from '../../shared/mechLoad.ts';
 import { DT } from '../../shared/sim/types.ts';
 import { indexBatch } from './unitIndices.ts';
 import type { SunShadow } from './shadow3d.ts';
@@ -300,6 +301,7 @@ function suspensionFor(d: Design, unit: Unit3D) {
   const rate = THREE.MathUtils.clamp((24 / mass) ** .15, .74, 1.24);
   return {
     rolling,
+    balance:mechLoad(d),
     response: THREE.MathUtils.clamp((24 / mass) ** .4, .46, 1.74),
     damping: unit.flying ? flightSpring.damping : (walks ? 7.2 : wheels ? 5.1 : 6.1) * rate,
     frequency: unit.flying ? flightSpring.frequency : (walks ? 12.8 : wheels ? 9.4 : half ? 10 : 11) * rate,
@@ -623,11 +625,21 @@ export class Rig {
       pitch = gun.pitch.rotation.z;
       amt *= suspension.guns[mount];
     }
+    const load=suspension.balance;
+    // Resolve the recoil arm about the loaded centre, including a torso
+    // already looking across its hips. The centre rotates with the guns.
+    if(load){
+      const yaw=this.turrets[load.lead]?.yaw.rotation.y??0;
+      const c=Math.cos(yaw), s=Math.sin(yaw);
+      x-=(load.x*c+load.z*s)*unit.W/unit.L;
+      z-=load.z*c-load.x*s;
+    }
     const force = amt * suspension.response;
     const down = force * Math.sin(pitch), back = force * Math.cos(pitch);
     rk[4] += x * down * 1.45 - ca * back * height;
     rk[5] += z * down * 1.45 - sa * back * height;
-    rk[6] = THREE.MathUtils.clamp(rk[6] + (x * sa - z * ca) * back * 1.45, -.7, .7);
+    const twist=load ? (x*unit.L/unit.W*sa-z*ca) * Math.sqrt(load.bare/load.inertia) : x*sa-z*ca;
+    rk[6] = THREE.MathUtils.clamp(rk[6] + twist * back * 1.45, -.7, .7);
     rk[7] = THREE.MathUtils.clamp(rk[7] - down * .26 - Math.abs(back) * .055, -.42, .18);
     const speed = Math.hypot(rk[4], rk[5]);
     const limit = suspension.frequency * .126;
@@ -799,14 +811,27 @@ export class Rig {
     // Analytic damped oscillator on the sprung mass. The walk cycle, track
     // contact points, unit root and the sim transform never inherit the kick.
     const rk = this.rk;
-    if (this.lean || this.bank || this.heave || !this.idle) {
+    const load=this.tpl.suspension.balance;
+    if (this.lean || this.bank || this.heave || !this.idle || load) {
       const body = this.objs[this.tpl.bodyNode]!;
       const { damping, frequency: freq } = this.tpl.suspension;
+      // Counter the loaded side at the waist, not by tilting the feet.
+      // The upper structure turns above the hips, so this offset has
+      // to rotate too. Settle it on the same springs as recoil.
+      let fore=this.lean, side=this.bank;
+      if(load){
+        const yaw=this.turrets[load.lead]?.yaw.rotation.y??0;
+        const ca=Math.cos(yaw), sa=Math.sin(yaw);
+        fore+=.21*(ca*load.x+sa*load.z);
+        side+=.21*(ca*load.z-sa*load.x);
+        if(this.idle){rk[0]=fore;rk[1]=side;}
+        this.dirty=true;
+      }
       const decay = Math.exp(-damping * dt);
       const c = decay * Math.cos(freq * dt), s = decay * Math.sin(freq * dt) / freq;
       this.idle = true;
       for (let i = 0; i < 4; i++) {
-        const target = i === 0 ? this.lean : i === 1 ? this.bank : i === 3 ? this.heave : 0;
+        const target = i === 0 ? fore : i === 1 ? side : i === 3 ? this.heave : 0;
         const x = rk[i] - target, v = rk[i + 4];
         rk[i] = target + x * c + (v + damping * x) * s;
         rk[i + 4] = v * c - (damping * v + (freq * freq + damping * damping) * x) * s;
@@ -933,6 +958,14 @@ export class Rig {
     this.dirty = true;
     tu.pitch.rotation.z += (ang - tu.pitch.rotation.z) * Math.min(1, dt * rate);
     if (tu.depression || tu.elevation || tu.apron) limitPitch(tu,tu.pitch.rotation.z);
+  }
+  /** Loaded arms rest below the sightline. The flak head watches the sky. */
+  carryWeapons(){
+    const load=this.tpl.suspension.balance;
+    if(!load)return;
+    for(let i=0;i<load.rest.length;i++){
+      if(load.rest[i]!==undefined)this.elevate(i,load.rest[i],1);
+    }
   }
   muzzleWorld(mount: number, out: THREE.Vector3, b = 0): THREE.Vector3 | null {
     const ms = this.turrets[mount]?.muzzles;

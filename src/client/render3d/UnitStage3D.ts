@@ -199,6 +199,7 @@ export class UnitStage3D {
     this.pos.set(0, rig.flying ? clearance - rig.hull[2] : 0, 0);
     rig.root.position.copy(this.pos);
     rig.root.rotation.set(0, this.cam.tableYaw() - FACING, 0);
+    rig.carryWeapons();
     rig.update(0);
     this.buildMounts(d, rig);
     // framing: the hull's horizontal reach and height at battle scale
