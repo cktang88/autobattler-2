@@ -249,6 +249,40 @@ test('a low Weaver sights the Citadel through the arch at point blank',ctx=>{
   layer.release(target);
 });
 
+test('a Striker above a short cab can hold the remote station from either side',ctx=>{
+  const layer=withLayer(ctx);
+  const battle=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+  battle.spawnBlock(0,1,rangeRig('striker',['minigun','minigun']),1,[{x:48,y:49}]);
+  battle.spawnBlock(1,2,rangeRig('jackal',['cannon75']),1,[{x:48,y:45}]);
+  const {view}=trackingView(layer,battle);
+  const source=view.bu.get(0), rig=source.rig as Rig, target=view.bu.get(1).rig as Rig;
+  target.root.rotation.set(0,0,0,'YXZ');
+  target.update(0);
+  const d=.6*(rig.L+target.L)+.2;
+  for(const i of [0,1]){
+    const drive=rig.turrets[i];
+    assert.ok(drive);
+    for(const side of [-1,1]){
+      rig.root.rotation.set(0,side*Math.PI/2,0,'YXZ');
+      rig.update(0);
+      const pin=new Vector3().setFromMatrixPosition(drive.pitch.matrixWorld);
+      const rise=pin.y-rig.root.position.y;
+      rig.root.position.sub(pin).add(target.root.position).add(new Vector3(0,rise+.07*d,side*d));
+      rig.update(0);
+      pin.setFromMatrixPosition(drive.pitch.matrixWorld);
+      for(const k of [7,64]){
+        view.cam.k=k;
+        source.locks=undefined;
+        const lock=view.nearPlate(source,i,battle.units[1],true);
+        assert.ok(lock && lock.point.y-target.root.position.y>target.height*.8);
+        assert.ok(withinStops(rig,i,pin,lock.point));
+      }
+    }
+  }
+  layer.release(rig);
+  layer.release(target);
+});
+
 test('a broadside view through an open cradle finds the receiver before the tracks',ctx=>{
   const layer=withLayer(ctx);
   const shooter=layer.acquire(installation('avenger','goliath'),0);

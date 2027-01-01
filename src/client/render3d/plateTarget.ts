@@ -34,11 +34,13 @@ function centerPlate(rig:Rig, shooter:Rig, from:Vector3, ceiling:number|undefine
   const high=(from.y-base)/h;
   const walker=rig.tpl.walks;
   const fraction=(walker ? .70 : .52) + .22*Math.min(.42,Math.max(-.38,high-.66));
-  let flank=0;
+  let flank=0, highStop=false;
   for(let pass=0;pass<(flank ? 5 : 3);pass++){
     // On the Siege Platform the nominal centre can be the air gap
     // between the trunnion and the underside of the gun casing.
-    const y=!pass || flank ? fraction : pass===1 ? Math.min(.87,fraction+.125) : fraction-.107;
+    const y=!pass || flank ? fraction
+      : highStop ? (pass===1 ? .90 : .98)
+      : pass===1 ? Math.min(.87,fraction+.125) : fraction-.107;
     closest.set(0,y*h,0).applyQuaternion(rig.root.quaternion).add(rig.root.position);
     if(flank){
       // Looking through a tall axle at full elevation. Sample the hip
@@ -70,6 +72,9 @@ function centerPlate(rig:Rig, shooter:Rig, from:Vector3, ceiling:number|undefine
         closest.y=from.y+ray.y;
         if(closest.y<base+.29*h || closest.y>(ceiling??Infinity))return;
         if(!pass && walker && pitch>top)flank=Math.min(.27,.26*Math.min(rig.L,rig.W)/d);
+        // At the depression stop the first ray can pass through the
+        // open space between a short cab and its remote weapon station.
+        if(!pass && pitch<bottom)highStop=true;
       }
     }
     // A sight through a ring can still reach its back plate.
