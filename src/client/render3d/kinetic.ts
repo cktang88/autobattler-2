@@ -80,11 +80,11 @@ export function pressureWake(fx:Fx3D, ax:number,ay:number,az:number,bx:number,by
 
 /** The hot liner breaks at the entry plate. Sheets of cooler fragments
  * curl away to either side after the initially axial penetration jet. */
-export function spall(fx:Fx3D, x:number,y:number,z:number, dx:number,dz:number, driver:boolean) {
+export function spall(fx:Fx3D, x:number,y:number,z:number, dx:number,dz:number, driver:boolean,scale=1) {
   const flat=Math.hypot(dx,dz);
-  if (flat<.01) return;
+  if (flat<.01 || !(scale>0)) return;
   const {add, alpha, later, lodN, heat,windX,windZ}=fx.emitters;
-  const px=-dz/flat, pz=dx/flat, k=driver?1.45:1;
+  const px=-dz/flat, pz=dx/flat, k=(driver?1.45:1)*scale;
   const h=fx.hdr/(1+.26*heat.at(x,z)), n=lodN(10*k);
   for (let i=0;i<n;i++) {
     const side=(i&1?1:-1)*random(2.7,6.8)*k, peel=random(-5,-1.1);

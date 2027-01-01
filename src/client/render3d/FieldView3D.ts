@@ -2,7 +2,7 @@ import { RepulsorWake } from './repulsorWake.ts';
 import { footfallDust } from './shoe-contact.ts';
 import { CutScar, PlateLight } from '../proto3d/foundry/cutScar.ts';
 import { ArmorSocket, StatusPatch } from './statusPatch.ts';
-import { piercePlate, railCrossing, railRunout } from './railCrossing.ts';
+import { penetrationScale, piercePlate, railCrossing, railRunout } from './railCrossing.ts';
 import { artilleryPitch, BOMB_FALL, cruiseLoft } from '../../shared/sim/artillery.ts';
 import { eccentricBore, rocketPitch } from './fireControl.ts';
 import { beamSurface, obstacle } from './bore-clearance.ts';
@@ -4025,7 +4025,8 @@ export class FieldView3D implements BattleView {
   // about to be rendered. Never let a second volley inherit this list.
   private crossArmor(hits:RailHit[],st:WStyle,from:THREE.Vector3,to:THREE.Vector3) {
     const axis=to.clone().sub(from).normalize(), fx=this.fx;
-    const plasma=st.fam==='plasma', size=contactPower(st.s,st.blast);
+    const stock=st.def ? styleOf(st.def.id) : st;
+    const plasma=st.fam==='plasma', size=contactPower(stock.s,stock.blast);
     const flat=Math.hypot(axis.x,axis.z)||1;
     const dx=axis.x/flat, dz=axis.z/flat;
     for(const e of hits){
@@ -4036,15 +4037,19 @@ export class FieldView3D implements BattleView {
       const cut=railCrossing(rig,from,to,e.shieldHit,pixels);
       if(!cut)continue;
       const {entry:p,front,exit,back}=cut;
+      // A preceding hull may have been destroyed or out of shot. Use
+      // this hit's incoming energy, never the index in the visible list.
+      const energy=e.energy??st.energy;
       if(e.shieldHit){
-        this.opticalInterception(e.unit,p.x,p.y,p.z,st);
+        this.opticalInterception(e.unit,p.x,p.y,p.z,poweredStyle(e.moduleId,energy));
         continue;
       }
-      const k=size*(cut.graze?.46:1);
+      const scale=penetrationScale(energy,stock.energy)*(cut.graze?.46:1);
+      const k=size*scale;
       if(front && rig.S>=4 && !rig.inFormation){
-        v.impact={socket:front,time:this.time,radius:Math.min(1.45,.32+.57*k),ion:plasma};
+        v.impact={socket:front,time:this.time,radius:Math.min(1.45,.32+.57*size)*scale,ion:plasma};
         if(e.damage>0){
-          const d=v.damage??=new HullDamage(), r=Math.min(.62,.085+.225*k);
+          const d=v.damage??=new HullDamage(), r=Math.min(.62,.085+.225*size)*scale;
           if(back)d.strike(rig,back,this.rt*DT,r*.68,plasma);
           d.strike(rig,front,this.rt*DT,r,plasma);
           rig.scars=d.marks;
@@ -4057,7 +4062,7 @@ export class FieldView3D implements BattleView {
         if(exit)fx.plasmaPierce(exit,axis,k,true);
       }else{
         fx.apHit(p.x,p.y,p.z,dx,dz,k,RAMPS.gauss);
-        if(exit && pixels>62)spall(fx,exit.x,exit.y,exit.z,dx,dz,st.def?.id==='massdriver');
+        if(exit && pixels>62)spall(fx,exit.x,exit.y,exit.z,dx,dz,st.def?.id==='massdriver',scale);
       }
     }
   }

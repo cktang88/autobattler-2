@@ -7,6 +7,17 @@ import { railSpan } from '../../shared/sim/rail.ts';
 
 const stop=new Vector3(), dir=new Vector3(), mid=new Vector3();
 
+/** The volume of hot material thrown from each plate follows the work
+ * remaining in the shot. Scale the calibrated impact radius after its
+ * limits, so the first few hits of a mass driver can still differ.
+ * Extra charge enlarges the flash more slowly above the rated shot. */
+export function penetrationScale(energy:number, nominal:number){
+  if(!(nominal>0) || !Number.isFinite(energy))return 1;
+  const size=Math.cbrt(Math.max(0,energy)/nominal);
+  const extra=size-1;
+  return extra<=0 ? size : 1+extra/(1+3*extra);
+}
+
 /** A single target can present a shin off the centre of its footprint.
  * Sight through the moving plate, preserving the available horizontal
  * travel and field edge. A multi-hit ray retains the original line. */

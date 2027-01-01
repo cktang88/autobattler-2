@@ -1,10 +1,13 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {BoxGeometry,Color,Matrix4,Mesh,Vector3} from 'three';
-import {piercePlate,railCrossing,railRunout} from '../src/client/render3d/railCrossing.ts';
+import {penetrationScale,piercePlate,railCrossing,railRunout} from '../src/client/render3d/railCrossing.ts';
 import {PlateTarget} from '../src/client/render3d/plateTarget.ts';
 import {BeamChannels,BeamProfile} from '../src/client/render3d/beamChannels.ts';
 import type {Rig} from '../src/client/render3d/units-adapter.ts';
+import {FieldView3D} from '../src/client/render3d/FieldView3D.ts';
+import {ordnanceScale} from '../src/client/render3d/ordnance.ts';
+import {MODULE_BY_ID} from '../src/shared/parts.ts';
 
 function rig(){
   const meshes=[new Mesh(new BoxGeometry(.5,2,1)),new Mesh(new BoxGeometry(1,1,1))];
@@ -16,6 +19,46 @@ function rig(){
     tpl:{solids:{meshes,owner:[-1,-1]}},
   } as unknown as Rig};
 }
+
+test('the entering round, exit fragments and scars spend only the work left at each hull',()=>{
+  for(const id of ['lightrail','railgun','massdriver','plasma']){
+    const def=MODULE_BY_ID.get(id)!, stock=def.damage!, keep=def.pierceKeep??.6;
+    const energy=stock*1.6;
+    const hits=[0,1,2,3].map(i=>({moduleId:id,unit:i,damage:1,energy:energy*keep**i}));
+    const entries:number[]=[], exits:number[]=[], fragments:number[]=[], shields:number[]=[];
+    const bu=new Map(hits.map(({unit})=>{
+      const {pose,body}=rig();
+      body.root.position.x+=7*unit;
+      for(const m of pose)m.elements[12]+=7*unit;
+      return [unit,{rig:body,posed:unit!==1}] as const;
+    }));
+    // One vehicle is culled. The third still receives its own energy.
+    const view=Object.assign(Object.create(FieldView3D.prototype),{
+      bu,time:1,rt:20,cam:{k:70},hitBudget:10,offscreen:()=>false,
+      opticalInterception:(_i:number,_x:number,_y:number,_z:number,style:{blast:number})=>shields.push(style.blast),
+      fx:{hdr:1,apHit:(...args:number[])=>entries.push(args[5]),
+        plasmaPierce:(_p:Vector3,_a:Vector3,k:number,exit:boolean)=>(exit?exits:entries).push(k),
+        emitters:{lodN:()=>1,heat:{at:()=>0},later:()=>{},alpha:{emit:()=>{}},
+          add:{emit:(...args:number[])=>fragments.push(args[7])}},
+      },
+    });
+    const from=new Vector3(0,2,0), to=new Vector3(30,2,0);
+    const st={fam:id==='plasma'?'plasma':'rail',def,energy};
+    view.crossArmor(hits,st,from,to);
+    const visible=[...bu.values()].filter(v=>v.posed);
+    const series=[entries,id==='plasma'?exits:fragments,
+      visible.map(v=>Math.max(...v.rig.scars!.map(m=>m.radius)))];
+    for(const a of series){
+      assert.equal(a.length,3,id);
+      assert.ok(a[0]>a[1] && a[1]>a[2] && a[2]>0,id);
+      const ratio=penetrationScale(hits[2].energy,stock)/penetrationScale(energy,stock);
+      assert.ok(Math.abs(a[1]/a[0]-ratio)<1e-6,id);
+    }
+    view.crossArmor(hits.map(h=>({...h,shieldHit:true})),st,from,to);
+    assert.deepEqual(shields,[0,2,3].map(i=>ordnanceScale(def,hits[i].energy).blast));
+    assert.equal(entries.length,3);
+  }
+});
 
 test('a penetrating shot crosses both armor faces and the scars ride separate joints',()=>{
   const {pose,body}=rig();
