@@ -54,6 +54,7 @@ import { Camera, CameraControls } from '../render/camera.ts';
 import type { BoardOverlay, BoardUnit } from '../render/field.ts';
 import { MAPS, defaultMap, type BakedSun, type MapTheme } from '../render/ground.ts';
 import { clipTerrain } from './terrainRange.ts';
+import { HeightBinding, FieldSurface } from './fieldSurface.ts';
 import { loadBakedMap, outcropMaterial } from './bakedmap.ts';
 import { outcropAlong } from '../proto3d/landmarks.ts';
 import { TerrainCache } from './terrainCache.ts';
@@ -555,6 +556,7 @@ const ventralGrenade=(id:string,flying:boolean,target?:SimUnit)=>
   id==='grenade' && flying && target?.design?.mobility==='titanlegs' && target.stats?.size>=4;
 
 const _v3 = new THREE.Vector3();
+const UP = new THREE.Vector3(0,1,0), gradeRotation = new THREE.Quaternion();
 const _pin = new THREE.Vector3();
 const _railFollower = [{unit:-1}];
 const _v3b = new THREE.Vector3();
@@ -568,14 +570,15 @@ const _col = new THREE.Color();
 const _c2 = new THREE.Color();
 
 /** Terrain generation is a ~1 s CPU job (fbm per pixel), so built maps are cached and shared across views (menu backdrop, match, ...). */
-interface BuiltTerrain { group: THREE.Group; ground: THREE.Mesh; tint: THREE.Color }
+interface BuiltTerrain { group: THREE.Group; ground: THREE.Mesh; tint: THREE.Color; surface?: FieldSurface }
 const terrainCache = new Map<string, BuiltTerrain>();
 function terrainFor(map: MapTheme): BuiltTerrain {
   const key = `${map.id}:${fieldKey()}`; // tug of war plays on its own field size
   let t = terrainCache.get(key);
   if (t) { terrainCache.delete(key); terrainCache.set(key, t); return t; }
   // no baked cell grid: the board reads as a place during battle; the placement grid is an overlay shown while deploying
-  const b = buildTerrain(FIELD_H, FIELD_W, { seed: map.seed * 13 + 5, ppc: 14, biome: map.id, grid: false, zoneFrac: 0, props: false });
+  const surface = map.id === 'bastion' ? undefined : new FieldSurface(map.id, { w: FIELD_W, h: FIELD_H, deploy: DEPLOY_D });
+  const b = buildTerrain(FIELD_H, FIELD_W, { seed: map.seed * 13 + 5, ppc: 14, biome: map.id, grid: false, zoneFrac: 0, props: false, surface });
   // restyle per map: multiply the sandy base by the theme's mid ramp colour (relative to the base's own tone)
   const c1 = new THREE.Color().setRGB(map.ramp[1][0] / 255, map.ramp[1][1] / 255, map.ramp[1][2] / 255, THREE.SRGBColorSpace);
   const ref = new THREE.Color().setRGB(120 / 255, 108 / 255, 84 / 255, THREE.SRGBColorSpace);
@@ -584,12 +587,13 @@ function terrainFor(map: MapTheme): BuiltTerrain {
     const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
     if (m?.color) m.color.copy(tint).multiplyScalar(i === 0 ? 1 : 0.8);
   });
-  t = { group: b.group, ground: b.ground, tint };
+  t = { group: b.group, ground: b.ground, tint, surface };
   terrainCache.set(key, t);
   // keep the two most recent maps; older ones free their textures
   while (terrainCache.size > 2) {
     const [k, old] = terrainCache.entries().next().value as [string, BuiltTerrain];
     terrainCache.delete(k);
+    old.surface?.texture.dispose();
     old.group.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();
@@ -699,7 +703,9 @@ export class FieldView3D implements BattleView {
   private rocks: THREE.Object3D[] = [];
   private deployment: Deployment;
   private selectionMatrix = new THREE.Matrix4();
-  private layer = new UnitLayer();
+  private surface?: FieldSurface;
+  private heights = new HeightBinding();
+  private layer = new UnitLayer(this.heights);
   private fx = new Fx3D();
   private shields = new ShieldPool();
   private ui = new Overlay();
@@ -897,7 +903,20 @@ export class FieldView3D implements BattleView {
     if (baked && !ready) {
       bakedTerrain(baked).then(() => { if (this.map === map && fieldKey() === fieldKeyOf(map.baked!.field)) this.setMapNow(map); }, (e) => { console.warn('baked map failed to load', e); if (this.map === map) this.setMapNow(map); });
     }
-    const built = ready ?? (baked ? placeholderFor(map) : terrainFor(map));
+    const built: BuiltTerrain = ready ?? (baked ? placeholderFor(map) : terrainFor(map));
+    this.surface = built.surface;
+    this.pressure.surface = this.surface;
+    this.camAt[0] = NaN;
+    const surface = this.surface ?? null;
+    this.heights.setSurface(surface);
+    // Ambient occlusion composites after fog. Limit it to the field and
+    // nearby works so distant hidden towers cannot outline the haze.
+    const reach = surface ? 23 : 42;
+    this.post.gtao?.setSceneClipBox(new THREE.Box3(new THREE.Vector3(-reach,-30,-reach),
+      new THREE.Vector3(FIELD_W+reach,50,FIELD_H+reach)));
+    this.scatter.surface = this.ruts.surface = surface;
+    this.lift.setSurface(surface);
+    this.fx.setSurface(surface);
     // the cached build is shared between views (textures live as long as the cache entry): each view gets a cheap clone
     const group = built.group.clone(true);
     // The baked cloud cards are painted for the overhead camera. Their
@@ -1043,7 +1062,7 @@ export class FieldView3D implements BattleView {
   private get oy(): number { return this.cssH / 2 - this.cam.cy * this.cam.k * this.ayNow; }
   worldToScreen(x: number, y: number): { x: number; y: number } {
     this.placeCamera();
-    const v = this.v3.set(x, 0, y).project(this.camera);
+    const v = this.v3.set(x, this.surface?.height(x,y) ?? 0, y).project(this.camera);
     return { x: (v.x + 1) * 0.5 * this.cssW, y: (1 - v.y) * 0.5 * this.cssH };
   }
   screenToWorld(px: number, py: number, height = 0): { x: number; y: number } {
@@ -1053,7 +1072,8 @@ export class FieldView3D implements BattleView {
     const o = this.ray.ray.origin, d = this.ray.ray.direction;
     // A low lens can be below a jet. Accept only forward intersections.
     const distance = Math.abs(d.y) > 1e-6 ? (height-o.y) / d.y : Infinity;
-    const t = distance >= 0 ? Math.min(this.camera.far,distance) : this.camera.far;
+    const t = this.surface && height === 0 ? this.surface.pick(o,d,this.camera.far)
+      : distance >= 0 ? Math.min(this.camera.far,distance) : this.camera.far;
     return { x: o.x + d.x * t, y: o.z + d.z * t };
   }
   scaleAt(x: number, y: number): { k: number; ay: number } {
@@ -1076,7 +1096,7 @@ export class FieldView3D implements BattleView {
     const t = this.toVisual(c.cx, c.cy); // symmetric: visual centre -> world centre
     // Only the opt-in director may look above the horizon. Deployment
     // and manual zoom keep a valid ground ray at every screen corner.
-    const height = this.tiltOn ? this.lensHeight : 0;
+    const height = (this.tiltOn ? this.lensHeight : 0) + (this.surface?.height(t.x,t.y) ?? 0);
     const s = this.viewerSide === 1 ? -1 : 1;
     const D = this.cssH / (2 * k * Math.tan((FOV * Math.PI) / 360));
     // Look slightly up at the bearing from below it. On portrait screens
@@ -1091,6 +1111,10 @@ export class FieldView3D implements BattleView {
     // which the side-1 flip turns into s * that in the world
     const sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
     this.camera.position.set(t.x - s * sy * D * Math.cos(e), height + D * Math.sin(e), t.y + s * cy * D * Math.cos(e));
+    if (this.surface && this.camera.position.y < 1.4) {
+      const eye = this.camera.position;
+      eye.y = Math.max(eye.y, this.surface.height(eye.x, eye.z) + .4);
+    }
     // Keep the horizon upright as the director crosses zero pitch.
     this.camera.up.set(s * sy * Math.sin(e), Math.cos(e), -s * cy * Math.sin(e));
     this.camera.lookAt(t.x, height, t.y);
@@ -1200,7 +1224,7 @@ export class FieldView3D implements BattleView {
       this.ndc.set(px, py);
       this.ray.setFromCamera(this.ndc, cam);
       const o = this.ray.ray.origin, d = this.ray.ray.direction;
-      for (const h of [0, 2.2]) {
+      for (const h of [0, this.surface ? 3.2 : 2.2]) {
         // rays above the horizon in a low tracking shot stop at the far haze
         const t = d.y < -1e-3 ? clamp((h - o.y) / d.y, 0, cam.far) : cam.far;
         pts[n++] = clamp(o.x + d.x * t, -20, FIELD_W + 20);
@@ -1385,8 +1409,7 @@ export class FieldView3D implements BattleView {
       const rig = this.layer.acquire(u.design, team);
       this.deployUsed.push(rig);
       const ang = u.side === 0 ? -Math.PI / 2 : Math.PI / 2;
-      rig.root.position.set(u.x, rig.flying ? flyHeight(rig.S, rig.jet) + 0.4 : 0, u.y);
-      rig.root.rotation.y = -ang;
+      this.placeRig(rig, u.x, u.y, ang, rig.flying ? flyHeight(rig.S, rig.jet) + .4 : this.surface?.height(u.x,u.y) ?? 0);
       rig.carryWeapons();
       if (!u.ghost && (rig.tpl.animates || rig.tpl.hasActuators)) rig.locomote(0, false, time + u.x * 0.37, dt);
       if (!u.ghost && !u.dim && u.design.mobility === 'hover') this.lift.submit(rig,0);
@@ -1614,7 +1637,7 @@ export class FieldView3D implements BattleView {
       }
       if (!st.muzzle) continue;
       const ca = Math.cos(e.angle), sa = Math.sin(e.angle);
-      const x = m?.x ?? e.x, y = m?.y ?? GUN_H, z = m?.z ?? e.y;
+      const x = m?.x ?? e.x, y = m?.y ?? GUN_H + (this.surface?.height(e.x,e.y)??0), z = m?.z ?? e.y;
       const bore = roundDiameter(rig,e.mount);
       const direction=rig?.muzzleDir(e.mount, _v3b, barrel) ?? undefined;
       const flak=e.moduleId==='skyfortress', siege=e.moduleId==='siege240';
@@ -1634,7 +1657,8 @@ export class FieldView3D implements BattleView {
       // Attenuate with height so airborne cannons cannot kick up a full wake.
       const reach = st.s * st.plume;
       if (RECOIL[st.fam]?.[3] && reach >= .45 && !this.posedRig(e.unit)?.flying) {
-        const pressure = Math.min(2.55, reach) * clamp(1.28 - y / (2.6 + 1.55 * reach), 0, 1);
+        const lift = y-(this.surface?.height(x,z)??0);
+        const pressure = Math.min(2.55, reach) * clamp(1.28 - lift/(2.6+1.55*reach),0,1);
         if (pressure > .28) this.fx.gunDust(x + ca * .2, z + sa * .2, ca, sa,
           pressure * (st.fam === 'mortar' || st.fam === 'firebomb' ? .6 : 1));
       }
@@ -1710,9 +1734,20 @@ export class FieldView3D implements BattleView {
     return { rig, lx: u.x, ly: u.y, seen: false, dmgT: -99, healT: -99, hpLast: u.hp, shLast: u.shield, hpShown: u.hp, shT: -99, hx: 0, hy: 0, hz: 0, hits: 0, posed };
   }
 
+  private placeRig(rig:Rig, x:number, z:number, yaw:number, y:number, jumping=false) {
+    rig.surface = this.surface;
+    rig.root.position.set(x,y,z);
+    rig.root.rotation.set(0,-yaw,0,'YXZ');
+    if (this.surface && !rig.flying && !jumping) {
+      const slope = this.surface.normal(x,z,Math.max(.64,.28*Math.min(rig.L,rig.W)),_v3);
+      // Repulsors compensate for the slope independently of the hull.
+      if (rig.tpl.design.mobility==='hover') slope.lerp(UP,.75).normalize();
+      rig.root.quaternion.premultiply(gradeRotation.setFromUnitVectors(UP,slope));
+    }
+  }
+
   private primeRig(u:SimUnit,rig:Rig) {
-    rig.root.position.set(u.x,this.baseHeight(u,rig),u.y);
-    rig.root.rotation.set(0,-u.angle,0);
+    this.placeRig(rig,u.x,u.y,u.angle,this.baseHeight(u,rig),u.leap>0);
     rig.update(0);
   }
 
@@ -1741,7 +1776,7 @@ export class FieldView3D implements BattleView {
     const line=shooter.fireLines?.[slot];
     if(line && (line.cutting || (line.held && (line.until>=this.time || line.live?.()!==undefined))) && line.target===victim.id && line.terminal &&
        withinStops(shooter.rig,slot,_pin,line.terminal.pose(target)) &&
-       (ceiling===undefined || line.terminal.point.y<=ceiling))return line.terminal;
+       (ceiling===undefined || line.terminal.point.y<=ceiling+(this.surface?.height(victim.x,victim.y)??0)))return line.terminal;
     if(!trackArmor(shooter.rig,target,this.cam.k,optical))return;
     const lock=(shooter.locks??=[])[slot]??=new PlateTarget();
     let reach=0,feed=0;
@@ -1853,10 +1888,8 @@ export class FieldView3D implements BattleView {
       if(!needed)return;
     }
     const mounts = u.mounts.map((m, i) => c && pr ? lerpAngle(pr.mounts[i] ?? m.angle, c.mounts[i] ?? m.angle, a) : m.angle);
-    const h = this.baseHeight(u,rig);
-    rig.root.position.set(x, h, y);
-    // (heavy guns rock the hull: Rig.update tilts the quaternion, so the full rotation is reset here every frame)
-    rig.root.rotation.set(0, -ang, 0);
+    const h = this.baseHeight(u,rig,x,y);
+    this.placeRig(rig,x,y,ang,h,u.leap>0);
     if (rig.tpl.fanStep) rig.driveDucts(this.time + u.id * .37, dt);
     // mid-leap the legs hang (no strides in the air)
     if (u.leap > 0) rig.locomote(0, false, this.time + u.id * 0.37, dt);
@@ -2019,7 +2052,7 @@ export class FieldView3D implements BattleView {
           track.set(ox+dx*d,0,oz+dz*d);
           track.y=rail && !receiver ?
             this.railElevation(canSurvey?v:undefined,i,id,track.x,track.z,byId,u.side,m.aimHeight) :
-            m.aimHeight??this.unitHeight(id,byId);
+            this.laneY(m.aimHeight,target)??this.unitHeight(id,byId);
           if(receiver && canSurvey && m.aimHeight===undefined)
             railSight(_pin.setFromMatrixPosition(drive.pitch.matrixWorld),track,receiver);
           // A second broad torso near the range limit can cost an
@@ -2085,7 +2118,7 @@ export class FieldView3D implements BattleView {
             const correction = normAng(Math.atan2(dz, dx) - bearing);
             bearing += correction * clamp((.65 - Math.abs(correction)) / .32, 0, 1);
           }
-          const pitch = Math.atan2((m.aimHeight ?? this.unitHeight(id, byId)) - pivot.y, range);
+          const pitch = Math.atan2((this.laneY(m.aimHeight,target) ?? this.unitHeight(id,byId)) - pivot.y,range);
           rig.elevate(i, clamp(pitch, -1.4, 1.4), dt, ready ? 22 : 13);
         } else {
           rig.elevate(i, rig.tpl?.suspension?.balance?.rest[i]??0, dt, 5);
@@ -2168,7 +2201,8 @@ export class FieldView3D implements BattleView {
           line.point.copy(line.terminal.pose(victimRig));
         } else if (target?.alive) {
           const at=this.drawnAt(target);
-          line.point.set(at.x+line.dx!,line.height??this.unitHeight(target.id,byId),at.y+line.dz!);
+          const lane = line.piercing ? line.height : this.laneY(line.height,target);
+          line.point.set(at.x+line.dx!,lane??this.unitHeight(target.id,byId),at.y+line.dz!);
         }
         if (drive && line.arc && def?.projectile==='rocket') {
           drive.pitch.rotation.z=rocketPitch(Math.hypot(line.point.x-x,line.point.z-y));
@@ -2968,7 +3002,8 @@ export class FieldView3D implements BattleView {
         }
         const sx = initialAge || p.drop ? p.sx! : cp?.ex ?? tip?.x ?? (resumedStore ? p.sx! : pos.x);
         const sz0 = initialAge || p.drop ? p.sy! : cp?.ez ?? tip?.z ?? (resumedStore ? p.sy! : pos.y);
-        let y0 = tip?.y ?? GUN_H;
+        const floor = this.surface?.height(p.tx??pos.x,p.ty??pos.y) ?? 0;
+        let y0 = tip?.y ?? GUN_H+(this.surface?.height(sx,sz0)??0);
         const bore = !initialAge && tip && (booster || p.kind === 'arc') ? rig?.muzzleDir(p.mount!, new THREE.Vector3(), bi) ?? undefined : undefined;
         const shots = p.belt ?? (key >= 0 ? (this.shotN.get(key) ?? 0) + 1 : p.id);
         if (key >= 0 && p.belt===undefined) this.shotN.set(key, shots);
@@ -2998,11 +3033,11 @@ export class FieldView3D implements BattleView {
           const source=byId?.get(p.src), frame=this.bu.get(p.src)?.rig;
           if(source && frame)y0=this.baseHeight(source,frame);
         }
-        const hEnd = groundArc ? .12 : release ? release.height : !byId ? 0.42
-          : p.aimHeight !== undefined ? p.aimHeight
+        const hEnd = groundArc ? floor+.12 : release ? release.height : !byId ? floor+.42
+          : p.aimHeight !== undefined ? p.aimHeight + (air ? 0 : floor)
           : p.aimUnit !== undefined ? this.unitHeight(p.aimUnit, byId, fallback)
           : air ? this.aimHeightAlong(pos.x, pos.y, pos.angle, byId, p.side, p.z + 0.12, true)
-          : p.z > 0.05 ? 0.42 : this.aimHeightAlong(pos.x, pos.y, pos.angle, byId, p.side, 0.42, false);
+          : p.z > 0.05 ? floor+.42 : this.aimHeightAlong(pos.x,pos.y,pos.angle,byId,p.side,floor+.42,false);
         // Keep a veto for the lifetime of this round. Recreating it next
         // frame at a new bearing would teleport it through the armor.
         if (!initialAge && !resumedStore && rig && (rig.blocked?.(p.mount!) ||
@@ -3014,12 +3049,12 @@ export class FieldView3D implements BattleView {
         if (booster && order) order.railRound=p.id;
         // rotary guns: how far the barrels had spun up when this round left them
         const k = st.fam === 'gatling' && p.src !== undefined && p.mount !== undefined ? p.rotary ?? this.spin.get(p.src * 16 + p.mount)?.k ?? 1 : 1;
-        const bh = cp?.h ?? 0;
-        if (bomblet || (!tip && st.fam === 'bomb')) y0 = pos.z + .12 + bh*(1-pos.progress);
+        const bh = cp?.h ?? floor;
+        if (bomblet || (!tip && st.fam === 'bomb')) y0 = pos.z + .12 + lerp(bh,floor,pos.progress);
         if (cell && resumedStore && !tip && pos.progress < 1) {
           const carrier = p.src === undefined ? undefined : byId?.get(p.src);
           y0 = carrier?.flying ? flyHeight(carrier.stats.size, carrier.design.mobility === 'jet') + .4 + (carrier.flightLift ?? 0)
-            : .12 + pos.z / (1 - pos.progress);
+            : floor + .12 + pos.z / (1 - pos.progress);
         }
         if(p.drop)y0=p.drop.height;
         const ca = Math.cos(pos.angle), sa = Math.sin(pos.angle);
@@ -3030,7 +3065,7 @@ export class FieldView3D implements BattleView {
           const distance = Math.hypot(p.tx - sx, p.ty - sz0), horizontal = Math.hypot(bore.x, bore.z);
           if (distance > .5 && horizontal > .05) {
             const s = distance / (2 * horizontal);
-            bz = { mx:sx, my:y0, mz:sz0, cx:sx+bore.x*s, cy:y0+bore.y*s, cz:sz0+bore.z*s, tx:p.tx, ty:.15, tz:p.ty };
+            bz = { mx:sx, my:y0, mz:sz0, cx:sx+bore.x*s, cy:y0+bore.y*s, cz:sz0+bore.z*s, tx:p.tx, ty:floor+.15, tz:p.ty };
           }
         }
         // A culled shooter still has reliable local dimensions. Only use
@@ -3104,11 +3139,11 @@ export class FieldView3D implements BattleView {
           const q = Math.min(pos.progress, 1);
           rec.px = rec.ex = pos.x;
           rec.py = rec.ez = pos.y;
-          rec.lastH = rec.ey = lerp(y0, arc ? .12 : hEnd, q) + (arc ? pos.z : 0);
+          rec.lastH = rec.ey = lerp(y0, arc ? floor+.12 : hEnd, q) + (arc ? pos.z : 0);
           if (arc) {
             rec.fx0 = sx; rec.fz0 = sz0; rec.altitude = 0;
             const x = p.tx! - sx, z = p.ty! - sz0;
-            const y = .12 - y0 + 4 * (p.arcH ?? 0) * (1 - 2 * q);
+            const y = floor+.12 - y0 + 4 * (p.arcH ?? 0) * (1 - 2 * q);
             const length = Math.hypot(x, y, z) || 1;
             rec.dx = x / length; rec.dy = y / length; rec.dz = z / length;
           }
@@ -3210,11 +3245,11 @@ export class FieldView3D implements BattleView {
         // the simulation centre. Open there and retain the real impacts.
         X=lerp(rec.sx,p.tx ?? pos.x,q);
         Z=lerp(rec.sz,p.ty ?? pos.y,q);
-        H = pos.z + .12 + rec.bh * (1 - kp);
+        H = pos.z + .12 + lerp(rec.bh,this.surface?.height(p.tx??X,p.ty??Z)??0,kp);
       } else if (rec.drop) {
         const tx=p.tx??pos.x, tz=p.ty??pos.y, drop=rec.drop;
         if(byId && drop.needsSurface(q))
-          drop.surface(q,this.dropPoint(tx,tz,byId,rec.side,false)?.y??0);
+          drop.surface(q,this.dropPoint(tx,tz,byId,rec.side,false)?.y??this.surface?.height(tx,tz)??0);
         if (resumedStore) {
           // Keep the inherited aircraft velocity in the first visible
           // attitude, including a split dispenser's outward trajectory.
@@ -3245,7 +3280,7 @@ export class FieldView3D implements BattleView {
         X = lerp(rec.sx, p.tx+(rec.release?.dx??0), q);
         Z = lerp(rec.sz, p.ty+(rec.release?.dz??0), q);
         if (p.kind === 'arc' && !rec.airborneArc) {
-          H = lerp(rec.y0, .12, q) + pos.z - rec.altitude * (1 - q);
+          H = lerp(rec.y0,.12+(this.surface?.height(p.tx,p.ty)??0),q) + pos.z - rec.altitude*(1-q);
         } else if (q >= 1 && (!rec.release || kp>=1)) {
           X = pos.x; Z = pos.y;
         }
@@ -3854,7 +3889,7 @@ export class FieldView3D implements BattleView {
       f.yaw += f.wy * dt; f.roll += f.wr * dt;
       f.pitch = Math.max(-1.1, f.pitch + f.wp * dt);
       f.fire = Math.min(1, f.fire + dt * 0.8);
-      const ground = 0.05;
+      const ground = .05 + (this.surface?.height(f.x,f.z) ?? 0);
       if (f.y <= ground) {
         // impact: a second, bigger blast, dirt thrown up, the wreck left nose-in where it came down
         if (!this.offscreen(f.x, f.z, 4)) {
@@ -3894,8 +3929,8 @@ export class FieldView3D implements BattleView {
 
   /* ------------------------------------------------------------------------------------------------ events */
 
-  private baseHeight(u:SimUnit, rig:Rig) {
-    if(!u.flying)return u.leap*1.8*rig.S;
+  private baseHeight(u:SimUnit, rig:Rig, x=u.x, z=u.y) {
+    if(!u.flying)return u.leap*1.8*rig.S + (this.surface?.height(x,z) ?? 0);
     const lift=u.flightLift??0;
     // Use the same snap as the horizontal pose on a seek or fast-forward.
     const prev=this.prevU.get(u.id);
@@ -3903,11 +3938,20 @@ export class FieldView3D implements BattleView {
     return flyHeight(rig.S,rig.jet)+.4+Math.sin(this.time*2.1+u.id)*.05+h;
   }
 
+  /** Simulation lane offsets follow the receiver down a grade. A
+   * passing aircraft keeps its altitude, irrespective of terrain. */
+  private laneY(h:number|undefined, target?:SimUnit) {
+    if (h===undefined || !target || target.flying || !this.surface) return h;
+    const p=this.drawnAt(target);
+    return h+this.surface.height(p.x,p.y);
+  }
+
   private unitHeight(unit: number, byId: Map<number, SimUnit>, fallback = 0.45): number {
     const v = this.bu.get(unit), su = byId.get(unit);
     if (!v || !su) return fallback;
     const rig = v.rig;
-    return this.baseHeight(su,rig) + aimHeight(rig);
+    const p=this.surface && !su.flying ? this.drawnAt(su) : undefined;
+    return this.baseHeight(su,rig,p?.x,p?.y) + aimHeight(rig);
   }
 
   /** A drawn unit's rough hit box for rounds (cached per frame): a rotated rectangle inside both its solid parts (80%)
@@ -3927,7 +3971,7 @@ export class FieldView3D implements BattleView {
         ang = lerpAngle(pr.angle, c.angle, a);
       }
       const [x0, x1, y0, y1, z0, z1] = rig.hull;
-      const base = this.baseHeight(u,rig);
+      const base = this.baseHeight(u,rig,x,y);
       const lo = u.flying ? y0 : Math.max(0, y0), h = Math.max(0.3, y1 - lo);
       b = {
         x, z: y, ca: Math.cos(ang), sa: Math.sin(ang),
@@ -4010,7 +4054,7 @@ export class FieldView3D implements BattleView {
         // Sample the last span once, just before the casing reaches the
         // hull. Let it travel all the way to the surface on the hit tick.
         if(!v.posed || u.cloaked || !Number.isFinite(lx) || !inBox(b,X,Z,1.5))continue;
-        const hit=this.arcPlate(v.rig,u.id,rec,lx,rec.airborneArc?rec.hEnd:.12,lz);
+        const hit=this.arcPlate(v.rig,u.id,rec,lx,rec.airborneArc?rec.hEnd:.12+(this.surface?.height(lx,lz)??0),lz);
         rec.landing={x:X,y:H,z:Z,k:Math.min(.9999,k),hit};
         return hit;
       }
@@ -4199,7 +4243,7 @@ export class FieldView3D implements BattleView {
         // The simulator retires the last interval. Check that short span
         // for a point-blank hit or a foot that has just stepped into it.
         if(rec && v.posed && !su.cloaked)
-          imp=this.arcPlate(v.rig,su.id,rec,x,rec.airborneArc?rec.hEnd:.12,y);
+          imp=this.arcPlate(v.rig,su.id,rec,x,rec.airborneArc?rec.hEnd:.12+(this.surface?.height(x,y)??0),y);
       } else if (rec?.hit && rec.hit.unit === su.id) imp = rec.hit;
       else if (rec && rayBox(b, rec.px, rec.lastH, rec.py, rec.dx, rec.dy, rec.dz) && RB.t0 > -6 && RB.t0 < 6) {
         // on along the drawn flight from where the round was last drawn (or back along it, if it was drawn inside)
@@ -4289,14 +4333,15 @@ export class FieldView3D implements BattleView {
       const pivot=_pin.setFromMatrixPosition(drive.pitch.matrixWorld);
       const range=Math.hypot(x-pivot.x,z-pivot.z);
       const distance=Math.max(.2,Math.hypot(at.x-pivot.x,at.y-pivot.z));
-      const center=ceiling??this.baseHeight(unit,victim)+victim.height*.64;
+      const center=this.laneY(ceiling,unit)??this.baseHeight(unit,victim,at.x,at.y)+victim.height*.64;
       return pivot.y+(center-pivot.y)*range/distance;
     }
-    return ceiling??this.aimHeightAt(x,z,byId,side);
+    return this.laneY(ceiling,unit)??this.aimHeightAt(x,z,byId,side);
   }
 
   /** body height of the enemy (of a shooter on `side`) unit nearest to a ground point, for beam / bolt end points */
   private aimHeightAt(x: number, y: number, byId: Map<number, SimUnit>, side: Side | undefined, fallback = GUN_H): number {
+    fallback+=this.surface?.height(x,y)??0;
     const candidates=this.aimCandidates(x,y,byId);
     if(!candidates)return fallback;
     let best = Infinity, id = -1;
@@ -4380,7 +4425,7 @@ export class FieldView3D implements BattleView {
           // visible. Never use the stale transform of a culled rig.
           if (!victim.alive || !this.bu.has(target)) return null;
           const c=this.drawnAt(victim);
-          return point.set(c.x+offsetX,ceiling??this.unitHeight(target,byId),c.y+offsetZ);
+          return point.set(c.x+offsetX,this.laneY(ceiling,victim)??this.unitHeight(target,byId),c.y+offsetZ);
         }
         const pos = rig.root.position;
         point.set(pos.x+offsetX,pos.y+offsetY,pos.z+offsetZ);
@@ -4622,7 +4667,8 @@ export class FieldView3D implements BattleView {
         if(e.aimX!==undefined && e.aimY!==undefined && st.def?.projectile!=='melee') {
           const target=e.target===undefined ? undefined : byId.get(e.target);
           const groundArc=ventralGrenade(e.moduleId,v.rig.flying,target);
-          const h=groundArc ? .12 : e.aimHeight ?? (e.target===undefined ? GUN_H : this.unitHeight(e.target,byId));
+          const floor=this.surface?.height(e.aimX,e.aimY)??0;
+          const h=groundArc ? floor+.12 : this.laneY(e.aimHeight,target) ?? (e.target===undefined ? floor+GUN_H : this.unitHeight(e.target,byId));
           const socket=target && DIRECT_FLIGHT.has(st.def?.projectile??'bullet') ?
             this.nearPlate(v,e.mount,target,v.posed,e.aimHeight,false,byId.get(e.unit)) : undefined;
           const point=new THREE.Vector3(e.aimX,h,e.aimY);
@@ -4715,9 +4761,9 @@ export class FieldView3D implements BattleView {
         // the receiver first or the range fallback goes between the legs.
         const tall=primary?.design.mobility==='titanlegs';
         const receiver=primary && (!tall || crossings!.length>1 || !rig) ? origin?.receiver : undefined;
-        const by = primary && receiver ? e.aimHeight??this.baseHeight(primary,receiver)+(tall?receiver.height*.64:aimHeight(receiver))
+        const by = primary && receiver ? this.laneY(e.aimHeight,primary)??this.baseHeight(primary,receiver)+(tall?receiver.height*.64:aimHeight(receiver))
           : crossings && shot ? this.railElevation(rig?this.bu.get(shot.unit):undefined,shot.mount,shot.target,end.x,end.y,byId,e.side,e.aimHeight)
-          : e.aimHeight??(end.target === undefined ? this.aimHeightAt(e.x2, e.y2, byId, e.side) : this.unitHeight(end.target, byId));
+          : this.laneY(e.aimHeight,end.target===undefined ? undefined : byId.get(end.target))??(end.target === undefined ? this.aimHeightAt(e.x2, e.y2, byId, e.side) : this.unitHeight(end.target, byId));
         const last=crossings?.at(-1);
         const col = _col.set(bs.color).clone();
         const life = bs.life;
@@ -4954,7 +5000,7 @@ export class FieldView3D implements BattleView {
           const origin=start;
           const end=this.shotEnd(origin.x,origin.z,p.x,p.y,byId,p.target,false,p.shieldHit,e.moduleId);
           const ceiling=i===1?e.aimHeight:undefined;
-          const h=ceiling??(end.target===undefined ? this.aimHeightAt(p.x,p.y,byId,e.side) : this.unitHeight(end.target,byId));
+          const h=this.laneY(ceiling,end.target===undefined ? undefined : byId.get(end.target))??(end.target===undefined ? this.aimHeightAt(p.x,p.y,byId,e.side) : this.unitHeight(end.target,byId));
           const point=new THREE.Vector3(end.x,h,end.y);
           start=point;
           if ((!muzzle || i>1) && this.spanOutside(origin.x,origin.y,origin.z,point.x,h,point.z,3)) continue;
@@ -5273,7 +5319,8 @@ export class FieldView3D implements BattleView {
           this.directImpact(e.round,e.unit,!!e.shieldHit,e.x,e.y,e.moduleId,byId) : null;
         if(direct)(this.detonations??=new Map()).set(e.round!,direct);
         const roof = cargo ? this.impactFor(e.x, e.y, e.moduleId, byId,-1,e.splashRound) : null;
-        if (cargo) this.clusterPts.push({ x:e.x, y:e.y, t:this.time, h:roof ? roof.y : .58+.25*r,
+        const ground=this.surface?.height(e.x,e.y)??0;
+        if (cargo) this.clusterPts.push({ x:e.x, y:e.y, t:this.time, h:roof ? roof.y : ground+.58+.25*r,
           ex:roof?.x ?? e.x, ez:roof?.z ?? e.y });
         // A close lens on a walker roof can exclude the entire ground
         // footprint. Resolve the contact before spending or culling its FX.
@@ -5289,7 +5336,7 @@ export class FieldView3D implements BattleView {
         if (surface && e.splashRound !== undefined) (this.detonations ??= new Map()).set(e.splashRound, surface);
         const pad = e.radius + 4;
         const x = surface?.x ?? (!motor && sky ? sky.x : e.x);
-        const y = surface?.y ?? sky?.y ?? 0;
+        const y = surface?.y ?? sky?.y ?? ground;
         const z = surface?.z ?? (!motor && sky ? sky.z : e.y);
         if (this.offscreen(x, z, pad, y) && (!surface || air || this.offscreen(e.x, e.y, pad))) {
           fx.trauma = Math.min(1, fx.trauma + .02);
@@ -5327,7 +5374,7 @@ export class FieldView3D implements BattleView {
         // a round that burst on a hull goes off where its drawn flight met the hull's hit box (the side it flew into, or
         // the roof it came down on), not on the ground at the sim's burst point inside / under the model: the warhead's
         // blast on the plate and the fireball around it. (The cargo shell of a cluster round splits in the air.)
-        let ex = e.x, ez = e.y, ey = 0;
+        let ex = e.x, ez = e.y, ey = ground;
         if (st.fam==='bomb' && st.def) {
           gravityImpact(fx,e,st.def,r,plateCharge(st.energy,st.blast),imp,drop);
           break;
@@ -5336,7 +5383,7 @@ export class FieldView3D implements BattleView {
           // Impact stores travel into the target. The fragment cone
           // needs the reverse bearing on a side hit and up on a roof.
           const face=imp && !imp.top ? imp : null;
-          fragmentation(fx,imp?.x??e.x,imp?.y??0,imp?.z??e.y,e.radius,
+          fragmentation(fx,imp?.x??e.x,imp?.y??ground,imp?.z??e.y,e.radius,
             face ? -face.nx : 0,face ? -face.nz : 0,payloadScale(st.energy,st.def?.damage),imp?.top);
           break;
         }
@@ -5347,7 +5394,7 @@ export class FieldView3D implements BattleView {
         if (e.moduleId==='siegeplasma') {
           fx.aoeRing(e.x,0,e.y,e.radius,true);
           const stock=styleOf(e.moduleId);
-          plasmaImpact(fx,imp?.x??e.x,imp?.y??0,imp?.z??e.y,burstRadius(e.radius,stock.blast),
+          plasmaImpact(fx,imp?.x??e.x,imp?.y??ground,imp?.z??e.y,burstRadius(e.radius,stock.blast),
             imp?.nx,imp?.nz,payloadScale(st.energy,stock.energy));
           break;
         }
@@ -5356,14 +5403,14 @@ export class FieldView3D implements BattleView {
         if (st.fam==='cluster' || e.moduleId==='missilebattery' || e.moduleId==='doomsday' || e.moduleId==='tactnuke') {
           fx.aoeRing(e.x,0,e.y,e.radius);
           const at=cargo ? roof : imp;
-          const x=at?.x ?? e.x, y=at?.y ?? 0, z=at?.z ?? e.y;
+          const x=at?.x ?? e.x, y=at?.y ?? ground, z=at?.z ?? e.y;
           // Rate each child against its own casing, not the carrier charge.
           const rated=!cargo && st.def?.cluster ? st.def.cluster.damage : st.def?.damage;
           const load=payloadScale(st.energy,rated);
-          if (cargo) splitCarrier(fx,x,y,z,r,load);
+          if (cargo) splitCarrier(fx,x,at?.y??0,z,r,load);
           else if (e.moduleId==='tactnuke') nuclearHit(fx,x,y,z,e.radius,load);
           else if (e.moduleId==='doomsday') incendiaryHit(fx,x,y,z,burstRadius(e.radius,styleOf(e.moduleId).blast),load,at);
-          else salvoHit(fx,x,y,z,e.moduleId==='missilebattery',!!e.shieldHit || y>Math.max(.62,r),load,at);
+          else salvoHit(fx,x,y,z,e.moduleId==='missilebattery',!!e.shieldHit || y-ground>Math.max(.62,r),load,at);
           break;
         }
         if(st.fam==='apc'||st.fam==='he'){
@@ -5372,7 +5419,7 @@ export class FieldView3D implements BattleView {
           if(!siege && st.fam==='apc'){
             // 75 and 120 mm solid shot. The direct hit owns the entire
             // flash. A near miss can only throw up soil at the burst.
-            if(e.round===undefined || e.unit===undefined)fx.pop(e.x,0,e.y,r*.7);
+            if(e.round===undefined || e.unit===undefined)fx.pop(e.x,ground,e.y,r*.7);
             else if(direct && !e.shieldHit)fx.piercePlate(direct.x,direct.y,direct.z,direct.nx,direct.nz,
               this.projRec.get(e.round)?.dy??0,contactPower(st.s,st.blast));
             break;
@@ -5380,7 +5427,7 @@ export class FieldView3D implements BattleView {
           // One detonation, vented out of the contacted face. Only the
           // siege shell peels metal. Twin HE carries a pressure front.
           const face=e.shieldHit ? undefined : direct??undefined;
-          const height=Math.max(0,y-.1-.3*r);
+          const height=Math.max(ground,y-.1-.3*r);
           fx.explosion(x,z,r*(siege ? 1.34 : 1.02),'fire',height,true,siege ? .88 : .78,
             undefined,y>Math.max(.62,r),face);
           if(!siege)fx.shockwave(e.x,e.y,r*1.1);
@@ -5395,10 +5442,10 @@ export class FieldView3D implements BattleView {
           if (!rapid && EXPLOSIVE.has(st.fam)) {
             const kind=st.fam==='plasmaOrb' ? 'plasma' : st.fam==='empOrb' ? 'emp' : 'he';
             fx.warheadHit(imp.x,imp.y,imp.z,imp.nx,imp.nz,plateCharge(st.energy,st.blast),kind,
-              st.def?.category==='artillery' || imp.y>Math.max(.62,r));
+              st.def?.category==='artillery' || imp.y-ground>Math.max(.62,r));
           }
           ex = imp.x; ez = imp.z;
-          ey = Math.max(0, imp.y - 0.1 - (imp.top ? 0 : 0.3 * cloud));
+          ey = Math.max(this.surface?.height(ex,ez)??0, imp.y - .1 - (imp.top ? 0 : .3 * cloud));
         }
         // the area the blast actually damaged (the sim's splash radius), marked on the ground
         if (st.fam !== 'pd') fx.aoeRing(e.x, 0, e.y, e.radius, st.fam === 'plasmaOrb' || st.fam === 'plasma' || st.fam === 'empOrb' || st.fam === 'chain');
@@ -5456,7 +5503,7 @@ export class FieldView3D implements BattleView {
           break;
         }
         if (vis) {
-          const y = e.flying ? (v ? flyHeight(v.rig.S, v.rig.jet) + 0.2 + v.rig.midY + (du?.flightLift??0) : 1) : roof?.y??0;
+          const y = e.flying ? (v ? flyHeight(v.rig.S, v.rig.jet) + 0.2 + v.rig.midY + (du?.flightLift??0) : 1) : roof?.y??this.surface?.height(e.x,e.y)??0;
           // the blast grows with the destruction: a perforated hull just coughs fire, a vaporised one goes up whole
           const severed=e.moduleId==='annihilator' && !!v;
           if (severed) {
@@ -5500,7 +5547,7 @@ export class FieldView3D implements BattleView {
           // The shell already throws up soil and kicks the camera. Keep
           // a few torn plates at each casualty instead of burying the squad.
           const scraps=sharedBlast ? (lv===3 ? 5 : 3) : Math.round((lv===3 ? 10 : 5)+sz*(lv===3 ? 5 : 2.5));
-          fx.scatter(e.x,e.y,e.flying ? 1.2 : .2,scraps,r0*(lv===3 ? 3.2 : 2)+.4,
+          fx.scatter(e.x,e.y,e.flying ? 1.2 : .2+(this.surface?.height(e.x,e.y)??0),scraps,r0*(lv===3 ? 3.2 : 2)+.4,
             sharedBlast ? .16 : .14+sz*.07,e.kind==='energy' ? .5 : 0,paint);
         }
         if (v && !e.flying) this.toWreck(e.unit, v.rig, e.x, e.y, byId.get(e.unit)?.angle ?? 0, lv, e.kind,false,0,charge,!!roof);
@@ -5547,10 +5594,11 @@ export class FieldView3D implements BattleView {
     if (lv === 3) {
       this.layer.release(rig);
       if(!roof)this.fx.scorchMark(x, y, 0.3 + rig.radius * 0.75);
-      this.wrecks.push({ rig: null, x, z: y, smoke, S, fire: 0, seed: 0, hx, hz, deck: 0.1, lv, smoke0: smoke, ang: angle, born: this.rt * DT });
+      this.wrecks.push({ rig: null, x, z: y, smoke, S, fire: 0, seed: 0, hx, hz, deck: .1+(this.surface?.height(x,y)??0), lv, smoke0: smoke, ang: angle, born: this.rt * DT });
       return;
     }
     const settle=!!charge || (this.opticalBodies?.get(rig)===id && (rig.S>=4 || Math.max(rig.L,rig.W)*this.cam.k>=24));
+    rig.surface = this.surface;
     const damage = cripple(rig, id, x, y, angle, lv, kind, incoming, nose, catchUp, settle);
     const deck = charge ? Math.max(.1,charge.pose(rig).y) : wreckDeck(rig);
     // A pinhole in an elevated hull cannot ignite the road. An
@@ -5561,6 +5609,7 @@ export class FieldView3D implements BattleView {
   }
 
   destroy(): void {
+    this.surface?.texture.dispose();
     this.controls.destroy();
     this.outline.dispose();
     if (typeof window !== 'undefined') {
