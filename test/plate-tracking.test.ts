@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {BoxGeometry, Group, Matrix4, Mesh, Vector3} from 'three';
-import {installation,rangeTarget} from '../scripts/3d/arsenal.ts';
+import {installation,rangeRig,rangeTarget} from '../scripts/3d/arsenal.ts';
 import {foundryEnabled,setFoundryEnabled} from '../src/client/foundry-mode.ts';
 import {FieldView3D} from '../src/client/render3d/FieldView3D.ts';
 import {PlateTarget} from '../src/client/render3d/plateTarget.ts';
@@ -10,7 +10,7 @@ import {MODULE_BY_ID} from '../src/shared/parts.ts';
 import {Battle} from '../src/shared/sim/battle.ts';
 import {DT} from '../src/shared/sim/types.ts';
 
-test('a short burst stays on the near leg while a Titan shifts its weight',ctx=>{
+function withLayer(ctx:import('node:test').TestContext){
   const globals=globalThis as {document?:unknown}, old=globals.document, previous=foundryEnabled();
   const canvas=new Proxy({},{get:()=>()=>({addColorStop(){}})});
   globals.document??={createElement:()=>({getContext:()=>canvas})};
@@ -21,6 +21,47 @@ test('a short burst stays on the near leg while a Titan shifts its weight',ctx=>
     setFoundryEnabled(previous);
     if(old===undefined)delete globals.document;
   });
+  return layer;
+}
+
+test('the first shot from a cropped Scout aims at the same near armor at both zooms',ctx=>{
+  const layer=withLayer(ctx);
+  for(const hull of ['warden','colossus','titan']){
+    const battle=new Battle({seed:11,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+    battle.spawnBlock(0,1,rangeRig('scout',['mg']),1,[{x:49.8,y:54}]);
+    battle.spawnBlock(1,2,rangeRig(hull,[]),1,[{x:48,y:44}]);
+    const byId=new Map(battle.units.map(u=>[u.id,u]));
+    const views=[6,72].map(k=>{
+      const view=Object.assign(Object.create(FieldView3D.prototype),{
+        battle,viewerSide:0,time:0,cam:{k},alpha:1,bu:new Map(),layer,
+        lastBarrel:new Map(),shotFrom:new Map(),shotBarrels:new Map(),
+        offscreen:(_x:number,z:number)=>z>50,
+      });
+      for(const u of battle.units)view.bu.set(u.id,view.acquireActor(u));
+      const source=view.bu.get(0);
+      source.posed=false;
+      source.gunOnly=true;
+      view.bu.get(1).rig.inFormation=k<10;
+      return view;
+    });
+    for(let t=0;t<8&&!battle.events.some(e=>e.t==='fire');t++)battle.step();
+    const fire=battle.events.find(e=>e.t==='fire'&&e.unit===0);
+    assert.ok(fire,hull);
+    const [top,close]=views.map(view=>{
+      view.curTick=battle.tick;
+      view.handleEvent(fire,byId);
+      const contact=view.bu.get(0).fireLines?.[0]?.release?.plate;
+      assert.ok(contact?.mesh>=0,hull);
+      assert.ok(contact.point.z>44,hull+' far-side hit');
+      for(const v of view.bu.values())layer.release(v.rig);
+      return contact.point;
+    });
+    assert.ok(top.distanceTo(close)<1e-6,hull+' changed aim with the camera');
+  }
+});
+
+test('a short burst stays on the near leg while a Titan shifts its weight',ctx=>{
+  const layer=withLayer(ctx);
   const noop=()=>{};
   for(const id of ['inferno','napalm','twin30','minigun','ac40']){
     const design=installation(id), slot=design.mounts.indexOf(id);

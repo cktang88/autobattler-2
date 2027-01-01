@@ -292,6 +292,15 @@ function surveyPlate(rig: Rig, k: number, optical = false): boolean {
     Math.max(rig.L, rig.W) * k >= (rig.S<3 ? 72 : 56);
 }
 
+// Camera distance changes the draw batch, never the choice of which
+// flank a smaller attacker can see. A long tank can outsize a light
+// scout by a whole track even when both are in the same weight class.
+function trackArmor(gun:Rig,body:Rig,k:number,optical:boolean) {
+  return body.S>=3 || body.S>gun.S || (body.S>=2 &&
+    (Math.max(body.L,body.W)>1.14*Math.max(gun.L,gun.W) || body.height>gun.height*1.24)) ||
+    (optical && surveyPlate(body,k,true));
+}
+
 // Use one contact depth for both tracking and the visible beam endpoint.
 function contactRadius(target: SimUnit, rig: Rig): number {
   return target.shield > 0 || target.auraShield > 0
@@ -1551,8 +1560,8 @@ export class FieldView3D implements BattleView {
     // Resolve the walkers' feet before a smaller gun lays on them. A
     // shooter listed first in the army must not aim one stride behind.
     this.posePass++;
-    for (const u of battle.units) if (u.alive && u.stats.size>=4)
-      this.poseLinked(u,dt,byId);
+    for(let size=5;size>=2;size--) for(const u of battle.units)
+      if(u.alive && u.stats.size===size)this.poseLinked(u,dt,byId);
     for (const u of battle.units) {
       if (!u.alive) {
         const v = this.bu.get(u.id);
@@ -1561,7 +1570,7 @@ export class FieldView3D implements BattleView {
         continue;
       }
       alive++;
-      if(u.stats.size<4)this.poseLinked(u,dt,byId);
+      if(u.stats.size<2)this.poseLinked(u,dt,byId);
     }
     this.contacts.flush(dt);
     for(const emit of this.afterPose) emit();
@@ -1663,28 +1672,40 @@ export class FieldView3D implements BattleView {
       || (a.y>av+h && b.y>bv+h) || (a.y< -av-h && b.y< -bv-h);
   }
 
-  /** Two large rigs can open fire a tick after spawning. Give both a
+  /** Two rigs can open fire a tick after spawning. Give both a
    * world-space bearing and armor surface before either surveys the
    * other. No time, ammunition or movement advances here. */
   private acquireActor(u:SimUnit):UView {
     const rig=this.layer.acquire(u.design, this.teamOf(u.side));
-    const posed=rig.S>=4 && Math.max(rig.L,rig.W)*this.cam.k>=56 &&
-      !this.offscreen(u.x,u.y,rig.radius+Math.max(rig.height,rig.radius));
-    if(posed){
-      rig.root.position.set(u.x,this.baseHeight(u,rig),u.y);
-      rig.root.rotation.set(0,-u.angle,0);
-      rig.update(0);
-    }
+    const posed=u.mounts.some(m=>m.target>=0) ||
+      (rig.S>=2 && !this.offscreen(u.x,u.y,rig.radius+Math.max(rig.height,rig.radius)));
+    if(posed)this.primeRig(u,rig);
     return { rig, lx: u.x, ly: u.y, seen: false, dmgT: -99, healT: -99, hpLast: u.hp, shLast: u.shield, hpShown: u.hp, shT: -99, hx: 0, hy: 0, hz: 0, hits: 0, posed };
+  }
+
+  private primeRig(u:SimUnit,rig:Rig) {
+    rig.root.position.set(u.x,this.baseHeight(u,rig),u.y);
+    rig.root.rotation.set(0,-u.angle,0);
+    rig.update(0);
+  }
+
+  // A first shot can arrive before poseUnit has noticed the new target.
+  // Recover the cropped gun's real pivot now, without drawing its hull.
+  private primeSource(v:UView,u:SimUnit|undefined,target:number|undefined,optical:boolean) {
+    if(v.posed || !u)return;
+    const body=this.posedRig(target);
+    if(!body?.tpl?.solids || !trackArmor(v.rig,body,this.cam.k,optical))return;
+    this.primeRig(u,v.rig);
+    v.posed=true;
   }
 
   /** A heavy target can be wider than a whole attacking squad. Each
    * bearing surveys the armor it can reach. Keep the simulation's clear
-   * firing lane for masked plates, indirect fire and distant silhouettes. */
+   * firing lane for masked plates and indirect fire. */
   private nearPlate(shooter:UView,slot:number,victim:SimUnit|undefined,posed=shooter.posed,ceiling?:number,optical=false,source?:SimUnit) {
-    if(!posed || !victim?.alive || (!optical && !(victim.stats?.size>=4)) || victim.cloaked)return;
+    if(!posed || !victim?.alive || victim.cloaked)return;
     const target=this.posedRig(victim.id);
-    if(!target || target.inFormation)return;
+    if(!target?.tpl?.solids)return;
     const gun=shooter.rig.turrets?.[slot];
     if(!gun || gun.fixed || gun.coupled)return;
     _pin.setFromMatrixPosition(gun.pitch.matrixWorld);
@@ -1694,7 +1715,7 @@ export class FieldView3D implements BattleView {
     if(line && (line.cutting || (line.held && (line.until>=this.time || line.live?.()!==undefined))) && line.target===victim.id && line.terminal &&
        withinStops(shooter.rig,slot,_pin,line.terminal.pose(target)) &&
        (ceiling===undefined || line.terminal.point.y<=ceiling))return line.terminal;
-    if(!surveyPlate(target,this.cam.k,optical))return;
+    if(!trackArmor(shooter.rig,target,this.cam.k,optical))return;
     const lock=(shooter.locks??=[])[slot]??=new PlateTarget();
     let reach=0,feed=0;
     if(!optical && source && !source.flying && target.tpl.walks){
@@ -1723,7 +1744,7 @@ export class FieldView3D implements BattleView {
         }
       }
     }
-    const site=lock.track(victim.id,target,_pin,this.curTick,ceiling,reach,feed);
+    const site=lock.track(victim.id,target,_pin,this.curTick,ceiling,reach,feed,gun,shooter.rig.root.rotation.y);
     if(site && withinStops(shooter.rig,slot,_pin,site.point,target.root.position))return site;
   }
 
@@ -1796,7 +1817,7 @@ export class FieldView3D implements BattleView {
         const target=this.bu.get(id);
         if(!target?.posed || target.gunOnly)continue;
         const kind=MODULE_BY_ID.get(m.moduleId)?.projectile;
-        if(!surveyPlate(target.rig,this.cam.k,kind==='beam'||kind==='lightning'))continue;
+        if(!trackArmor(rig,target.rig,this.cam.k,kind==='beam'||kind==='lightning'))continue;
         if(kind && (DIRECT_FLIGHT.has(kind)||kind==='beam'||kind==='lightning'||kind==='rail')){
           needed=true;
           break;
@@ -4522,6 +4543,8 @@ export class FieldView3D implements BattleView {
         // rotary guns track their spin even off screen (the tracers and barrel glow read it)
         const k = st.fam === 'gatling' ? this.spinShot(e.unit, e.mount) : 1;
         if (!v) break;
+        if(!v.posed && DIRECT_FLIGHT.has(st.def?.projectile??'bullet'))
+          this.primeSource(v,byId.get(e.unit),e.target,false);
         // multi-barrel guns take turns (the round and the flash leave the barrel that fired); pods and racks pick
         // their tube per round as the rounds appear
         const key = e.unit * 16 + e.mount;
@@ -4608,6 +4631,10 @@ export class FieldView3D implements BattleView {
         const bs = beamStyle(e.moduleId);
         const rk = e.focus ?? 0;
         const energy=e.energy;
+        if(e.unit!==undefined && e.splitFrom===undefined){
+          const v=this.bu.get(e.unit);
+          if(v && !v.posed)this.primeSource(v,byId.get(e.unit),e.target,true);
+        }
         const rig = this.posedRig(e.unit);
         const m = rig && e.mount !== undefined ? rig.muzzleWorld(e.mount, new THREE.Vector3(), this.lastBarrel.get(e.unit! * 16 + e.mount) ?? 0) : null;
         const ay = m?.y ?? (e.unit===undefined ? GUN_H : this.unitHeight(e.unit,byId,GUN_H));
@@ -4653,7 +4680,7 @@ export class FieldView3D implements BattleView {
           const old=mount===undefined ? undefined : shooter?.fireLines?.[mount];
           const cutting=old && (old.cutting || (old.held && (old.live || old.until>=this.time))) &&
             old.target===end.target ? old.terminal : undefined;
-          if(v?.posed && !v.rig.inFormation && (v.rig.S>=4 || cutting || surveyPlate(v.rig,this.cam.k,true))){
+          if(v?.posed && (cutting || (shooter && trackArmor(shooter.rig,v.rig,this.cam.k,true)) || surveyPlate(v.rig,this.cam.k,true))){
             // The fatal tick arrives after the target is marked dead.
             // Keep the entry point of a held cutter through the breakout.
             terminal=cutting??exposedPlate(v.rig,m??_v3.set(sx,ay,sz),e.aimHeight);
