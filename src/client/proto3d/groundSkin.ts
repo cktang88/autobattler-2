@@ -82,7 +82,7 @@ export const skinFragment = `
     float value = clamp(1.+chip.g*1.14+min(0.,chip.a)*.92-.36*pool,.31,1.72);
     diffuseColor.rgb *= mix(1.,value,nearGround);
     if (frozen) {
-      float crust = nearGround * (.31+.63*polish);
+      float crust = nearGround * (.31+.63*polish)*(1.-.7*compacted);
       diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.35,.386,.415)*exposure*(.91+chip.g*.38),crust*.59);
       slope *= 1.-crust*.58;
       glossPatch += crust*.1;

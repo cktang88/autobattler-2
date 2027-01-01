@@ -10,6 +10,7 @@ import { ejecta } from './ejecta.ts';
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { landmarks, type Biome } from './landmarks.ts';
+import { haulRoad, roadProfile } from './haulRoad.ts';
 import { Bld } from './geo.ts';
 import { paint, rng } from './materials.ts';
 import type { FieldSurface } from '../render3d/fieldSurface.ts';
@@ -71,16 +72,20 @@ function makeMaps(w: number, h: number, pad: number, o: Required<Pick<TerrainOpt
   // Freight routes widen into cuts in the perimeter. Precompute each
   // centreline once. Paint the ruts into both maps before the old craters.
   const roads = !o.grid;
-  const east = Float32Array.from({ length: H }, (_, y) => W*.5*k + haulRoad(y*k - h/2, h - pad*2, w - pad*2, true));
-  const north = Float32Array.from({ length: W }, (_, x) => H*.5*k + haulRoad(x*k - w/2, w - pad*2, h - pad*2, false));
+  const east = roadProfile(H,PPC,pad,h-pad*2,w-pad*2,true,o.biome);
+  const north = roadProfile(W,PPC,pad,w-pad*2,h-pad*2,false,o.biome);
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       const cx = x * k, cy = y * k;
       // Bend strata along the contour. Wind streaks break into patches at
       // the edge of exposed ground. A single mask drives height and colour.
-      const land = fbm(cx * 0.073, cy * 0.073, 4);
-      const fold = fbm(cx * 0.28 + 11, cy * 0.28 + land * 2, 3);
-      const wind = noise(cx * 0.31, cy * 1.4 - cx * 0.41 + fold * 3);
+      // Wind-packed snow sweeps diagonally across the valley. Silt
+      // travels down the washes in the quarry. Neither follows the
+      // mottled footprint of pasture on the other side of the range.
+      const across = frost ? cy-.39*cx : grass ? cy : cy+.71*cx;
+      const land = grass ? fbm(cx*.063,cy*.079,4) : fbm(cx*.039,across*.098,4);
+      const fold = fbm(cx*(frost ? .094 : .244)+11,across*.28 + land*2,3);
+      const wind = noise(cx * (frost ? .13 : .31), across*(frost ? 1.07 : 1.4)+fold*(frost ? 1.22 : 3));
       const grain = noise(x * 0.91, y * 0.91);
       const edge = land + (fold - 0.5) * 0.59 + (wind - 0.5) * (frost ? 0.25 : 0.10) + (grain - 0.5) * 0.09;
       const weight = sm(frost ? 0.28 : 0.24, frost ? 0.57 : 0.64, edge);
@@ -95,17 +100,30 @@ function makeMaps(w: number, h: number, pad: number, o: Required<Pick<TerrainOpt
       ia.data[i + 3] = 255;
       let hv = 128 + field * (-40 + weight * 40 + fold * 30 + (grain - 0.5) * 8);
       if (roads) {
-        const offset = Math.min(Math.abs(cx - east[y]), Math.abs(cy - north[x]));
-        if (offset < 3) {
-          const edge = offset + (fold - .5) * .58 + (grain - .5) * .42;
-          const wear = 1 - sm(1.25, 2.35, edge);
-          const rut = 1 - sm(.07, .28, Math.abs(offset - .79) + (grain-.5)*.1);
-          const strength = field * (.54 * wear + .22 * rut);
-          const luma = 79 + 24 * fold + 31 * (grain - .5) - rut * 17;
+        const a = (cx+.5*k-east.center[y])*east.normal[y];
+        const b = (cy+.5*k-north.center[x])*north.normal[x];
+        const road = Math.abs(a)<Math.abs(b);
+        const offset = Math.abs(road ? a : b);
+        if (offset < 3.45) {
+          // The packed approach flares toward the ends. Across the
+          // field a lightly used branch breaks up into parallel ruts.
+          const gate = 1-sm(pad+2,pad+16,road ? Math.min(cy,h-cy) : Math.min(cx,w-cx));
+          const edge = offset+(fold-.5)*.83+(grain-.5)*.48+(wind-.5)*.32;
+          const wear = 1-sm(1.03+.63*gate,2.38+.46*gate,edge);
+          const nose = offset-.81+(fold-.5)*.22;
+          const rut = 1-sm(.058,.28,Math.abs(nose)+(grain-.5)*.1);
+          const shoulder = 1-sm(.04,.38,Math.abs(edge-1.98-.43*gate));
+          const secondary = road===grass;
+          const pack = field*(1-(secondary ? .43 : .07)*(1-gate))*(.83+.25*fold+.09*wind);
+          const strength = pack*(.69*wear+.19*rut);
+          const luma = (grass ? 81 : frost ? 92 : 105)+21*fold+28*(grain-.5)-rut*22;
           ia.data[i] += (luma * (grass ? 1.38 : 1) - ia.data[i]) * strength;
           ia.data[i+1] += (luma * .91 - ia.data[i+1]) * strength;
           ia.data[i+2] += (luma * .82 - ia.data[i+2]) * strength;
-          hv -= field * (wear * 18 + rut * 21);
+          // Opaque terrain has a spare channel. Restore full opacity
+          // after decoding compaction in the ground material.
+          ia.data[i+3]=255-170*pack*(.64*wear+.32*rut);
+          hv += pack * (shoulder*14-wear*16-rut*24);
         }
       }
       ih.data[i] = ih.data[i + 1] = ih.data[i + 2] = hv; ih.data[i + 3] = 255;
@@ -353,6 +371,8 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         float rubble=smoothstep(.18,.92,strata.r+tone*.32);
         float wet=smoothstep(.44,.85,strata.b-tone*.24);
         float isDeck=step(scanScale,.8);
+        float compacted=${deck?'0.':'clamp(1.5*(1.-diffuseColor.a),0.,1.)'};
+        diffuseColor.a=1.;
         if(frozen) {
           // Accumulated snow bridges the fissures in the slate. Wind
           // strips the exposed shoulders, leaving broad connected drifts.
@@ -386,6 +406,13 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         } else {
           float overburden=frozen ? .64+.15*rubble : .25+.58*rubble;
           surface=mix(surface,deposit*(.7+tone),overburden);
+          // Packed ice, exposed clay or pale crushed rock remains
+          // visible through the local cover. Keep the same micrograin,
+          // interrupted by old scars and loose material on each bend.
+          vec3 gravel=frozen ? vec3(.13,.165,.19) :
+            (grassland ? vec3(.184,.125,.077) : vec3(.343,.196,.101));
+          surface=mix(surface,mix(diffuseColor.rgb,gravel*(1.+tone),.63),.78*compacted);
+          wet=clamp(wet*(1.-.4*compacted)+compacted*compacted*(grassland ? .56 : .31),0.,1.);
         }
         surface=mix(surface,strataColors[2]*(.6+tone*.75),wet*(frozen ? .39 : .62));
         // Read the long sweep of the ground even from a high camera.
@@ -406,6 +433,8 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         diffuseColor.rgb=max(surface*exposure,vec3(.002));
         vec2 slope = (bed.rb + grit.rb * rot * 0.82) * scanScale * (1.0 - distanceFade * 0.4);
         ${skinFragment}
+        slope*=1.-.43*compacted;
+        glossPatch+=compacted*(frozen ? .21 : grassland ? .12 : .05);
         ${deck?rainFilm:''}
         ${lights?rangeLightFragment:''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -431,7 +460,7 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
       .replace('#include <opaque_fragment>',`#include <opaque_fragment>
         ${deck?'if (reflectDeck) gl_FragColor.a=1.-(.24*sheen+.74*water);':''}`);
   };
-  m.customProgramCacheKey = () => lights?'groundStrata9LitDeck':deck?'groundStrata9Deck':'groundStrata9';
+  m.customProgramCacheKey = () => lights?'groundStrata10LitDeck':deck?'groundStrata10Deck':'groundStrata10';
 }
 
 export function rockGeometry(seed: number, flat: number): THREE.BufferGeometry {
@@ -482,7 +511,7 @@ function scree(w: number, h: number, seed: number, biome: Biome, surface?: Field
   for (let i = 0; i < n; i++) {
     if (i % 7 === 0) {
       x = (r() - .5) * w;
-      z = r() < .36 ? haulRoad(x, w, h, false) + (r() < .5 ? -1 : 1) * (2.1 + r()) : (r() - .5) * h;
+      z = r() < .36 ? haulRoad(x, w, h, false,biome) + (r() < .5 ? -1 : 1) * (2.1 + r()) : (r() - .5) * h;
       angle = (r() - .5) * 1.3;
     }
     const radius = (.055 + r() * .16) * (1 - .1 * (i % 7));
@@ -496,13 +525,6 @@ function scree(w: number, h: number, seed: number, biome: Biome, surface?: Field
   }
   batch.receiveShadow = true;
   return batch;
-}
-
-/** Connect opposing outposts with staggered, gently graded switchbacks. */
-function haulRoad(axis: number, length: number, breadth: number, lateral: boolean) {
-  const t = Math.min(.5, Math.max(-.5, axis / length));
-  return (lateral ? .44 : .32) * breadth * t +
-    Math.cos(t * Math.PI) * (lateral ? 7 + 4*Math.sin(14*t) : -8 + 3*Math.cos(15*t));
 }
 
 /** Use the surveyed cells between the two flat aprons. Widen the sample
