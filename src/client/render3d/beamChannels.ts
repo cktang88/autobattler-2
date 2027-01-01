@@ -15,6 +15,8 @@ export function beamDuration(life:number, interval?:number) {
 export interface BeamOptions {
   /** A field interception emits light without cutting solid metal. */
   intercepted?:boolean;
+  /** Piercing rays can finish in open air beyond the last damaged plate. */
+  openEnd?:boolean;
   blocked?: () => boolean;
   occluded?: (from:T.Vector3,to:T.Vector3) => boolean;
   profile?: number;
@@ -213,13 +215,19 @@ const fragment = /* glsl */ `
         // outside the nozzle, then let two ion-rich layers slip apart.
         // The wave travels through the gas without moving the aim line.
         float pinch=smoothstep(.0,.062,x);
-        float arc=gauss(y*mix(1.,3.36-.4*pinch,coverage));
+        // Integrate a sub-pixel filament over the pixel footprint. The
+        // detached ion skin only resolves at medium and close range.
+        float physical=1./(3.36-.4*pinch);
+        float filterWidth=.69/max(.60,vSigma);
+        float width=sqrt(physical*physical+filterWidth*filterWidth);
+        float arc=gauss(y/width);
         float gas=gauss(y*1.19)*(.67+.27*eddy*aa);
-        float rim=gauss((abs(y)-1.57-.64*eddy*aa)*2.89);
+        float rim=gauss((abs(y)-1.57-.64*eddy*aa)/width)*macro;
         vec3 vapor=vec3(.62,.032,1.);
-        light=vec3(1.,.91,1.)*arc*power*1.71;
+        light=vec3(1.,.91,1.)*arc*power*mix(1.1,1.71,macro);
         light+=vapor*(gas*power*.58+rim*aa*.53*power);
         light+=vHalo*mix(vapor,dye,.24)*vPower.y*(sheath*.24+veil*.046*scatter);
+        if(vPower.w<=0.)light*=1.-smoothstep(.85,1.,x);
       }
       // A diffraction pair on prism paths. Separate the lobes only when
       // the projected beam is wide enough to resolve them.
@@ -423,7 +431,8 @@ export class BeamChannels {
       const cool = tail ? fade(-left/tail) : 0;
       const arrival=profile===BeamProfile.Void ? .108 : profile===BeamProfile.Pulse || profile===BeamProfile.Prism ? .078 : 0;
       const strike=arrival ? .15+.85*fade((f.age-arrival+.035)/.042) : 1;
-      const hit = strike*(.91+.68*Math.exp(-Math.abs(f.age-(arrival||.042))*27))*(tail ? 1-cool : envelope);
+      const hit = f.options.openEnd ? 0 :
+        strike*(.91+.68*Math.exp(-Math.abs(f.age-(arrival||.042))*27))*(tail ? 1-cool : envelope);
       f.focus += (level-f.focus)*(1-Math.exp(-step*22));
       const size=f.options.focusScale??1;
       const twin=(left>0 && f.options.twin?.(this.other))||f.a;

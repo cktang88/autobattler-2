@@ -1,6 +1,7 @@
 import { RepulsorWake } from './repulsorWake.ts';
 import { CutScar, PlateLight } from '../proto3d/foundry/cutScar.ts';
 import { ArmorSocket, StatusPatch } from './statusPatch.ts';
+import { railCrossing, railRunout } from './railCrossing.ts';
 import { artilleryPitch } from '../../shared/sim/artillery.ts';
 import { eccentricBore, rocketPitch } from './fireControl.ts';
 import { beamSurface, obstacle } from './bore-clearance.ts';
@@ -214,6 +215,7 @@ interface HullBox { x: number; z: number; ca: number; sa: number; cx: number; cz
 /** where a round struck a hull (world x, height y, world z), its travel direction on the ground (nx, nz) and the unit;
  *  top: it came down on the roof */
 interface Impact { plate?:ArmorSocket; fuelKey?: number; x: number; y: number; z: number; nx: number; nz: number; slope?: number; unit: number; top: boolean }
+type RailHit = Extract<BattleEvent,{t:'hit'}>;
 /** sim round kinds that burst on (or stop at) the first enemy hull they reach, as the sim's contact sweep has them */
 const HULL_KINDS = new Set<SimProjectile['kind']>(['shell', 'rocket', 'missile', 'arc', 'orb']);
 const DIRECT_FLIGHT = new Set(['bullet','shell','orb','flame']);
@@ -686,7 +688,7 @@ export class FieldView3D implements BattleView {
   private withheld?: Set<number>;
   private muzzleQueue: { event: Extract<BattleEvent, { t: 'fire' }>; barrel: number; spin: number }[] = [];
   // A piercing shot reports one hit per hull before reporting the full path.
-  private railOrigin?: Extract<BattleEvent, { t:'fire' }>;
+  private railOrigin?: {shot:Extract<BattleEvent, { t:'fire' }>; hits:RailHit[]};
   // The simulator emits each contact synchronously with its own fire
   // event. Retain the mount, including when two cutters hit one target.
   private toolOrigin?: Extract<BattleEvent, { t:'fire' }>;
@@ -1631,7 +1633,7 @@ export class FieldView3D implements BattleView {
         if(!target?.posed || target.gunOnly || target.rig.S<4 || target.rig.inFormation ||
            Math.max(target.rig.L,target.rig.W)*this.cam.k<56)continue;
         const kind=MODULE_BY_ID.get(m.moduleId)?.projectile;
-        if(kind && (DIRECT_FLIGHT.has(kind)||kind==='beam'||kind==='lightning')){
+        if(kind && (DIRECT_FLIGHT.has(kind)||kind==='beam'||kind==='lightning'||kind==='rail')){
           needed=true;
           break;
         }
@@ -1782,7 +1784,7 @@ export class FieldView3D implements BattleView {
           }
           track=point;
           track.set(ox+dx*d, m.aimHeight ?? this.unitHeight(id,byId),oz+dz*d);
-          if (rail) track.y=this.aimHeightAt(track.x,track.z,byId,u.side);
+          if (rail) track.y=this.railElevation(canSurvey?v:undefined,i,id,track.x,track.z,byId,u.side);
           const victim=ray && this.bu.get(id)?.rig;
           // The Weaver can open up on the first visible tick. Before
           // a muzzle transform exists, use its resting station to find
@@ -3722,6 +3724,25 @@ export class FieldView3D implements BattleView {
     return cells.get(Math.floor(y/size)*256+Math.floor(x/size));
   }
 
+  // A penetrating round keeps the simulation's horizontal bearing. Sight
+  // through the trunk of a tall walker. A deck-height sightline passes
+  // cleanly between its legs, especially at the edge of nominal range.
+  private railElevation(shooter:UView|undefined,slot:number|undefined,id:number|undefined,
+    x:number,z:number,byId:Map<number,SimUnit>,side:Side|undefined){
+    const unit=id===undefined ? undefined : byId.get(id);
+    const victim=unit && this.bu.get(unit.id)?.rig;
+    const drive=slot===undefined ? undefined : shooter?.rig.turrets?.[slot];
+    if(unit && victim && unit.design.mobility==='titanlegs' && drive){
+      const at=this.drawnAt(unit);
+      const pivot=_pin.setFromMatrixPosition(drive.pitch.matrixWorld);
+      const range=Math.hypot(x-pivot.x,z-pivot.z);
+      const distance=Math.max(.2,Math.hypot(at.x-pivot.x,at.y-pivot.z));
+      const center=this.baseHeight(unit,victim)+victim.height*.64;
+      return pivot.y+(center-pivot.y)*range/distance;
+    }
+    return this.aimHeightAt(x,z,byId,side);
+  }
+
   /** body height of the enemy (of a shooter on `side`) unit nearest to a ground point, for beam / bolt end points */
   private aimHeightAt(x: number, y: number, byId: Map<number, SimUnit>, side: Side | undefined, fallback = GUN_H): number {
     const candidates=this.aimCandidates(x,y,byId);
@@ -3848,6 +3869,48 @@ export class FieldView3D implements BattleView {
     return v?.posed ? v.rig : undefined;
   }
 
+  // A rail event lists its victims in range order between the trigger
+  // and the beam. Resolve them after motion, on the same line that is
+  // about to be rendered. Never let a second volley inherit this list.
+  private crossArmor(hits:RailHit[],st:WStyle,from:THREE.Vector3,to:THREE.Vector3) {
+    const axis=to.clone().sub(from).normalize(), fx=this.fx;
+    const plasma=st.fam==='plasma', size=contactPower(st.s,st.blast);
+    const flat=Math.hypot(axis.x,axis.z)||1;
+    const dx=axis.x/flat, dz=axis.z/flat;
+    for(const e of hits){
+      const v=this.bu.get(e.unit);
+      if(!v?.posed)continue;
+      const rig=v.rig;
+      const pixels=Math.max(rig.L,rig.W)*this.cam.k;
+      const cut=railCrossing(rig,from,to,e.shieldHit,pixels);
+      if(!cut)continue;
+      const {entry:p,front,exit,back}=cut;
+      if(e.shieldHit){
+        this.opticalInterception(e.unit,p.x,p.y,p.z,st);
+        continue;
+      }
+      const k=size*(cut.graze?.46:1);
+      if(front && rig.S>=4 && !rig.inFormation){
+        v.impact={socket:front,time:this.time,radius:Math.min(1.45,.32+.57*k)};
+        if(e.damage>0){
+          const d=v.damage??=new HullDamage(), r=Math.min(.62,.085+.225*k);
+          if(back)d.strike(rig,back,this.rt*DT,r*.68,plasma);
+          d.strike(rig,front,this.rt*DT,r,plasma);
+          rig.scars=d.marks;
+        }
+      }
+      if(this.hitBudget<=0 || this.offscreen(p.x,p.z,2,p.y))continue;
+      this.hitBudget--;
+      if(plasma){
+        fx.plasmaPierce(p,axis,k);
+        if(exit)fx.plasmaPierce(exit,axis,k,true);
+      }else{
+        fx.apHit(p.x,p.y,p.z,dx,dz,k,RAMPS.gauss);
+        if(exit && pixels>62)spall(fx,exit.x,exit.y,exit.z,dx,dz,st.def?.id==='massdriver');
+      }
+    }
+  }
+
   private handleEvent(e: BattleEvent, byId: Map<number, SimUnit>): void {
     const fx = this.fx;
     switch (e.t) {
@@ -3855,7 +3918,7 @@ export class FieldView3D implements BattleView {
         const v = this.bu.get(e.unit);
         const st = styleOf(e.moduleId);
         this.toolOrigin = st.fam === 'melee' ? e : undefined;
-        if (st.fam === 'rail') this.railOrigin = e;
+        if (st.def?.projectile==='rail') this.railOrigin={shot:e,hits:[]};
         // rotary guns track their spin even off screen (the tracers and barrel glow read it)
         const k = st.fam === 'gatling' ? this.spinShot(e.unit, e.mount) : 1;
         if (!v) break;
@@ -3934,6 +3997,10 @@ export class FieldView3D implements BattleView {
       }
       case 'beam': {
         const st = styleOf(e.moduleId);
+        const shot=this.railOrigin?.shot;
+        const crossings=shot && e.unit===shot.unit && e.mount===shot.mount && e.moduleId===shot.moduleId ?
+          this.railOrigin!.hits : undefined;
+        if(crossings)this.railOrigin=undefined;
         const bs = beamStyle(e.moduleId);
         const rk = e.focus ?? 0;
         const rig = this.posedRig(e.unit);
@@ -3944,7 +4011,9 @@ export class FieldView3D implements BattleView {
         const sx = m ? m.x : e.x1, sz = m ? m.z : e.y1;
         // stop on the target's hull side / shield bubble, not inside the model (its impact flare would be hidden)
         const end = this.shotEnd(sx, sz, e.x2, e.y2, byId, e.target, st.fam==='heal',e.shieldHit,e.moduleId);
-        const by = end.target === undefined ? this.aimHeightAt(e.x2, e.y2, byId, e.side) : this.unitHeight(end.target, byId);
+        const by = crossings && shot ? this.railElevation(rig?this.bu.get(shot.unit):undefined,shot.mount,shot.target,end.x,end.y,byId,e.side)
+          : end.target === undefined ? this.aimHeightAt(e.x2, e.y2, byId, e.side) : this.unitHeight(end.target, byId);
+        const last=crossings?.at(-1);
         const col = _col.set(bs.color).clone();
         let w = bs.w * (0.7 + st.s * 0.8) * st.trace, life = bs.life;
         const pulseLaser = e.moduleId==='laser';
@@ -4004,11 +4073,13 @@ export class FieldView3D implements BattleView {
           const load=def?.id==='lightrail' ? 'rifle' : def?.id==='massdriver' ? 'driver' : 'heavy';
           this.afterPose.push(()=>{
             if (mount!==undefined && this.posedRig(unit)?.blocked(mount)) return;
-            const muzzle=mount===undefined ? null : this.posedRig(unit)?.muzzleWorld(mount,_v3,tube);
-            fx.railShot(muzzle?.x??sx,muzzle?.y??ay,muzzle?.z??sz,end.x,by,end.y,
+            const origin=(mount===undefined ? null : this.posedRig(unit)?.muzzleWorld(mount,_v3,tube))??_v3.set(sx,ay,sz);
+            const tip=railRunout(origin,new THREE.Vector3(end.x,by,end.y),last && this.posedRig(last.unit));
+            fx.railShot(origin.x,origin.y,origin.z,tip.x,tip.y,tip.z,
               (.3+(def?.beamWidth??.1)*2.2)*st.trace,load,
               mount===undefined ? 0 : roundDiameter(rig ?? shooter?.rig,mount));
-            if (load==='driver') pressureWake(fx,muzzle?.x??sx,muzzle?.y??ay,muzzle?.z??sz,end.x,by,end.y);
+            if (load==='driver') pressureWake(fx,origin.x,origin.y,origin.z,tip.x,tip.y,tip.z);
+            if(crossings?.length)this.crossArmor(crossings,st,origin,tip);
           });
           break;
         }
@@ -4066,7 +4137,8 @@ export class FieldView3D implements BattleView {
           if (blocked()) return;
           const aperture=emitter?.();
           const x=aperture?.x??sx, y=aperture?.y??ay, z=aperture?.z??sz;
-          const surface=contact?.(aperture ?? _v3.set(x,y,z))??terminal?.point;
+          const surface=crossings ? railRunout(aperture??_v3.set(x,y,z),new THREE.Vector3(end.x,by,end.y),
+            last && this.posedRig(last.unit)) : contact?.(aperture ?? _v3.set(x,y,z))??terminal?.point;
           if (aperture && occluded?.(aperture,surface ?? _v3.set(end.x,by,end.y))) return;
           const hx=surface?.x??end.x, hy=surface?.y??by, hz=surface?.z??end.y;
           // The prism's secondary rays start in space. Only illuminate
@@ -4075,12 +4147,16 @@ export class FieldView3D implements BattleView {
           const iris=mount===undefined ? undefined : sourceRig?.turrets?.[mount]?.boreDiameter;
           fx.beam(x,y,z,hx,hy,hz,col,w,life,bs.wob,1.8,emitter,{
             target,contact,profile,blocked,occluded,heldFocus,twin,focus:rk,intercepted,
+            openEnd:st.fam==='plasma' && target===undefined,
             output:st.flash*(.48+.59*Math.sqrt(st.s))*(st.fam==='void'?1.28:1),
             focusScale,split:!!branch,aperture:iris && sourceRig ? iris*sourceRig.root.scale.x : undefined,
             key:sustained ? unit * 16 + mount : undefined,
             interval:sustained ? interval : undefined,
-            tail:st.fam === 'pd' || st.fam === 'heal' ? 0 : st.fam === 'focus' ? .62 : st.fam === 'void' ? .29 : .205,
+            tail:st.fam === 'pd' || st.fam === 'heal' || st.fam==='plasma' ? 0 :
+              st.fam === 'focus' ? .62 : st.fam === 'void' ? .29 : .205,
           });
+          if(crossings?.length)this.crossArmor(crossings,st,aperture??new THREE.Vector3(x,y,z),
+            new THREE.Vector3(hx,hy,hz));
           if(intercepted){
             this.opticalInterception(target,hx,hy,hz,st);
             return;
@@ -4176,7 +4252,16 @@ export class FieldView3D implements BattleView {
         }
         let yh = this.unitHeight(e.unit, byId);
         const su = byId.get(e.unit);
-        if (this.railOrigin?.moduleId === e.moduleId) this.shotFrom.set(e.unit,this.railOrigin);
+        if (this.railOrigin?.shot.moduleId === e.moduleId) {
+          if(v && su?.alive && !su.cloaked){
+            v.dmgT=this.time;
+            this.railOrigin.hits.push(e);
+            break;
+          }
+          // The last damaging round can turn its victim into a wreck
+          // before the pose pass. Use its final live transform now.
+          this.shotFrom.set(e.unit,this.railOrigin.shot);
+        }
         const spillX=e.x, spillZ=e.y;
         const d0 = v && su ? Math.hypot(e.x - su.x, e.y - su.y) : 0;
         // direction the shot was travelling when it struck (AP sparks and darts carry on along it)

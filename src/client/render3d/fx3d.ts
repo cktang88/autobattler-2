@@ -2006,7 +2006,7 @@ export class Fx3D {
     this.channels.ignite(ax,ay,az,bx,by,bz,color,w,life,core,emitter,options);
     // Refreshing a lock must not restart the flash, the point lights
     // or the ejection of hot metal. The channel services all three.
-    if (options.profile===BeamProfile.Focus) return;
+    if (options.profile===BeamProfile.Focus || options.openEnd) return;
     const spill = this.beamSpill;
     spill[0] = spill[4] = color.r;
     spill[1] = spill[5] = color.g;
@@ -2611,6 +2611,26 @@ export class Fx3D {
     this.tongue(x, y + 0.05, z, -1, 0, 0, 0.2 + s * 0.6, 12, 0.14, RAMPS.jam, h * 0.6);
     const n = this.lodN(3);
     for (let i = 0; i < n; i++) this.add.emit(x, y, z, R(-2, 2), R(0.5, 3), R(-2, 2), R(0.25, 0.5), 0.06, 0.02, 0, 1.5, -10, 3, RAMPS.jam, h);
+  }
+
+  /** Incandescent metal streams off the facing plate. A smaller, faster
+   * spray carries on through the far side once the jet breaks through. */
+  plasmaPierce(p:THREE.Vector3,axis:THREE.Vector3,power:number,exit=false):void {
+    const k=power*(exit?.64:1), h=k*this.hdr;
+    const sign=exit?1:-1;
+    const x=p.x+sign*.038*axis.x, y=p.y+sign*.038*axis.y, z=p.z+sign*.038*axis.z;
+    this.add.emit(x,y,z,0,0,0,.132,.52*k,.12*k,0,0,0,0,RAMPS.ignition,h*1.2);
+    this.add.emit(x,y,z,0,0,0,.098,.96*k,.18*k,0,0,0,9,RAMPS.plasma,h*.72);
+    if(!exit)this.lights.pulse(this.eye,x,y+.09,z,1.33*k,.174,0xff873d,h*.81);
+    const count=this.lodN((exit?5:10)*k);
+    for(let i=0;i<count;i++){
+      const speed=sign*(exit?R(2.6,8.8):R(.45,3.26)), spread=R(-2.65,2.65);
+      this.add.emit(x,y,z,axis.x*speed-axis.z*spread,axis.y*speed+R(-1.08,4.26),
+        axis.z*speed+axis.x*spread,R(.14,.45),R(.028,.054)*k,.012,0,1.38,-12,3,
+        i%3?RAMPS.molten:RAMPS.spark,h*1.32);
+    }
+    if(this.lod>.4 && !exit)this.alpha.emit(x,y,z,this.windX-.41*axis.x,1.17,
+      this.windZ-.41*axis.z,.68,.147*k,.73*k,R(-.82,.82),1.23,.35,2,RAMPS.blastSmoke);
   }
 
   /** plasma splash: violet flare and molten droplets */

@@ -8,6 +8,7 @@ import {frameDrive,frameErrors} from '../src/shared/frames.ts';
 import {CHASSIS_BY_ID,MODULE_BY_ID} from '../src/shared/parts.ts';
 import {Battle} from '../src/shared/sim/battle.ts';
 import {DT} from '../src/shared/sim/types.ts';
+import {railCrossing,railRunout} from '../src/client/render3d/railCrossing.ts';
 
 test('a loaded trunnion acquires the same armor and elevation it fires at',ctx=>{
   const globals=globalThis as {document?:unknown}, old=globals.document, previous=foundryEnabled();
@@ -74,6 +75,12 @@ test('a loaded trunnion acquires the same armor and elevation it fires at',ctx=>
           assert.equal(line.target,undefined,label+' piercing line grabbed a unit');
           assert.equal(line.point.x,endpoint.x,label);
           assert.equal(line.point.z,endpoint.z,label);
+          const victim=view.bu.get(1).rig;
+          const end=railRunout(tip,line.point.clone(),victim);
+          const holes=railCrossing(victim,tip,end,false,300);
+          assert.ok(holes?.front && !holes.graze,label+' went between the legs');
+          assert.ok(holes.exit && holes.back,label+' lost the exit wound');
+          assert.ok(axis.angleTo(holes.entry.clone().sub(tip))<1e-5,label+' off-axis entry');
         }
         count++;
       }
