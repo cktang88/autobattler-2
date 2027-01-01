@@ -6,6 +6,7 @@ import { assaultRig } from '../src/shared/assault.ts';
 import { MODULE_BY_ID } from '../src/shared/parts.ts';
 import { Battle } from '../src/shared/sim/battle.ts';
 import { isMeleeOnly } from '../src/shared/stats.ts';
+import { castleDesign } from '../src/shared/tug.ts';
 import type { Design } from '../src/shared/types.ts';
 
 function duel(attacker: Design, victim: Design, bearing: number, freeze = 0) {
@@ -52,13 +53,20 @@ test('every legal head-on assault reaches Titan armor before its first swing', (
 test('a turning walker cannot keep an old foot in reach', () => {
   const b = duel(rangeRig('crab', ['drill', 'plateM']), rangeRig('titan', ['annihilator']), Math.PI / 2, 15);
   const [u, t] = b.units;
-  while (!b.done && b.tick < 100 && !b.events.some(e => e.t === 'fire')) b.step();
+  while (!b.done && b.tick < 100 && !b.events.some(e => e.t === 'fire' && e.unit === u.id)) b.step();
   assert.equal(u.mounts[0].target, t.id);
   t.angle = Math.atan2(u.y - t.y, u.x - t.x);
   b.step();
   assert.equal(u.mounts[0].target, -1);
-  while (!b.done && b.tick < 200 && !b.events.some(e => e.t === 'fire')) b.step();
+  while (!b.done && b.tick < 200 && !b.events.some(e => e.t === 'fire' && e.unit === u.id)) b.step();
   assert.ok(b.events.some(e => e.t === 'fire' && e.unit === u.id && e.target === t.id));
+});
+
+test('a tug castle uses its pedestal even though it borrows the Monolith chassis', () => {
+  const b = duel(rangeRig('scout', ['ram']), castleDesign('hmg'), Math.PI / 2, 10);
+  b.setRadius(1, 3.5);
+  while (!b.done && b.tick < 60 && !b.events.some(e => e.t === 'fire' && e.unit === 0)) b.step();
+  assert.ok(b.events.some(e => e.t === 'fire' && e.target === 1 && e.aimX === 48 && e.aimY === 46));
 });
 
 test('short and long tools can round the hull from a flank or the rear', () => {

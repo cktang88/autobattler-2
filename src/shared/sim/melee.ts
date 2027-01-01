@@ -32,6 +32,8 @@ const shoes = new Map<string, Shoe[]>([
  * Measure from the nose to break near ties in favor of the current
  * approach and keep a bearing even under an overhanging outrigger. */
 export function meleeFoot(u: SimUnit, t: SimUnit, out: {x: number; y: number}): boolean {
+  // Anchored castles borrow a Monolith chassis but have a continuous base.
+  if (t.design.mobility !== 'titanlegs' && t.design.mobility !== 'spider') return false;
   const feet = shoes.get(t.design.chassis);
   if (!feet || t.flying) return false;
   const dx = u.x - t.x, dy = u.y - t.y;
