@@ -250,7 +250,7 @@ interface HullBox { x: number; z: number; ca: number; sa: number; cx: number; cz
 /** where a round struck a hull (world x, height y, world z), its travel direction on the ground (nx, nz) and the unit;
  *  top: it came down on the roof */
 interface Impact { plate?:ArmorSocket; fuelKey?: number; x: number; y: number; z: number; nx: number; nz: number; slope?: number; unit: number; top: boolean }
-type RailHit = Extract<BattleEvent,{t:'hit'}>;
+type RailHit = Extract<BattleEvent,{t:'hit'}> & { finalBody?:Rig };
 /** sim round kinds that burst on (or stop at) the first enemy hull they reach, as the sim's contact sweep has them */
 const HULL_KINDS = new Set<SimProjectile['kind']>(['shell', 'rocket', 'missile', 'arc', 'orb']);
 const DIRECT_FLIGHT = new Set(['bullet','shell','orb','flame']);
@@ -4576,8 +4576,11 @@ export class FieldView3D implements BattleView {
     const dx=axis.x/flat, dz=axis.z/flat;
     for(const e of hits){
       const v=this.bu.get(e.unit);
-      if(!v?.posed)continue;
-      const rig=v.rig;
+      // Death precedes the beam in the event stream. An intact body
+      // keeps its last pose until the first fall update after this pass.
+      const rig=v?.posed ? v.rig :
+        e.finalBody && this.opticalBodies?.get(e.finalBody)===e.unit ? e.finalBody : undefined;
+      if(!rig)continue;
       const pixels=Math.max(rig.L,rig.W)*this.cam.k;
       const cut=railCrossing(rig,from,to,e.shieldHit,pixels);
       if(!cut)continue;
@@ -4590,9 +4593,9 @@ export class FieldView3D implements BattleView {
         continue;
       }
       const scale=penetrationScale(energy,stock.energy)*(cut.graze?.46:1);
-      if(!plasma && e.damage>0)strikeHull(v,this.time,dx,dz,energy*(cut.graze?.46:1));
+      if(v && !plasma && e.damage>0)strikeHull(v,this.time,dx,dz,energy*(cut.graze?.46:1));
       const k=size*scale;
-      if(front && rig.S>=4 && !rig.inFormation){
+      if(v && front && rig.S>=4 && !rig.inFormation){
         v.impact={socket:front,time:this.time,radius:Math.min(1.45,.32+.57*size)*scale,ion:plasma};
         if(e.damage>0){
           const d=v.damage??=new HullDamage(), r=Math.min(.62,.085+.225*size)*scale;
@@ -4827,7 +4830,10 @@ export class FieldView3D implements BattleView {
         // walker's torso. On entry there may be no posed gun yet. Lay on
         // the receiver first or the range fallback goes between the legs.
         const tall=primary?.design.mobility==='titanlegs';
-        const receiver=primary && (!tall || crossings!.length>1 || !rig) ? origin?.receiver : undefined;
+        // railElevation projects from the live target. After a lethal
+        // hit use the captured trunk height, even for a single Titan.
+        const receiver=primary && (!tall || crossings!.length>1 || !rig || !this.bu.has(primary.id))
+          ? origin?.receiver : undefined;
         const by = primary && receiver ? this.laneY(e.aimHeight,primary)??this.baseHeight(primary,receiver)+(tall?receiver.height*.64:aimHeight(receiver))
           : crossings && shot ? this.railElevation(rig?this.bu.get(shot.unit):undefined,shot.mount,shot.target,end.x,end.y,byId,e.side,e.aimHeight)
           : this.laneY(e.aimHeight,end.target===undefined ? undefined : byId.get(end.target))??(end.target === undefined ? this.aimHeightAt(e.x2, e.y2, byId, e.side) : this.unitHeight(end.target, byId));
@@ -5133,6 +5139,15 @@ export class FieldView3D implements BattleView {
         const su = byId.get(e.unit);
         if (this.railOrigin?.shot.moduleId === e.moduleId) {
           if(v && su && !su.cloaked){
+            if(!su.alive && v.posed && !e.shieldHit && e.damage>0){
+              // Keep the strike direction for the fall. Resolve the
+              // sparks once, from the actual ray after the gun settles.
+              const shot=this.railOrigin.shot;
+              v.strikeAngle=Math.atan2(e.y-shot.y,e.x-shot.x);
+              v.opticalAt=v.dmgT=this.time;
+              this.railOrigin.hits.push({...e,finalBody:v.rig});
+              break;
+            }
             this.railOrigin.hits.push(e);
             if(su.alive){
               v.dmgT=this.time;

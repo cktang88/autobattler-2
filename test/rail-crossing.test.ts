@@ -149,6 +149,39 @@ test('a lethal plasma hit uses the primary sight captured before its victim beca
   assert.ok(end.sub(pin).angleTo(line.point.clone().sub(pin))<1e-6);
 });
 
+test('a fatal crossing keeps the high sight and puts the flash on the falling torso',()=>{
+  const {body}=rig(), pin=new Vector3(0,2.56,0);
+  Object.assign(body.tpl,{walks:true});
+  const shooter={posed:true,rig:{blocked:()=>false,muzzleWorld:()=>pin.clone(),
+    turrets:[{pitch:{matrixWorld:new Matrix4().setPosition(pin)}}]}};
+  const victim={id:1,x:5,y:0,alive:false,leap:0,design:{mobility:'titanlegs'}};
+  const units=new Map([[1,victim]]), poses=new WeakMap();
+  const cuts:Vector3[]=[], rays:Vector3[]=[];
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    bu:new Map<number,unknown>([[0,shooter],[1,{rig:body,posed:true}]]),opticalBodies:poses,
+    time:1,curU:new Map(),prevU:new Map(),lastBarrel:new Map(),shotFrom:new Map(),afterPose:[],
+    cam:{k:18},hitBudget:5,offscreen:()=>false,aimHeightAt:()=>.25,
+    fx:{apHit:(x:number,y:number,z:number)=>cuts.push(new Vector3(x,y,z)),
+      railShot:(_x:number,_y:number,_z:number,x:number,y:number,z:number)=>rays.push(new Vector3(x,y,z))},
+  });
+  const gun={unit:0,mount:0,moduleId:'railgun',side:0};
+  view.railOrigin={shot:{...gun,t:'fire',target:1,x:0,y:0},receiver:body,hits:[]};
+  view.handleEvent({t:'hit',unit:1,x:5,y:0,moduleId:'railgun',damage:100},units);
+  // The death event moves the posed Titan out of the live actor map
+  // before the end of this same firing event.
+  view.bu.delete(1);
+  poses.set(body,1);
+  view.handleEvent({...gun,t:'beam',x1:0,y1:0,x2:14,y2:0},units);
+  for(const callback of view.afterPose)callback();
+  assert.equal(rays.length,1);
+  assert.ok(Math.abs(rays[0].y-pin.y)<1e-5,'runout dipped towards another target');
+  assert.equal(cuts.length,1);
+  assert.ok(cuts[0].distanceTo(new Vector3(3.75,2.56,0))<1e-5,'flash left the traced plate');
+  poses.delete(body);
+  for(const callback of view.afterPose)callback();
+  assert.equal(cuts.length,1,'a recycled rig must never receive the old hit');
+});
+
 test('a change of elevation lane drops the old lock and carries through the exposed leg',()=>{
   const {body,pose}=rig();
   pose[0].makeTranslation(4,4.8,0);
