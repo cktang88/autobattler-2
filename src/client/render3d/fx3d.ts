@@ -829,8 +829,15 @@ function fragmentMetal(noise: THREE.Texture, flying: boolean): THREE.MeshStandar
         ${varyings}
         ${flying ? 'attribute float iHeat;' : ''}`)
       .replace('#include <begin_vertex>', `${looseVertex}
+        ${flying ? `
         // The soil die is near-cubic. The thickest strip is under .4 of its length.
-        vStock = vec4(position.xz, normal.y, ${flying ? 'step(length(instanceMatrix[1].xyz), .5 * width)' : '1.'});
+        vStock = vec4(position.xz, normal.y, step(length(instanceMatrix[1].xyz), .5 * width));` : `
+        // Unfold the cut edge onto its long axis and its depth. Sampling
+        // XZ down the cut stretches a single glint into a vertical stripe.
+        bool cut = abs(normal.y) < .3;
+        vec2 side = abs(normal.x) > abs(normal.z) ? position.zy : position.xy;
+        // The stock length is constant through flight, taper and rest.
+        vStock = vec4(cut ? side : position.xz, float(cut), fract(9.37 * width));`}
         vHeat = ${flying ? 'iHeat * (.56 + .58 * smoothstep(.1, .56, abs(position.x)))' : '0.'};`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
@@ -849,14 +856,26 @@ function fragmentMetal(noise: THREE.Texture, flying: boolean): THREE.MeshStandar
         float fine = 1. - smoothstep(.035,.14,fwidth(fold));
         // Split from the notched rim to the fold. Keep one raw edge;
         // soften both features before the strip becomes subpixel.
+        ${flying ? `
+        float strip = vStock.w;
         float split = plate.x - .065 - .17*plate.y + .61*wear;
-        float torn = fine * (1. - smoothstep(-.14,.09,plate.y));
+        float torn = fine * (1. - smoothstep(-.14,.09,plate.y));` : `
+        // Some pieces retain the crease alone. The rest tear from
+        // either edge, at a different angle and station on each strip.
+        float strip = 1.;
+        float tear = vStock.w - .5;
+        float split = plate.x - .48*tear + (.63*tear-.07)*plate.y + .61*wear;
+        float torn = fine * smoothstep(.06,.24,abs(tear))
+                   * (1. - smoothstep(-.14,.09,plate.y * sign(tear)));`}
         float seam = max(torn * (1. - smoothstep(.008,.042,abs(split))),
                          fine * (1. - smoothstep(.014,.049,abs(fold))));
         float nick = smoothstep(.36,.47,rim) + fine * (1. - smoothstep(.008,.026,abs(fold-.055)))
                    + torn * (1. - smoothstep(.006,.035,abs(split+.044)));
-        float strip = vStock.w;
-        float bare = strip * clamp(nick + .72*(1.-abs(vStock.z)) + smoothstep(.065,.11,wear),0.,1.);
+        ${flying ? `float bare = strip * clamp(nick + .72*(1.-abs(vStock.z)) + smoothstep(.065,.11,wear),0.,1.);` : `
+        // The exposed core is blackened, with isolated flashes of steel
+        // at a torn lamination. Only the peeled skin catches a wide glint.
+        float chip = smoothstep(.03,.095,wear);
+        float bare = mix(min(.78, .52*nick + .39*chip), .04 + .19*chip, vStock.z);`}
         vec3 skin = diffuseColor.rgb / (1. + 3.6*diffuseColor.rgb);
         skin *= max(.09,.51 + .85*oxide + .67*grit) * (1. - .9*seam);
         vec3 steel = vec3(.185,.195,.20) * (.8 + 1.2*grit);
@@ -868,7 +887,7 @@ function fragmentMetal(noise: THREE.Texture, flying: boolean): THREE.MeshStandar
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         totalEmissiveRadiance += vec3(2.6, .9, .22) * vHeat * vHeat * (1.55 + bare);`);
   };
-  mat.customProgramCacheKey = () => flying ? 'fxDebris4' : 'fxScrap2';
+  mat.customProgramCacheKey = () => flying ? 'fxDebris4' : 'fxScrap3';
   return mat;
 }
 
@@ -995,11 +1014,13 @@ class Debris {
 // Delaminated armour with a sheared corner and a folded lip. One static
 // die for the whole batch, stretched into both broad plates and thin shards.
 function tornPlate(): THREE.BufferGeometry {
-  const edge = [[-.49, -.34], [.17, -.5], [.51, -.21], [.39, .08], [.47, .34], [-.26, .49], [-.48, .24]];
+  // X, Z, lift. One tongue rolls up beside the split, the other lies
+  // nearly flat. Keep three corners on the bed to carry the piece.
+  const edge = [[-.53,-.32,0],[.14,-.49,0],[.51,-.22,.08],[.26,-.06,.13],
+                [.49,.28,.57],[-.32,.46,0],[-.46,.14,.13]];
   const vertices: number[] = [], indices: number[] = [];
-  for (const [x, z] of edge) {
-    const curl = z > .2 ? .18 : 0;
-    vertices.push(x * .94, -.52 + curl, z, x, .21 + curl, z, x * .84, .36 + curl, z * .83);
+  for (const [x, z, curl] of edge) {
+    vertices.push(x * .94, -.4 + curl, z, x, .1 + curl, z, x * .85, .25 + curl, z * .85);
   }
   for (let i = 0; i < edge.length; i++) {
     const a = i * 3, b = (a + 3) % (edge.length * 3);
@@ -1033,6 +1054,7 @@ class Scrap {
   }
   /** a piece of size s (cells) thrown from (x, y, z) to land about `d` cells away at heading `ang`; tone = grey level */
   add(x: number, y: number, z: number, ang: number, d: number, s: number, tone: number, plate: boolean, rgb: THREE.Color | null = null): void {
+    if (!(s > 0)) return;
     // past the cap a random old piece is recycled
     const i = this.n < this.cap ? this.n++ : Math.floor(Math.random() * this.cap);
     const dx = Math.cos(ang) * d, dz = Math.sin(ang) * d;
@@ -1041,7 +1063,13 @@ class Scrap {
     a[o] = x; a[o + 1] = y; a[o + 2] = z;
     a[o + 3] = dx / t; a[o + 4] = vy; a[o + 5] = dz / t;
     a[o + 6] = Math.random() * 6.28; a[o + 7] = R(-3, 3); a[o + 8] = R(-3, 3);
-    a[o + 9] = s * R(0.7, 1.4); a[o + 10] = plate ? s * R(0.12, 0.25) : s * R(0.4, 0.8); a[o + 11] = s * R(0.5, 1.1); a[o + 12] = 1;
+    // Broad peeled panels and narrow stiffeners from behind them. Size
+    // the gauge from the piece itself so even the shortest rib stays thin.
+    const length = s * R(.86, 1.42);
+    a[o + 9] = length;
+    a[o + 10] = length * (plate ? R(.085,.14) : R(.13,.19));
+    a[o + 11] = length * (plate ? R(.52,.91) : R(.23,.46));
+    a[o + 12] = 1;
     const c = this.mesh.instanceColor!.array as Float32Array;
     if (rgb) { c[i * 3] = rgb.r; c[i * 3 + 1] = rgb.g; c[i * 3 + 2] = rgb.b; } else { c[i * 3] = tone * R(0.95, 1.15); c[i * 3 + 1] = tone; c[i * 3 + 2] = tone * R(0.85, 0.95); }
     this.mesh.instanceColor!.addUpdateRange(i * 3, 3);
@@ -1053,6 +1081,10 @@ class Scrap {
   private put(i: number): void {
     const o = i * 13, a = this.a;
     _q.setFromEuler(_e.set(a[o + 7], a[o + 6], a[o + 8], 'YXZ'));
+    if (!a[o+12] && this.surface) {
+      const n = this.surface.normal(a[o], a[o+2], Math.max(.08, .4*a[o+9]), _p);
+      _q.premultiply(_bed.setFromUnitVectors(_up,n));
+    }
     _sm.compose(_p.set(a[o], a[o + 1], a[o + 2]), _q, _s.set(a[o + 9], a[o + 10], a[o + 11]));
     _sm.toArray(this.mesh.instanceMatrix.array as unknown as number[], i * 16);
     this.mesh.instanceMatrix.addUpdateRange(i * 16, 16);
@@ -1067,15 +1099,22 @@ class Scrap {
       a[o + 4] -= 14 * dt;
       a[o] += a[o + 3] * dt; a[o + 1] += a[o + 4] * dt; a[o + 2] += a[o + 5] * dt;
       a[o + 7] += a[o + 3] * dt * 2; a[o + 8] += a[o + 5] * dt * 2;
-      // landed: lie (nearly) flat, half sunk into the dirt
-      const floor = (this.surface?.height(a[o],a[o+2]) ?? 0) + a[o+10] * .3;
-      if (a[o + 1] <= floor) { a[o + 1] = floor; a[o + 7] = R(-0.15, 0.15); a[o + 8] = R(-0.15, 0.15); a[o + 12] = 0; } else fl++;
+      // Bed the lowest corners just below the surface. Limit their
+      // height difference to a fraction of the gauge, even on long ribs.
+      const floor = (this.surface?.height(a[o],a[o+2]) ?? 0) + a[o+10] * .37;
+      if (a[o + 1] <= floor) {
+        a[o + 1] = floor;
+        a[o + 7] = R(-.16,.16) * a[o+10] / a[o+11];
+        a[o + 8] = R(-.16,.16) * a[o+10] / a[o+9];
+        a[o + 12] = 0;
+      } else fl++;
       this.put(i);
     }
     this.flying = fl;
   }
   clear(): void { this.n = 0; this.flying = 0; this.mesh.count = 0; }
 }
+const _bed = new THREE.Quaternion();
 const _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _sm = new THREE.Matrix4();
 
 /* ----------------------------------------------------------------------------------------------- beams / bolts */

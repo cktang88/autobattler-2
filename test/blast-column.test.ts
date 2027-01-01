@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Matrix4, MeshStandardMaterial, ShaderLib, Vector3 } from 'three';
+import { STANDARD_FIELD } from '../src/shared/grid.ts';
+import { FieldSurface } from '../src/client/render3d/fieldSurface.ts';
 import { Fx3D } from '../src/client/render3d/fx3d.ts';
 
 function withEffects(check: (fx: Fx3D) => void) {
@@ -107,4 +109,42 @@ test('a flying strip has a torn silhouette and finite normals across the fold', 
   // projecting corners, even when the material is too small to resolve.
   const lip = [...rim].sort(([a],[b]) => a-b).map(([,z]) => z);
   assert.ok(lip.slice(1,-1).some((z,i) => z > Math.max(lip[i],lip[i+2]) + .15));
+}));
+
+test('torn panels and narrow ribs lie on the deck or grade without standing on end', () => withEffects(fx => {
+  const { scrap } = fx.emitters, { mesh } = scrap;
+  const matrix = new Matrix4(), scale = new Vector3(), point = new Vector3();
+  const { position } = mesh.geometry.attributes;
+  const slope = new FieldSurface('plains',STANDARD_FIELD);
+  try {
+    for (const bed of [null,slope]) {
+      fx.setSurface(bed);
+      scrap.clear();
+      for (let i=0; i<64; i++) {
+        const x=68+i%8, z=44+Math.floor(i/8);
+        scrap.add(x,(bed?.height(x,z) ?? 0)+.6,z,i*.71,1.6,.45,.12,i%2===0);
+      }
+      for (let j=0; j<90; j++) scrap.update(1/60);
+      assert.equal(mesh.count,64);
+      for (let i=0; i<mesh.count; i++) {
+        mesh.getMatrixAt(i,matrix);
+        scale.setFromMatrixScale(matrix);
+        assert.ok(i%2===0 ? scale.z>.5*scale.x : scale.z<.5*scale.x);
+        let lo=Infinity, hi=-Infinity;
+        for (let j=0; j<position.count; j++) {
+          point.fromBufferAttribute(position,j).applyMatrix4(matrix);
+          const y=point.y-(bed?.height(point.x,point.z) ?? 0);
+          lo=Math.min(lo,y);
+          hi=Math.max(hi,y);
+        }
+        assert.ok(lo<=.001 && lo>-.04*scale.x, 'unseated or buried scrap');
+        assert.ok(hi>.06*scale.x && hi<.25*scale.x, 'lost fold or upright block');
+      }
+      const version=mesh.instanceMatrix.version;
+      scrap.update(1/20);
+      assert.equal(mesh.instanceMatrix.version,version,'resting scrap should not upload again');
+    }
+  } finally {
+    slope.texture.dispose();
+  }
 }));
