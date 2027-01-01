@@ -3320,7 +3320,7 @@ export class FieldView3D implements BattleView {
           const siege=p.moduleId==='siege240';
           const paint=st.fam==='gauss' ? LOOK.gauss : st.fam==='flak' ? LOOK.flak :
             siege ? LOOK.siege : st.fam==='he' && !pressure ? LOOK.he : LOOK.pressure;
-          proj.shell('ogive',X,H,Z,dx,dy,dz,rec.length,d,0,paint,1,inTube ? Math.min(1,.5+lipDistance/rec.length) : 1);
+          proj.shell('ogive',X,H,Z,dx,dy,dz,rec.length,d,0,paint,1,inTube ? Math.min(1,.5+lipDistance/rec.length) : 1,undefined,rec.seed);
           if(inTube || flown<=base)break;
           if(st.fam==='gauss'){
             baseTrace(base,d*16,d*.42,.18,.53,1.17);
@@ -3363,7 +3363,7 @@ export class FieldView3D implements BattleView {
             case 'firebomb': {
               const d = rec.fitted ? rec.diameter : Math.max(0.13, st.rw * 2), len = d * 2.6;
               proj.shell('bomb',X,H,Z,dx,dy,dz,len,d,age*6+rec.seed,LOOK.fire,1,
-                inTube ? Math.min(1,.5+lipDistance/len) : 1);
+                inTube ? Math.min(1,.5+lipDistance/len) : 1,undefined,rec.seed);
               if (inTube || flown<=len*.5) break;
               const fl=1+.18*Math.sin(rec.seed+age*51), t0=len*.5, t1=Math.min(flown,t0+d*3.46*fl*power);
               proj.exhaust(bx(t1),by(t1),bz(t1),bx(t0),by(t0),bz(t0),d*.329*fl*spread,1.67,.39,.056);
@@ -3380,7 +3380,7 @@ export class FieldView3D implements BattleView {
               const paint = STORE_FINISH[p.moduleId] ?? STORE_FINISH.bombs;
               proj.shell(drop.separated ? 'ogive' : 'gravity', X, H, Z, dx, dy, dz, len, d,
                 gravityRoll(q,age,rec.seed,drop.separated),paint,1,1,
-                drop.separated ? 0 : vaneDeployment(drop.origin.y-H,d));
+                drop.separated ? 0 : vaneDeployment(drop.origin.y-H,d),rec.seed);
               if (drop.opening && drop.leader) {
                 this.fx.trail(X, H, Z, 'spark', .58*spread);
                 this.fx.trail(X, H, Z, 'contrail', .41*spread);
@@ -3417,7 +3417,7 @@ export class FieldView3D implements BattleView {
               const shock = !!st.def?.stun;
               const d = rec.fitted ? rec.diameter : Math.max(0.09, st.rw * 1.45), len = d * 2.7;
               proj.shell('bomb', X, H, Z, dx, dy, dz, len, d, age * 8 + rec.seed, shock ? LOOK.shock : LOOK.mortar, 1,
-                inTube ? Math.min(1,.5+lipDistance/len) : 1);
+                inTube ? Math.min(1,.5+lipDistance/len) : 1,undefined,rec.seed);
               if (inTube) break;
               // Its charged band rides on the shell. Only a trace of
               // condensation remains in the air before it discharges.
@@ -3432,7 +3432,7 @@ export class FieldView3D implements BattleView {
               const doom = st.def?.mount === 'XL', bar = (st.def?.pellets ?? 1) > 1;
               const d = rec.fitted ? rec.diameter : st.rw * (doom ? .78 : bar ? 1.04 : 1.13);
               const len = rec.fitted ? rec.length : d * (doom ? 4.4 : bar ? 3.6 : 5);
-              proj.shell('ogive', X, H, Z, dx, dy, dz, len, d, 0, doom ? LOOK.doom : bar ? LOOK.barrage : LOOK.longTom);
+              proj.shell('ogive', X, H, Z, dx, dy, dz, len, d, 0, doom ? LOOK.doom : bar ? LOOK.barrage : LOOK.longTom,1,1,undefined,rec.seed);
               if (inTube) break;
               const t0 = len * .5;
               if (flown <= t0) break;

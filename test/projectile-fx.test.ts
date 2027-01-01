@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Mesh, InstancedBufferGeometry } from 'three';
+import { Mesh, InstancedBufferGeometry, InstancedMesh, InterleavedBufferAttribute } from 'three';
 import { ProjLayer, SHELL_PAT, type ShellLook } from '../src/client/render3d/fx3d.ts';
 
 test('a shock mortar lights only its exposed moving waist, including after a camera hitch',()=>{
@@ -27,6 +27,32 @@ test('a shock mortar lights only its exposed moving waist, including after a cam
   layer.begin(.191);
   layer.end();
   assert.equal(geo.instanceCount,0);
+});
+
+test('a live shell keeps its electrical phase and glow when the earlier shell lands',()=>{
+  const layer=new ProjLayer();
+  const band:ShellLook={body:[.13,.15,.18],band:[.3,.75,2.4],pat:SHELL_PAT.pulse,glow:[0,0,0],heat:0};
+  const draw=(x:number,phase:number)=>layer.shell('bomb',x,1,4,1,0,0,.27,.1,1,band,1,1,undefined,phase);
+  const ribbons=layer.group.children.find(o=>o instanceof Mesh && o.geometry instanceof InstancedBufferGeometry);
+  assert.ok(ribbons instanceof Mesh);
+  const halo=ribbons.geometry.getAttribute('iC');
+  let last=0;
+  for(const n of [2,1]){
+    layer.begin(.5);
+    if(n===2)draw(1,2.51);
+    draw(2,.64);
+    layer.end();
+    const batch=layer.group.children.find(o=>o instanceof InstancedMesh && o.count);
+    assert.ok(batch instanceof InstancedMesh);
+    const phase=batch.geometry.getAttribute('iPhase');
+    assert.ok(phase instanceof InterleavedBufferAttribute);
+    assert.equal(phase.getX(n-1),Math.fround(.64));
+    assert.equal(phase.data.updateRanges[0].count,n*phase.data.stride);
+    if(n===2){
+      last=halo.getZ(1);
+      assert.notEqual(halo.getZ(0),last);
+    }else assert.equal(halo.getZ(0),last);
+  }
 });
 
 test('tracers and exhaust share a bounded batch and clear between volleys', () => {

@@ -1396,12 +1396,12 @@ function shellMaterial(uTime: { value: number }): THREE.MeshStandardMaterial {
     sh.uniforms.uTime = uTime;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
-attribute vec4 iBand; attribute vec4 iGlow; attribute float part;
+attribute vec4 iBand; attribute vec4 iGlow; attribute float iPhase; attribute float part;
 varying vec4 vBand; varying vec4 vGlow; varying vec3 vLoc; varying float vPart; varying float vSeed;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 ${deployVanes}
 ${gravityProfile}
-vBand = iBand; vGlow = iGlow; vLoc = transformed; vPart = part; vSeed = float(gl_InstanceID);`);
+vBand = iBand; vGlow = iGlow; vLoc = transformed; vPart = part; vSeed = iPhase;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 uniform float uTime;
@@ -1473,33 +1473,38 @@ totalEmissiveRadiance += vBand.rgb * shE * (1.0 - shDark) + vGlow.rgb * (shTail 
 class ShellSet {
   readonly mesh: THREE.InstancedMesh;
   n = 0;
-  private band: THREE.InstancedBufferAttribute; private glow: THREE.InstancedBufferAttribute;
+  // The batch compacts as rounds land. Keep the electrical and heat
+  // cycles with the round, even when it changes row between frames.
+  private finish: THREE.InstancedInterleavedBuffer;
   readonly cap: number;
   constructor(geo: THREE.BufferGeometry, mat: THREE.Material, cap: number) {
     this.cap = cap;
-    const mk = () => { const a = new THREE.InstancedBufferAttribute(new Float32Array(cap * 4), 4); a.setUsage(THREE.DynamicDrawUsage); return a; };
-    this.band = mk(); this.glow = mk();
-    geo.setAttribute('iBand', this.band); geo.setAttribute('iGlow', this.glow);
+    this.finish = new THREE.InstancedInterleavedBuffer(new Float32Array(cap * 9), 9);
+    this.finish.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('iBand', new THREE.InterleavedBufferAttribute(this.finish, 4, 0));
+    geo.setAttribute('iGlow', new THREE.InterleavedBufferAttribute(this.finish, 4, 4));
+    geo.setAttribute('iPhase', new THREE.InterleavedBufferAttribute(this.finish, 1, 8));
     this.mesh = new THREE.InstancedMesh(geo, mat, cap);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.setColorAt(0, new THREE.Color(1, 1, 1));
     this.mesh.instanceColor!.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false; this.mesh.count = 0;
   }
-  add(m: THREE.Matrix4, L: ShellLook, tint: number, visible: number, deployment?: number): void {
+  add(m: THREE.Matrix4, L: ShellLook, tint: number, visible: number, deployment: number | undefined, phase: number): void {
     const i = this.n++;
     m.toArray(this.mesh.instanceMatrix.array as unknown as number[], i * 16);
     const c = this.mesh.instanceColor!.array as Float32Array;
     c[i * 3] = L.body[0] * tint; c[i * 3 + 1] = L.body[1] * tint; c[i * 3 + 2] = L.body[2] * tint;
-    const b = this.band.array as Float32Array, g = this.glow.array as Float32Array;
-    b[i * 4] = L.band[0]; b[i * 4 + 1] = L.band[1]; b[i * 4 + 2] = L.band[2]; b[i * 4 + 3] = L.pat;
-    g[i * 4] = L.glow[0]; g[i * 4 + 1] = L.glow[1]; g[i * 4 + 2] = L.glow[2];
-    g[i * 4 + 3] = visible < 1 ? visible - 1 : deployment ?? L.heat;
+    const a = this.finish.array as Float32Array, o = i * this.finish.stride;
+    a[o] = L.band[0]; a[o+1] = L.band[1]; a[o+2] = L.band[2]; a[o+3] = L.pat;
+    a[o+4] = L.glow[0]; a[o+5] = L.glow[1]; a[o+6] = L.glow[2];
+    a[o+7] = visible < 1 ? visible - 1 : deployment ?? L.heat;
+    a[o+8] = phase;
   }
   end(): void {
     this.mesh.count = this.n;
     uploadPrefix(this.mesh.instanceMatrix, this.n); uploadPrefix(this.mesh.instanceColor!, this.n);
-    uploadPrefix(this.band, this.n); uploadPrefix(this.glow, this.n);
+    uploadPrefix(this.finish, this.n);
     this.n = 0;
   }
 }
@@ -1577,14 +1582,15 @@ export class ProjLayer {
   }
   /** a big painted round (artillery / siege shell, finned bomb, rocket) centred at c, pointing along (dx,dy,dz), spun
    *  `roll` rad about its axis; `tint` darkens / brightens the body paint (team shade) */
-  shell(shape: ShellShape, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, len: number, d: number, roll: number, look: ShellLook, tint = 1, visible = 1, deployment?: number): void {
+  shell(shape: ShellShape, cx: number, cy: number, cz: number, dx: number, dy: number, dz: number, len: number, d: number, roll: number, look: ShellLook, tint = 1, visible = 1, deployment?: number, phase = 0): void {
     const set = this.shells[shape];
     if (set.n >= set.cap) return;
-    set.add(this.basis(cx, cy, cz, dx, dy, dz, len, d, roll), look, tint, visible, deployment);
+    set.add(this.basis(cx, cy, cz, dx, dy, dz, len, d, roll), look, tint, visible, deployment, phase);
     // The shock band scatters light only where the shell is this frame.
     // A timed particle would stay suspended when the round moved on.
     if (look.pat === SHELL_PAT.pulse && visible >= 1) {
-      const x = len * SHOCK_BAND, gain = .46 * this.hdr;
+      const x = len * SHOCK_BAND;
+      const gain = (.46 + .14 * Math.sin(this.uTime.value*15 + phase*1.7)) * this.hdr;
       this.streaks.corona(cx+dx*x, cy+dy*x, cz+dz*x, d*1.63,
         look.band[0]*gain, look.band[1]*gain, look.band[2]*gain);
     }
