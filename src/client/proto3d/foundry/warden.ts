@@ -9,6 +9,17 @@ export const wardenRace={x:-.062,y:.246,lead:.251,beam:.59}
 const fork={x:.167,y:.037}
 const sides=[-1,1], up:Point=[0,1,0], out:Point=[0,0,1]
 
+// The blade rotates in body space after baking. Turn both halves of
+// its bearing round in that space (H/L = .96 * 1.38 / 2).
+const forkAspect=.96*.69
+function journal(h:Tooling,s:number,centre:{x:number,y:number},tag:Surface,n:number,
+  ...profile:[z:number,r:number][]){
+  h.shell(tag,profile.map(([z,r])=>Array.from({length:n},(_,i):Point=>{
+    const a=(i+.5)*2*Math.PI/n
+    return [centre.x+forkAspect*r*Math.cos(a),centre.y+r*Math.sin(a),z]
+  })),s)
+}
+
 export function warden(h:Tooling,far:boolean){
   if(!far)h.attach(wardenPack())
   const {loft,disc,block,grille}=h
@@ -142,15 +153,10 @@ export function warden(h:Tooling,far:boolean){
     loft('armor',[[.169,.175,.22,.021,.323],[.208,.137,.217,.028,.349],
       [.269,.119,.172,.03,.329],[.329,.069,.117,.022,.296]],s,.19)
     // A through pin and armored bosses support the moving fork.
-    rod('steel',[fork.x,fork.y,.253],[fork.x,fork.y,.551],.046,s,n)
-    rod('recess',[fork.x,fork.y,.486],[fork.x,fork.y,.532],.058,s,n)
-    rod('armor',[fork.x,fork.y,.534],[fork.x,fork.y,.561],.038,s,n)
+    journal(h,s,fork,'steel',n,[.253,.046],[.551,.046])
+    journal(h,s,fork,'recess',n,[.486,.058],[.532,.058])
+    journal(h,s,fork,'armor',n,[.534,.04],[.561,.04])
     if(far)continue
-    rod('steel',[fork.x,fork.y,.558],[fork.x,fork.y,.572],.021,s,8)
-    for(let i=0;i<6;i++){
-      const a=i*Math.PI/3
-      fixing([fork.x+.029*Math.cos(a),fork.y+.029*Math.sin(a),.56],out,.004,s)
-    }
     // Prismatic glacis with a visor under the rain lip, then a short
     // returned plate over the headlamp. Both fit inside the deflector.
     const nose:Point=[.717,1,0]
@@ -231,8 +237,26 @@ export function roadBlade(far:boolean){
       [.19,-.084,.561],[.116,-.053,.561],[.042,-.046,.561]],out,.014,s,.005)
     loft('armor',[[.158,-.075,.008,.025,.533],[.204,-.14,-.039,.032,.521],
       [.27,-.149,-.079,.046,.486]],s)
-    rod('steel',[0,0,.565],[0,0,.592],.043,s,n)
-    rod('trim',[0,0,.592],[0,0,.597],.023,s,8)
+    // Put the retainer on the exposed end of the fork, clear of the
+    // skirt. A raised shoulder protects the recessed seal and hex plug.
+    const pivot={x:0,y:0}
+    if(far){
+      journal(h,s,pivot,'steel',n,[.555,.053],[.588,.043])
+      journal(h,s,pivot,'armor',6,[.586,.019],[.597,.016])
+    }else{
+      journal(h,s,pivot,'steel',n,[.555,.053],[.579,.053],[.588,.044],
+        [.588,.036],[.58,.033])
+      journal(h,s,pivot,'blued',n,[.579,.033],[.584,.032])
+      // The dark bolt shank is visible through the socket in the nut.
+      journal(h,s,pivot,'recess',6,[.582,.021],[.587,.021],[.587,.0079],[.592,.0079])
+      journal(h,s,pivot,'titanium',6,[.586,.017],[.594,.017],[.597,.014],
+        [.597,.008],[.591,.008])
+      for(let i=0;i<3;i++){
+        const a=i*2*Math.PI/3
+        const bolt={x:forkAspect*.027*Math.cos(a),y:.027*Math.sin(a)}
+        journal(h,s,bolt,'armor',6,[.582,.004],[.589,.004])
+      }
+    }
     rod('steel',[.229,-.14,.475],[.229,-.14,.561],.043,s,n)
     // Open cheeks protect the end teeth and leave room to shed spoil.
     plate('steel',[[.24,-.154,.538],[.252,.044,.538],[.304,.058,.538],
