@@ -10,8 +10,10 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { landmarks, type Biome } from './landmarks.ts';
 import { Bld } from './geo.ts';
 import { paint, rng } from './materials.ts';
+import type { FieldSurface } from '../render3d/fieldSurface.ts';
 
 export interface TerrainOpts {
+  surface?: FieldSurface;
   seed?: number;
   biome?: Biome;
   /** pixels per cell for the albedo/height maps */
@@ -448,15 +450,21 @@ function haulRoad(axis: number, length: number, breadth: number, lateral: boolea
     Math.cos(t * Math.PI) * (lateral ? 7 + 4*Math.sin(14*t) : -8 + 3*Math.cos(15*t));
 }
 
-/** Every playable coordinate stays level. Widen the sample spacing outside
- * the field so a single draw can also cover the distant foothills. The UVs
- * compress only in this band, leaving the projected scan at world scale. */
-export function gradedField(w: number, h: number, pad: number, seed: number, roads: boolean) {
+/** Use the surveyed cells between the two flat aprons. Widen the sample
+ * spacing outside the field so a single draw can also cover the distant
+ * foothills. UVs compress only in this band. */
+export function gradedField(w: number, h: number, pad: number, seed: number, roads: boolean, surface?: FieldSurface) {
   const { fbm, noise } = makeNoise(seed + 8);
-  const coord = (half: number) => {
+  const coord = (half: number, apron: number) => {
     const a: number[] = [];
-    const n = Math.ceil(half * 0.65);
-    for (let i = 0; i <= n; i++) a.push(half * (2 * i / n - 1));
+    if (surface) {
+      for (let i=0; i<apron; i+=4) a.push(i-half);
+      for (let i=apron; i<=2*half-apron; i++) a.push(i-half);
+      for (let i=Math.floor((apron-1)/4)*4; i>=0; i-=4) a.push(half-i);
+    } else {
+      const n = Math.ceil(half * 0.65);
+      for (let i=0; i<=n; i++) a.push(half * (2*i/n - 1));
+    }
     for (let i = 1; i <= pad; i++) {
       const at = half + i + 0.12 * i * i;
       a.push(at);
@@ -467,7 +475,7 @@ export function gradedField(w: number, h: number, pad: number, seed: number, roa
     a.unshift(-350);
     return a;
   };
-  const xs = coord(w / 2), zs = coord(h / 2);
+  const xs = coord(w / 2, surface?.apron ?? 0), zs = coord(h / 2, 0);
   const g = new THREE.PlaneGeometry(700, 700, xs.length - 1, zs.length - 1);
   const pos = g.attributes.position, uv = g.attributes.uv;
   const tex = (x: number, size: number) => {
@@ -481,7 +489,7 @@ export function gradedField(w: number, h: number, pad: number, seed: number, roa
   for (const [j, z] of zs.entries()) for (const [i, x] of xs.entries()) {
     const k = j * xs.length + i;
     const d = Math.max(Math.abs(x) - w / 2, Math.abs(z) - h / 2);
-    let y = 0;
+    let y = surface?.height(z+h/2,w/2-x) ?? 0;
     if (d > 1 && d < 100) {
       const cliff = sm(0.24, 0.76, fbm(x * 0.076, z * 0.076, 4));
       const ledge = Math.abs(noise(x * 0.59, z * 0.59) - 0.5);
@@ -511,10 +519,18 @@ export function buildTerrain(w: number, h: number, opts: TerrainOpts = {}): Terr
   const material = new THREE.MeshStandardMaterial({ map, bumpMap: bump, bumpScale: 0.26, roughness: 1, envMapIntensity: 0.5 });
   applyRelief(material, opts.biome ?? 'basin');
   const works = opts.biome && opts.grid === false ? opts.biome : null;
-  const ground = new THREE.Mesh(gradedField(w, h, pad, seed, opts.grid === false), material);
+  const ground = new THREE.Mesh(gradedField(w, h, pad, seed, opts.grid === false, opts.surface), material);
   ground.receiveShadow = true;
   group.add(ground);
-  if(opts.grid===false)group.add(ejecta(opts.biome??'basin',w,h));
+  if (opts.grid === false) {
+    const chips = ejecta(opts.biome ?? 'basin', w, h);
+    if (opts.surface) {
+      const p = chips.geometry.attributes.position;
+      for (let i=0; i<p.count; i++)
+        p.setY(i, p.getY(i) + opts.surface.height(p.getZ(i)+h/2,w/2-p.getX(i)));
+    }
+    group.add(chips);
+  }
   if (works) group.add(landmarks(works === 'bastion' ? 'basin' : works, w, h));
   if (works) group.add(scree(w, h, seed, works));
   if (opts.props === false) return { group, ground };
