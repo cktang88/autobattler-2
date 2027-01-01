@@ -131,7 +131,7 @@ export class HullFires {
       if(id<0)this.sites.delete(id);
       if(this.sites.size<=10)break;
     }
-    let total=0;
+    let total=0, active=0;
     for(const fire of this.sites.values()){
       const r=fire.patch.radius*Math.min(1,.34+Math.max(0,fire.until-tick)*DT*2);
       fire.size=r;
@@ -146,17 +146,20 @@ export class HullFires {
           break;
         }
       }
-      if(fire.size)total+=14+45*r;
+      if(fire.size){total+=14+45*r;active++;}
     }
     this.skip();
     const rate=dt*Math.max(.45,fx.lod)*Math.min(1,88/Math.max(1,total));
+    // Several small spills share a plume. Keep each orange base visible
+    // through the smoke, particularly on low, closely spaced running gear.
+    const soot=Math.min(1,1.65/Math.max(1,active));
     for(const {patch,size} of this.sites.values()){
       if(!size)continue;
       const p=patch.point;
       patch.emission+=rate*(14+45*size);
       while(patch.emission>=1){
         patch.emission--;
-        fx.burning(p.x,p.y,p.z,size,size);
+        fx.burning(p.x,p.y,p.z,size,size,soot);
       }
     }
   }

@@ -5,6 +5,27 @@ import { nearestPlate, surfaceStop } from './bore-clearance.ts';
 
 const closest=new Vector3(), ray=new Vector3(), stop=new Vector3();
 
+/** A bullet keeps its heading when a knee lifts or a turret swings.
+ * Check the remaining lane against the impact pose. Keep the original
+ * contact at glancing angles if the precise ray now misses the moving
+ * surface that the simulator counted as hit. */
+export function arrivingPlate(rig:Rig, lock:ArmorSocket,
+  flight:{px:number;lastH:number;py:number;dx:number;dy:number;dz:number}) {
+  const point=lock.pose(rig);
+  closest.set(flight.px,flight.lastH,flight.py);
+  ray.set(flight.dx,flight.dy,flight.dz);
+  stop.subVectors(point,closest);
+  const along=stop.dot(ray);
+  // Most guns are nearly stationary. Avoid retracing an exact lock.
+  if(stop.lengthSq()-along*along<.0036)return lock;
+  stop.copy(closest).addScaledVector(ray,Math.max(.15,along)+.36*Math.max(rig.L,rig.W));
+  const mesh=surfaceStop(rig.tpl.solids,rig,closest,stop,false);
+  if(mesh<0)return lock;
+  const site=new ArmorSocket();
+  site.attach(rig,{mesh,point:stop});
+  return site;
+}
+
 /** Aim from a particular bearing, never the centre of the firing squad.
  * Query armor and running gear first. A long gun barrel should not attract
  * every shot merely because it sticks out farther than the glacis. A weapon

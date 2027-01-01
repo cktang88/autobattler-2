@@ -2197,7 +2197,7 @@ export class Fx3D {
 
   /** One tongue, incandescent core and smoke over a local fuel patch or
    *  burning wreck. hx and hz bound the spread around the emitter. */
-  burning(x: number, y: number, z: number, hx: number, hz: number): void {
+  burning(x: number, y: number, z: number, hx: number, hz: number, soot=1): void {
     const m = Math.min(hx, hz), px = x + R(-1, 1) * hx * 0.85, pz = z + R(-1, 1) * hz * 0.85, py = y + R(-0.15, 0.1);
     const pf = 1 + (Math.random() < 0.5 ? 1 : 0), s = (0.2 + m * 1.3) * 0.6;
     // a tongue: a fat base puff with a narrower, faster tip stacked above it, so the flame reads tall, not round
@@ -2209,7 +2209,7 @@ export class Fx3D {
     this.spill(px, py + s * 0.43, pz, s * 3.7, 0.45, RAMPS.blastSpill, this.hdr * 0.41);
     // Neighbouring plumes share the same crosswind and roll, so billows
     // overlap into a column. Give the cap time to drift out of the flame.
-    if (Math.random() < .65) {
+    if (Math.random() < .65*soot) {
       const roll = Math.sin(this.time * 5 + x + z) * .21;
       this.alpha.emit(px, py + .42 * s, pz, this.windX * .86 + roll, R(.92, 1.4) + .46 * s,
         this.windZ * .86 - roll, R(1.7, 2.45) + .49 * s, s * .47, .55 + s * 2.55,

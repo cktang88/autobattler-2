@@ -763,3 +763,62 @@ test('gel packets leave on the first displayed interval and retain their origina
   fire(fresh);
   assert.ok(Math.abs(live.px-4-.565*.5)<1e-6);
 });
+
+test('live bullets advance on every display sample of the first tick without relaunching an older round',()=>{
+  const {view}=scene();
+  const p={...projectile('bullet','mg'),sx:4,sy:8,progress:.11};
+  view.curP.set(p.id,p);
+  view.curTick=20;
+  const progress=[19,19+1/3,19+2/3,20].map(t=>{
+    view.rt=t;
+    return view.projPos(p).progress;
+  });
+  assert.ok(progress.every((q,i)=>i===0 || q>progress[i-1]));
+  view.rt=19;
+  p.progress=.85;
+  assert.equal(view.projPos(p).progress,.85);
+});
+
+test('a fast round clipped by a large shield never penetrates it and can resume after a separate break',()=>{
+  const {view,rounds}=scene();
+  const p={...projectile('bullet','mg'),progress:0};
+  const units=new Map([[2,{id:2,alive:true,shield:0,auraShield:100}]]);
+  // Aim from (4,6,8) to (10,1.5,8), centred in the dome.
+  view.bu.set(2,{posed:true,rig:{S:5,L:4,W:4,height:5,root:{position:new Vector3(10,0,8)}}});
+  view.syncProjectiles([p],units);
+  p.progress=.2;
+  view.time+=.05;
+  view.syncProjectiles([p],units);
+  const last=view.projRec.get(p.id).px;
+  assert.ok(last>4);
+  rounds.length=0;
+  p.progress=.9;
+  view.time+=.05;
+  view.syncProjectiles([p],units);
+  assert.equal(rounds.length,0);
+  assert.equal(view.projRec.get(p.id).px,last);
+  units.get(2)!.auraShield=0;
+  view.syncProjectiles([p],units);
+  assert.ok(rounds.length>0);
+  assert.ok(view.projRec.get(p.id).px>last);
+});
+
+test('a same-tick sniper contact draws through its own aperture and never makes a return tracer',()=>{
+  const {view,rounds}=scene();
+  const gun=view.bu.get(1).rig;
+  gun.blocked=()=>false;
+  const shot={round:{src:1,id:11,shot:11,mount:0},st:{fam:'sniper',rw:.05,trace:1},x:4.4,y:5.7,z:9};
+  view.finishFlight(shot);
+  assert.equal(rounds.length,3);
+  for(const [x,y,z,x1,y1,z1] of rounds){
+    assert.ok(x>=4 && x<=4.4 && y>=5.7 && y<=6);
+    assert.equal(z,9);
+    assert.deepEqual([x1,y1,z1],[4.4,5.7,9]);
+  }
+  rounds.length=0;
+  view.finishFlight({...shot,x:3.2,y:6.6});
+  view.finishFlight({...shot,record:{px:5,py:9,lastH:5,dx:.8,dy:-.6,dz:0}});
+  gun.blocked=()=>true;
+  view.finishFlight(shot);
+  assert.equal(rounds.length,0);
+});
