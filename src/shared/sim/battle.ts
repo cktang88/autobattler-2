@@ -375,6 +375,8 @@ interface Internal {
   standoff: number;
   omni: boolean;
   pivot: boolean;
+  /** Signed drive speed in cells/s. Separation and impacts never drive the tracks. */
+  trackSpeed: number;
   arc: boolean;
   hover: boolean;
   isStatic: boolean;
@@ -1076,7 +1078,7 @@ export class Battle {
       bank: stats.flying && (stops?.up || stops?.bay) ? flightBank(heading,stops.height??2.3,design.mobility==='jet') : undefined,
       strafe: traits.includes('strafe'), evasive: traits.includes('evasive'),
       canLeap: traits.includes('leap'), crush: traits.includes('crush'), aura: traits.includes('repairAura'),
-      reverse: stats.reverse ?? 1, standoff: 0, omni: traits.includes('omni'), pivot: traits.includes('pivot'), arc: !stats.flying && !!MOBILITY_BY_ID.get(design.mobility)?.arc,
+      reverse: stats.reverse ?? 1, standoff: 0, omni: traits.includes('omni'), pivot: traits.includes('pivot'), trackSpeed: 0, arc: !stats.flying && !!MOBILITY_BY_ID.get(design.mobility)?.arc,
       hover: traits.includes('hover'),
       isStatic: stats.isStatic, hasWeapon, hasHeal, canHitG, canHitA, maxRange, minWeaponRange,
       goal: -1, goalTimer: (id * 0.053) % GOAL_EVERY, goalX: c.x, goalY: c.y, goalA: 0, px: c.x, py: c.y, vx: 0, vy: 0, lvx: 0, lvy: 0, sinceDamage: 99,
@@ -3756,7 +3758,10 @@ export class Battle {
       I.kbx -= kx; I.kby -= ky;
       if (Math.abs(I.kbx) < 0.01 && Math.abs(I.kby) < 0.01) { I.kbx = 0; I.kby = 0; }
     }
-    if (u.stun > 0 && I.leapT < 0 && !I.strafe) return;
+    if (u.stun > 0 && I.leapT < 0 && !I.strafe) {
+      I.trackSpeed = 0;
+      return;
+    }
     if (I.leapT >= 0) {
       I.leapT = Math.min(1, I.leapT + DT / LEAP_TIME);
       const k = I.leapT;
@@ -3772,6 +3777,31 @@ export class Battle {
       if (I.strafe) this.strafeMove(I, null, true); // a jet waiting out its start delay circles over its spot
       return;
     }
+    if (!I.pivot || u.stats.size < 4 || I.meleeOnly) return this.drive(I);
+    // A tall ring can ask the driver to back out of a blind spot for
+    // just one tick as an aircraft passes overhead. Apply every movement
+    // order through the same transmission, including a request to stop.
+    // Keep the independent pivot. Don't turn an impact into engine power.
+    const x = u.x, y = u.y;
+    this.drive(I);
+    const dx = u.x - x, dy = u.y - y;
+    if (!dx && !dy && !I.trackSpeed) return;
+    const c = Math.cos(u.angle), s = Math.sin(u.angle);
+    const request = (dx*c + dy*s) / DT;
+    const v = I.trackSpeed;
+    const gear = v * request < 0 ? 0 : request;
+    const brake = Math.abs(gear) < Math.abs(v);
+    const rate = I.speed * DT / (brake ? .63 : 1.05);
+    const delta = gear - v;
+    I.trackSpeed = Math.abs(delta) <= rate ? gear : v + Math.sign(delta) * rate;
+    if (I.trackSpeed !== request) {
+      u.x = x + c * I.trackSpeed * DT;
+      u.y = y + s * I.trackSpeed * DT;
+    }
+  }
+
+  private drive(I: Internal): void {
+    const u = I.u;
     if (!I.strafe && !I.retreating && this.openLane(I)) return;
     let goal = this.movementGoal(I, I.goal);
     const goalEdge = (x: number, y: number): number => goal ? this.edgeC(this.ints[goal.id], x, y, goal) : Infinity;
