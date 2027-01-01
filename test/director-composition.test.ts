@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BattleDirector } from '../src/client/render3d/director.ts';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
-import { FOV } from '../src/client/render3d/view3d.ts';
+import { FOV, pitchAt } from '../src/client/render3d/view3d.ts';
 import type { Battle } from '../src/shared/sim/battle.ts';
 
 const actor = (id:number,x:number,y:number,size:number,side=0) => ({
@@ -77,6 +77,58 @@ test('a broad pan past a pair of walkers stays low when both are outside the sig
   lead.mounts[0].target = 1;
   const next = camera([lead,actor(1,48,36,1,1),actor(2,57.6,45.1,5,1),actor(3,38.4,45.1,5,1)]);
   assert.equal(next().minPitch,0);
+});
+
+test('two parked Skyguards exchanging fire hold both flanks between the walking titans',()=>{
+  // The close exchange in the 546-unit Bastion fight at tick 642.
+  const lead=actor(1,46.04,41.46,2), target=actor(2,50.09,50.89,2,1);
+  const giants=[actor(3,48.94,32.97,5,1),actor(4,47.79,57.93,5),
+    actor(5,37.39,40.37,4,1),actor(6,61.1,50.34,4)];
+  let calls=0;
+  const next=firstTake([actor(0,12,80,1),lead,target,...giants],()=>calls++);
+  lead.mounts[0].target=2;
+  target.mounts[0].target=1;
+  const start=next(), checked=calls;
+  assert.ok(start.cut && span/start.zoom<9 && start.minPitch<.48);
+  const right = (s:typeof start, u:Actor) => (u.x-s.x)*Math.cos(s.yaw)+(u.y-s.y)*Math.sin(s.yaw);
+  let shot=start;
+  for(let i=0;i<135;i++) {
+    const f=span/shot.zoom, d=f/(2*Math.tan(FOV*Math.PI/360));
+    const p=Math.max(shot.minPitch,pitchAt(shot.zoom,true));
+    for(const tank of [lead,target]) {
+      const depth=-(tank.x-shot.x)*Math.sin(shot.yaw)+(tank.y-shot.y)*Math.cos(shot.yaw);
+      const half=.8*f*(1-(depth*Math.cos(p)+(.8-shot.lift)*Math.sin(p))/d);
+      assert.ok(Math.abs(right(shot,tank))+.9<half,'one hull left the frame');
+    }
+    for (const titan of giants.slice(0,2))
+      assert.ok(Math.abs(right(shot,titan))>.8*f+3,'the camera framed a leg');
+    assert.equal(shot.minPitch,start.minPitch);
+    if (i>0) assert.equal(shot.cut,false);
+    shot=next();
+  }
+  assert.equal(calls,checked,'clearance should be planned at the cut');
+  assert.ok(shot.zoom>start.zoom*1.1 && Math.abs(shot.yaw-start.yaw)>.3);
+});
+
+test('a duel needs visible opponents, a clear flank and a stationary line of fire at the cut',()=>{
+  function setup(blocked:boolean,moving=false) {
+    const lead=actor(1,48,41,2), target=actor(2,48,51,2,1);
+    const walls=[actor(3,42,46,5,1),actor(4,54,46,5,1)];
+    for(const wall of walls) wall.cloaked=!blocked;
+    const next=firstTake([actor(0,12,80,1),lead,target,...walls]);
+    lead.mounts[0].target=2;
+    target.mounts[0].target=1;
+    target.moving=moving;
+    return {next,target};
+  }
+  assert.equal(setup(true).next().lift,0);
+  assert.equal(setup(false,true).next().lift,0);
+  const a=setup(false), b=setup(false);
+  assert.equal(a.next().lift,.4);
+  assert.equal(b.next().lift,.4);
+  a.target.cloaked=true;
+  a.target.x=78;
+  for(let i=0;i<110;i++) assert.deepEqual(a.next(),b.next());
 });
 
 test('a continuous move out of a hull-constrained zoom does not kick when the cap releases',()=>{

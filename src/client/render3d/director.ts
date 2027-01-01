@@ -34,6 +34,8 @@ interface Shot {
 }
 const lowStart = 2.41;
 const lowRate = .036;
+const duelReach = .35, duelPan = .08, duelPullback = .11;
+const duelSweep = (age:number) => 1.19 - age*.052;
 const halfOrbit = lowRate*takeLength*.5;
 const orbitMid = lowStart - halfOrbit;
 const revealDepth = .62;
@@ -73,6 +75,7 @@ export class BattleDirector {
   private aim = 0;
   private takes = 0;
   private flank = false;
+  private duel?: {reach:number; zoom:number};
   private low = false;
   private reveal = 0;
   private framing = {field:0, minField:0, lift:0};
@@ -88,6 +91,7 @@ export class BattleDirector {
   private readonly flankAngle = .94;
 
   private sweepAngle(age: number) {
+    if (this.duel) return duelSweep(age);
     if (this.low) return lowStart - age*lowRate;
     if (this.flank) return this.flankAngle + .14 - age*.039;
     // Open out toward the firing arm as the camera moves closer.
@@ -95,11 +99,13 @@ export class BattleDirector {
   }
 
   private reach(lead: SimUnit) {
+    if (this.duel) return this.duel.reach;
     const s = lead.stats.size;
     return this.low ? .17*s : this.flank ? .48 + .24*s : Math.min(4, 1.25 + s*.6);
   }
 
   private zoom(lead: SimUnit) {
+    if (this.duel) return this.duel.zoom;
     return lead.flying ? 5.6 : this.flank ? 23-2*lead.stats.size : 12-lead.stats.size;
   }
 
@@ -194,6 +200,60 @@ export class BattleDirector {
     // In a swarm, come just above the rotor line. The horizon stays in
     // frame. One crossing in an otherwise open shot adds useful depth.
     return {cost:haze + 3*rise + .15*crowd + overlap, pitch:crowd>1 ? Math.min(.14,.05*crowd) : 0};
+  }
+
+  /** Hold a short, reciprocal ground exchange across the frame. Aim a
+   * little nearer the shooter to compensate for perspective, then ease
+   * in behind it. Fix the marks before the first frame of the take. */
+  private planDuel(lead: SimUnit, cast: readonly {unit:SimUnit}[], side:number, slot:number) {
+    const scene=this.scene;
+    if (!scene || this.takes<2 || lead.moving || lead.flying || lead.stats.size>2) return false;
+    const id=lead.mounts[slot]?.target, other=cast.find(c=>c.unit.id===id)?.unit;
+    if (!other || other.side===lead.side || other.moving || other.flying || other.stats.size>2 ||
+        !other.mounts.some(m=>m.target===lead.id)) return false;
+    const a=scene.hull(lead.id), b=scene.hull(other.id), span=scene.span?.();
+    if (!a || !b || !span) return false;
+    const dx=other.x-lead.x, dy=other.y-lead.y, range=Math.hypot(dx,dy);
+    const extent=Math.max(-a[0],a[1],-a[4],a[5],-b[0],b[1],-b[4],b[5]);
+    if (range<3*extent || range>14) return false;
+    const wide=Math.max(4,.64*range + 1.35*extent), lift=.5*Math.max(a[3],b[3]);
+    const approach=(dir:number) => {
+      let cost=0, pitch=0;
+      for (const t of [0,.5,1]) {
+        const yaw=this.aim + dir*duelSweep(t*takeLength);
+        const rx=side*Math.cos(yaw), ry=side*Math.sin(yaw);
+        const field=wide*(1-duelPullback*t), distance=scene.distance(field);
+        const bias=duelReach+duelPan*(1-t), x=lead.x+dx*bias, y=lead.y+dy*bias;
+        pitch=Math.max(pitch,scene.perimeter?.(x,y,-ry,rx,distance,lift)??0);
+        for (const {unit} of cast) {
+          if (unit===lead || unit===other || unit.stats.size<3 || unit.flying) continue;
+          const hull=scene.hull(unit.id);
+          if (!hull) continue;
+          const u=unit.x-x, v=unit.y-y, along=v*rx-u*ry;
+          const radius=Math.max(-hull[0],-hull[4],hull[5]);
+          if (along>distance+radius) continue;
+          // Check the whole 16:9 frame. A titan can fill half the
+          // image while leaving a clear ray to both vehicles.
+          const half=(8/9)*field*Math.max(0,1-along/distance);
+          const intrusion=half+radius+.45-Math.abs(u*rx+v*ry);
+          if (intrusion<=0) continue;
+          if (along>0 || hull[3]>field*.55) cost+=intrusion/field;
+          if (along>0) pitch=Math.max(pitch,Math.atan2(hull[3]+.72-lift,Math.max(1,along-radius)));
+        }
+      }
+      return {cost:cost+pitch, pitch};
+    };
+    const aSide=approach(this.orbit), bSide=approach(-this.orbit);
+    const flip = bSide.pitch<=.53 && (aSide.pitch>.53 || aSide.cost>bSide.cost+.08);
+    const chosen=flip?bSide:aSide;
+    if (chosen.pitch>.53) return false;
+    if (flip) this.orbit*=-1;
+    this.duel={reach:range*duelReach,zoom:span/(wide*(1-duelPullback))};
+    this.flank=false;
+    this.pan={x:dx*duelPan,y:dy*duelPan};
+    this.framing={field:0,minField:0,lift};
+    this.minPitch=chosen.pitch;
+    return true;
   }
 
   /** Plan a single uninterrupted sweep. Prefer following the actual line
@@ -443,6 +503,7 @@ export class BattleDirector {
       // tracking shot across it. In a crowd try more than one subject
       // before falling back to the wide view.
       let chosen = candidates[0];
+      this.duel = undefined;
       this.flank = false;
       this.low = false;
       const opening = this.showcase && this.takes === 0;
@@ -532,7 +593,7 @@ export class BattleDirector {
         if (obstruction(lead,this.aim+angle,this.flank || this.low) > obstruction(lead,this.aim-angle,this.flank || this.low) + .5)
           this.orbit *= -1;
       }
-      if (!this.low) {
+      if (!this.low && !this.planDuel(lead, cast, side, chosen.slot)) {
         this.pan = this.planPan(lead, candidates, side, chosen.slot);
         this.fitPan(lead, side);
         this.minPitch = this.clearPitch(lead, cast, side);
@@ -560,7 +621,7 @@ export class BattleDirector {
     // so the zoom remains visible on a giant without cropping its gun.
     const progress = ease(this.age/takeLength);
     const wide = this.low ? 0 : this.flank ? progress : 1-progress;
-    const scale = 1 - pullback*wide;
+    const scale = 1 - (this.duel ? duelPullback : pullback)*wide;
     const shot: Shot = {
       x: lead.x + sign*reach*Math.sin(this.aim) + wide*this.pan.x,
       y: lead.y - sign*reach*Math.cos(this.aim) + wide*this.pan.y,
