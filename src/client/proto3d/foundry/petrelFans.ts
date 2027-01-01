@@ -4,7 +4,7 @@ import { rotaryTools } from './rotaryTools.ts';
 import { petrelPads } from './repulsors.ts';
 import type { GunCast } from './fitGun.ts';
 
-const [{x:station,y:exit,z:shaftZ,r:radius}]=petrelPads;
+const [{x:station,y:exit,z:shaftZ,r:radius},bow]=petrelPads;
 const height=.243, tau=Math.PI*2;
 
 // The field shoe hangs below the fan stators. Air can pass down its
@@ -39,6 +39,39 @@ function fieldShoe(far:boolean){
   return shoe.finish();
 }
 
+// No rotor in the fork. The spar carries a compact closed field coil
+// below each pitch link, leaving the observation window between them.
+function bowShoe(tools:ReturnType<typeof makeShell>['tools'],aspect:number,far:boolean,s:number){
+  const {loft,shell,disc}=tools;
+  const {y,z,r}=bow,x=bow.x*aspect;
+  const n=24;
+  function turn(tag:Surface,path:number[][],a=0,b=tau,count=n){
+    shell(tag,Array.from({length:count+1},(_,i)=>{
+      const v=a+(b-a)*i/count;
+      return path.map(([d,h]):Point=>[x+d*Math.cos(v),y+h,z+d*Math.sin(v)]);
+    }),s);
+  }
+  loft('steel',[[x-.149,.144,.195,.034,z+.044],[x-.062,.129,.19,.067,z+.019],
+    [x+.056,.128,.187,.07,z],[x+.134,.151,.181,.033,z-.021]],s,.29);
+  if(far){
+    disc('steel',x,y+.012,z,r,.036,10,s);
+    disc('light',x,y,z,r,.013,10,s);
+    return;
+  }
+  disc('recess',x,y+.009,z,r*.74,.043,n,s);
+  turn('steel',[[.074,.003],[r,.003],[r+.006,.029],[.098,.055],[.072,.052]]);
+  turn('light',[[.078,.006],[.086,-.003],[r,-.003],[r+.006,.01],[r,.016],[.093,.013]]);
+  disc('trim',x,y+.006,z,.052,.006,n,s);
+  disc('steel',x,y+.003,z,.045,.006,n,s);
+  turn('brass',[[r,.019],[r+.008,.019],[r+.008,.024],[r,.024]]);
+  for(let j=0;j<4;j++){
+    const a=j*tau/4;
+    turn('armor',[[.108,-.005],[.121,-.005],[.132,.006],[.13,.029],
+      [.102,.056],[.092,.051],[.112,.023]],a-.26,a+.26,4);
+    disc('steel',x+.114*Math.cos(a),y-.007,z+.114*Math.sin(a),.005,.005,6,s);
+  }
+}
+
 // Counter-rotating, rim-driven lift fans. The rotor and the structural
 // stator have different pitch and blade counts. The throat stays open.
 // The tip circle also clears the flats of the sixteen-sided distant lip.
@@ -49,6 +82,7 @@ export function petrelFans(body:T.Group,aspect:number,W:number,far:boolean,
   const pivots:T.Group[]=[],shoes:T.Group[]=[];
   const x=station*aspect,source=fieldShoe(far);
   for(const s of [-1,1]){
+    bowShoe(tools,aspect,far,s);
     const arm=new T.Group(), disk=makeShell(far);
     pivots.push(arm);
     arm.name='rotor';

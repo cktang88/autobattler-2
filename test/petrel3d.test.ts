@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as T from 'three';
 import { buildFoundryUnit, foundryScale } from '../src/client/proto3d/foundry/index.ts';
 import { petrelPads } from '../src/client/proto3d/foundry/repulsors.ts';
+import { solidMoments } from '../scripts/3d/mech-load.ts';
 import { obstacle, obstruction, solidsFor } from '../src/client/render3d/bore-clearance.ts';
 import { layGun } from '../src/client/render3d/fireControl.ts';
 import { frameDrive, frameGuns } from '../src/shared/frames.ts';
@@ -54,9 +55,22 @@ test('Petrel rotors turn inside the shrouds at idle and the steering vanes oppos
 });
 
 test('Petrel field rings align with the ground wash and remain clear of the deck during a full bank',()=>{
-  const [pin]=petrelPads;
+  const [pin,bow]=petrelPads;
   for(const far of [true,false]){
-    const {unit}=build('laser',far);
+    const {unit,meshes}=build('laser',far);
+    const hull=meshes.find(m=>m.name==='hull')!;
+    const rim=hull.geometry.attributes.position;
+    // Find the actual forward exit rims on the casting, including the
+    // simplified distant model. Both must match their ground spill.
+    for(const s of [-1,1]){
+      const x=bow.x*unit.L/unit.W;
+      let points=0;
+      for(let i=0;i<rim.count;i++){
+        const r=Math.hypot(rim.getX(i)-x,rim.getZ(i)-s*bow.z);
+        if(Math.abs(r-bow.r)<.001 && Math.abs(rim.getY(i)-bow.y)<.004)points++;
+      }
+      assert.ok(points>=8,'missing bow coil '+s);
+    }
     const pads=unit.body.children.filter(o=>o.name==='fieldShoe');
     assert.equal(pads.length,2);
     for(const pad of pads){
@@ -70,6 +84,7 @@ test('Petrel field rings align with the ground wash and remain clear of the deck
     for(let i=0;i<12;i++){
       unit.animate(i/2,.016,1,Math.PI*i/6);
       unit.root.updateMatrixWorld(true);
+      assert.ok(new T.Box3().setFromObject(hull,true).min.y>0);
       for(const pad of pads){
         const up=new T.Vector3(0,1,0).transformDirection(pad.matrixWorld);
         assert.ok(up.y>.9998,'ring should stay level while the hull banks');
@@ -82,6 +97,9 @@ test('Petrel field rings align with the ground wash and remain clear of the deck
 test('Petrel keeps the fork seated during a strafe and stops before either nacelle',()=>{
   for(const gun of frameGuns('petrel',0))for(const far of [true,false]){
     const {unit,d,meshes}=build(gun,far);
+    const [aft,bow]=petrelPads;
+    const cg=solidMoments(meshes.filter(m=>m.geometry.attributes.position),unit.root,unit.L).center;
+    assert.ok(cg.x>aft.x && cg.x<bow.x,'fitted mass outside lift stations');
     const offset=fireOffsets(d)[0],t=unit.turrets[0];
     const p=t.pitch.getWorldPosition(new T.Vector3());
     assert.ok(Math.hypot(p.x-offset.x,p.z-offset.y)<1e-6);
