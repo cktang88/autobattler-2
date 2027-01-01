@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { Matrix4, Mesh, Vector3 } from 'three';
+import { Matrix4, Mesh, PerspectiveCamera, Vector3 } from 'three';
 import { STANDARD_FIELD } from '../src/shared/grid.ts';
 import { FieldSurface } from '../src/client/render3d/fieldSurface.ts';
 import { Fx3D } from '../src/client/render3d/fx3d.ts';
@@ -85,4 +85,46 @@ test('each crater cools in its own material, and airbursts and deck hits leave n
     if (map === 'basin') assert.equal(dry + loose,0);
     else assert.ok(loose > dry + .4);
   }
+});
+
+test('only a rolling belt on Basin can carry a long tail, within the existing dust budget', ctx => {
+  const fx = effects(ctx);
+  fx.viewFrom(new PerspectiveCamera(40),900);
+  fx.eye.set(64,180,30);
+  const wake = fx.group.getObjectByName('battle-wake');
+  assert.ok(wake instanceof Mesh);
+  const g = wake.geometry;
+  let roll = .04;
+  ctx.mock.method(Math,'random',() => roll);
+  for (const map of ['basin','steppe'] as const) {
+    fx.setGround([.5,.48,.41],map);
+    for (const [source, radius, rolling] of [
+      ['belt',.13,true],['belt',0,false],['tyre',.14,false],['sole',.35,false],
+    ] as const) {
+      const sheet = rolling && map === 'basin';
+      fx.clear();
+      fx.trackDust(64,30,-1,0,3,1,source,radius);
+      fx.update(0);
+      assert.equal(g.instanceCount,1);
+      assert.equal(g.attributes.params.getW(0) < 0, sheet);
+      assert.equal(fx.emitters.alpha.n,1);
+      const tile = fx.emitters.alpha.mesh.geometry.attributes.iTex.getX(0);
+      assert.equal(tile >= 14, sheet);
+      const firstX = g.attributes.origin.getX(0);
+      fx.trackDust(65,31,0,-1,3,1,source,radius);
+      fx.update(.05);
+      assert.equal(g.instanceCount,2);
+      assert.equal(g.attributes.origin.getX(0),firstX);
+      assert.ok(g.attributes.params.getY(0) < 0 && g.attributes.params.getZ(1) < 0);
+    }
+  }
+  // At low density the second track may have no lingering particle.
+  roll = .96;
+  fx.clear();
+  fx.setGround([.5,.48,.41],'basin');
+  fx.trackDust(65,31,1,0,3,1,'belt',.13);
+  fx.update(0);
+  assert.equal(g.instanceCount,0);
+  assert.equal(fx.emitters.alpha.n,1);
+  assert.ok(fx.emitters.alpha.mesh.geometry.attributes.iTex.getX(0) >= 14);
 });

@@ -216,7 +216,8 @@ const fxView = {
  *  2 is the mirrored variant), 3 spark (a streak stretched along its velocity once the atlas is in), 4 star flare,
  *  6 muzzle tongue (a flame petal rooted at its position, pointing along its velocity, |velocity| = length / width;
  *  it does not move), 7 ejecta, 8 rising sheet of burning fuel, 9 spill, 10 short ballistic flash,
- *  11 motor wake, 12 + 13 shearing blast gas (fire) or dislodged soil (alpha). */
+ *  11 motor wake, 12 + 13 shearing blast gas (fire) or dislodged soil (alpha),
+ *  14 + 15 low clouds peeling off a loaded belt. */
 class Particles {
   readonly mesh: THREE.Mesh;
   surface: FieldSurface | null = null;
@@ -265,6 +266,10 @@ class Particles {
         void main() {
           float tile = floor(iTex);
           vT = clamp(iTex - tile, 0.0, 1.0);
+          #if KIND == 2
+            bool wake = tile > 13.5;
+            if (wake) tile -= 13.;
+          #endif
           vec3 right = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
           vec3 up = vec3(viewMatrix[0][1], viewMatrix[1][1], viewMatrix[2][1]);
           float c = cos(iSR.y), s = sin(iSR.y);
@@ -385,6 +390,14 @@ class Particles {
             q = vec2(mix(tail, head, uv.x) - 0.38 * (head + tail) * (1.0 - view), position.y * width);
           }
           vec2 o = ax * q.x + ay * q.y;
+          #if KIND == 2
+            // As the tread moves on, fines spread along the ground.
+            // Keep their overhead footprint unchanged.
+            if (wake) {
+              float low = 1. - smoothstep(.24,.69,abs(viewMatrix[1][2]));
+              o *= vec2(1. + low * (.40 + 2.34 * vT), 1. + low * (.58 * vT - .11));
+            }
+          #endif
           vec3 wp = iPos + right * o.x + up * o.y;
           gl_Position = projectionMatrix * modelViewMatrix * vec4(wp, 1.0);
           vRot = tile > 7.5 ? vec2(c, s) : ax;
@@ -1977,6 +1990,7 @@ export class Fx3D {
   constructor() {
     this.group.name = 'fx';
     this.scars.mesh.name = 'blast-scars';
+    this.wake.mesh.name = 'battle-wake';
     this.beams.mesh.name = 'arc-ribbons';
     this.group.add(this.channels.mesh,this.thermal.mesh);
     this.group.add(...this.lights.lights);
@@ -2641,15 +2655,19 @@ export class Fx3D {
     const spread = (foot ? .43+.18*S : tyre ? .66 : .37+.16*S)*volume;
     // Moist loam binds rather than hanging in the air. Dry ground
     // carries a longer, pale wake which drifts with the crosswind.
+    const belt = sand && source==='belt' && radius>0;
     if ((sand || powder) && Math.random()<(sand?.24:.37)*volume) {
-      this.wake.add(x,.055,z,this.time,-spread,bx*.48*k,bz*.48*k,powder?R(.51,.81):R(1.37,2.52));
+      // A negative lifetime identifies a low, lingering tread wake.
+      // Fixed-foot rigs have no rolling radius.
+      const life = powder ? R(.51,.81) : R(1.37,2.52);
+      this.wake.add(x,.055,z,this.time,-spread,bx*.48*k,bz*.48*k,belt ? -life : life);
     }
     const cloud = sand || powder || foot || Math.random() < (paved?.24:.74-.43*loose);
     if (cloud && spread>.09) {
       const drift = R(.43,.78)*force*(foot?1.9:1);
       this.alpha.emit(x,ground+.042,z,bx*drift+this.windX*.25,R(.17,.49)*volume,bz*drift+this.windZ*.25,
         R(.68,1.06)*(sand?1.32:powder?.79:.65),spread*.27,spread*1.24,R(-1.6,1.6),1.72,0,
-        Math.random()<.5?1:2,palette.fines);
+        (belt ? 13 : 0) + (Math.random()<.5?1:2),palette.fines);
     }
     if (!near || volume<.18 || (!foot && Math.random()>(paved?.46:.89)*k)) return;
     // Fragments resolve only close to the camera. Fan outwards from

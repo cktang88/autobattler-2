@@ -100,8 +100,12 @@ const plumeVertex = /* glsl */ `
   void main() {
     float sec = max(0.0, clockS - origin.w);
     soot = step(0.0, params.x);
-    float size = abs(params.x);
-    age = clamp(sec / params.w, 0.0, 1.0);
+    // The faint tail behind a tracked vehicle matters when viewed
+    // across the field. At tactical angles keep only the short wake.
+    float overhead = abs(viewMatrix[1][2]);
+    float sheet = params.w < 0. ? 1. - smoothstep(.24, .69, overhead) : 0.;
+    float size = abs(params.x) * (1. + .92 * sheet);
+    age = clamp(sec / (abs(params.w) * (1. + .81 * sheet)), 0., 1.);
     if (age >= 1.0) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
     seed = fract(origin.x * 0.236 + origin.z * 0.41 + origin.w * 0.2);
     float push = 1.0 - exp(-sec * 1.85);
@@ -109,23 +113,22 @@ const plumeVertex = /* glsl */ `
     center.xz += params.yz * push + wind * (sec - 0.51 * push) * (0.57 + seed * 0.36 + soot * 0.32);
     float terrain = groundHeight(center.xz);
     // Dust follows the slope. Smoke rises from its absolute ignition point.
-    center.y += terrain * (1.-soot) + mix(0.17 * size, size * 0.57 + 0.58, soot) * (push + age * 1.5);
+    center.y += terrain * (1.-soot) + mix((.17 - .049 * sheet) * size, size * 0.57 + 0.58, soot) * (push + age * 1.5);
     vec4 view = modelViewMatrix * vec4(center, 1.0);
     p = position.xy * 2.0;
     vec2 draft = (viewMatrix * vec4(wind.x, 0.0, wind.y, 0.0)).xy;
     // A dust sheet is low and broad edge-on, almost round from above.
     // Keep a rising plume upright; shear its cap with the prevailing wind.
-    float overhead = abs(viewMatrix[1][2]);
-    float aspect = mix(0.34 + 0.62 * overhead, 0.96, soot);
+    float aspect = mix(.34 + .62 * overhead - .074 * sheet, .96, soot);
     vec2 span = p * vec2(1.0, aspect) + draft * p.y * (0.19 + 0.13 * soot);
     float radius = size * (0.36 + 0.5 * push + 0.79 * age);
     view.xy += span * radius;
     float height = center.y - terrain + radius * (viewMatrix[1][0] * span.x + viewMatrix[1][1] * span.y);
-    float fade = smoothstep(0.0, 0.14, age) * (1.0 - smoothstep(0.21, 1.0, age));
+    float fade = smoothstep(0., .14 - .078 * sheet, age) * (1.0 - smoothstep(0.21, 1.0, age));
     // Long optical path at grazing angles, sparse enough to read units
     // through the same cloud from a tactical camera.
     opacity = fade * smoothstep(0.0, 0.22 * radius, height)
-            * mix(mix(0.39, 0.14, overhead), mix(0.65, 0.45, overhead), soot);
+            * mix(mix(.39 + .31 * sheet, .14, overhead), mix(0.65, 0.45, overhead), soot);
     tint = mix(soil * 0.57 + vec3(0.19, 0.155, 0.123), vec3(0.037, 0.034, 0.032), soot);
     gl_Position = projectionMatrix * view;
   }
