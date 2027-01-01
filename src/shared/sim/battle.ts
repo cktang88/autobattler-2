@@ -21,7 +21,7 @@ import { CLOAK_REVEAL, REPAIR_AURA_RANGE, START_DELAYS, STANCES, TARGET_PRIORITI
 import type { Design, ModuleDef, Side, Stance, TargetPriority } from '../types.ts';
 import type { AirRole } from '../stats.ts';
 import { DT, MAX_TICKS, RANGE_KEEP, TICK_RATE, wreckLevel } from './types.ts';
-import type { BattleEvent, BattleInput, BattleSummary, DeathKind, MountState, SimProjectile, SimUnit, UnitTally } from './types.ts';
+import type { BattleEvent, BattleInput, BattleSummary, BurnSite, BurnSpot, DeathKind, MountState, SimProjectile, SimUnit, UnitTally } from './types.ts';
 
 // ---- tuning ----
 /** a turret only fires once its barrel is on target (~3.4°) — bursts included */
@@ -148,6 +148,21 @@ const RAMP_TIME = 2.5;
 const RAMP_GAP = 1;
 /** seconds a unit keeps burning after leaving a fire field (it is re-lit every BURN_EVERY while inside) */
 const FIELD_BURN = 1;
+/** Visible contacts only. All of them share the victim's original burn damage. */
+const MAX_BURN_SITES = 10;
+const JET_SWEEP_TICKS = Math.round(.45 * TICK_RATE);
+const burnTicks = new Map<number, number>();
+function burnLifetime(seconds: number): number {
+  // Mirror the aggregate countdown exactly, including the last fractional
+  // pulse. Cache the handful of fixed weapon and terrain durations.
+  let ticks = burnTicks.get(seconds);
+  if (ticks === undefined) {
+    ticks = 0;
+    for (let left = seconds; left > 0; left -= DT) ticks++;
+    burnTicks.set(seconds, ticks);
+  }
+  return ticks;
+}
 /** most burning ground patches alive at once (flame spam is merged per weapon first, see dropFire) */
 const MAX_FIRES = 160;
 export const STEALTH_FIRE_REVEAL = 1.5; // s a stealth unit stays visible after firing
@@ -395,6 +410,7 @@ interface Internal {
   burnSrc: number;
   burnModule: string;
   burnTick: number;
+  nextBurnSite?: number;
   /** pending knockback displacement (cells), applied over a few ticks */
   kbx: number;
   kby: number;
@@ -1120,6 +1136,12 @@ export class Battle {
         }
         u.burning = Math.max(0, u.burning - DT);
         if (!u.burning) u.burnSpot = undefined;
+        if (u.burnSpots) {
+          let keep = 0;
+          for (const site of u.burnSpots) if (site.until > this.tick + 1) u.burnSpots[keep++] = site;
+          u.burnSpots.length = keep;
+          if (!keep || !u.burning) u.burnSpots = undefined;
+        }
         if (!u.alive) continue;
       }
       I.paceX += (I.lvx - I.paceX) * 0.32;
@@ -2698,7 +2720,7 @@ export class Battle {
 
   // ---------------------------------------------------------------- damage
 
-  private damage(t: SimUnit, raw: number, ap: number, airBonus: number, side: Side, moduleId: string, x: number, y: number, fx: ModuleDef | null = null, fxMult = 1, ox = NaN, oy = NaN, cls = 0): HitEvent | undefined {
+  private damage(t: SimUnit, raw: number, ap: number, airBonus: number, side: Side, moduleId: string, x: number, y: number, fx: ModuleDef | null = null, fxMult = 1, ox = NaN, oy = NaN, cls = 0, direct?: Proj): HitEvent | undefined {
     if (!t.alive) return;
     const T = this.ints[t.id];
     if (this.curSrc >= 0 && this.units[this.curSrc].side !== t.side) { this.blockAtk[T.block] = this.curSrc; this.blockAtkT[T.block] = this.tick; }
@@ -2775,7 +2797,7 @@ export class Battle {
         T.slowDmg = Math.min(t.maxHp, T.slowDmg + fx.slow * SLOW_PER * fxMult);
         t.slow = MAX_SLOW * Math.min(1, T.slowDmg / t.maxHp);
       }
-      if (fx.burn) this.ignite(t, fx.burn.dps * fxMult, fx.burn.duration, side, this.dmgSrc, moduleId, x, y);
+      if (fx.burn) this.ignite(t, fx.burn.dps * fxMult, fx.burn.duration, side, this.dmgSrc, moduleId, x, y, false, direct);
     }
     if (t.flying) raw *= airBonus;
     // damage rules (stats.ts): shields soak the hit first at full strength (armour and penetration don't matter);
@@ -2856,6 +2878,7 @@ export class Battle {
       const overkill = -t.hp / t.maxHp, hit = hitDmg / t.maxHp, [wk, heft] = deathKindOf(moduleId), kind = this.dmgKind ?? wk;
       t.hp = 0;
       t.alive = false;
+      if (t.burnSpots) t.burnSpots = undefined;
       tt.deathTick = this.tick;
       for (const dw of this.ints[t.id].wpns) if (dw && dw.salvoLeft > 0) { this.releaseSalvo(dw); dw.salvoLeft = 0; }
       if (srcU && srcU.side !== t.side) { tt.killedBy = srcU.id; this.tallies[srcU.id].kills.push(t.id); this.tallies[srcU.id].byWeapon[moduleId].kills.push(t.id); }
@@ -2878,7 +2901,7 @@ export class Battle {
     return event;
   }
 
-  private splash(x: number, y: number, R: number, raw: number, ap: number, airBonus: number, side: Side, air: boolean, moduleId: string, direct: number, emit: boolean, fx: ModuleDef | null = null, fxMult = 1, cls = 0, ox = x, oy = y): HitEvent | undefined {
+  private splash(x: number, y: number, R: number, raw: number, ap: number, airBonus: number, side: Side, air: boolean, moduleId: string, direct: number, emit: boolean, fx: ModuleDef | null = null, fxMult = 1, cls = 0, ox = x, oy = y, projectile?: Proj): HitEvent | undefined {
     let directHit: HitEvent | undefined;
     if (emit) this.events.push(air ? { t: 'explode', x, y, radius: R, moduleId, air: true } : { t: 'explode', x, y, radius: R, moduleId });
     const edge = MODULE_BY_ID.get(moduleId)?.splashEdge ?? SPLASH_EDGE; // per-weapon falloff (heavy shells: a flat lethal radius)
@@ -2894,7 +2917,7 @@ export class Battle {
       if (this.groundBurst && id !== direct && this.ints[id].hover) f *= HOVER_SPLASH;
       // An incendiary splash touches each victim on the side of the
       // detonation. Keep that contact even for jets with no explosion.
-      const event = this.damage(o, raw * f, ap, airBonus, side, moduleId, fx?.burn ? x : o.x, fx?.burn ? y : o.y, fx, fxMult, ox, oy, cls);
+      const event = this.damage(o, raw * f, ap, airBonus, side, moduleId, fx?.burn ? x : o.x, fx?.burn ? y : o.y, fx, fxMult, ox, oy, cls, id === direct ? projectile : undefined);
       if (id === direct) directHit = event;
     }
     return directHit;
@@ -3003,17 +3026,12 @@ export class Battle {
           }
           const x = frac < 1 ? ox + (p.x - ox) * frac : p.x;
           const y = frac < 1 ? oy + (p.y - oy) * frac : p.y;
-          const previous = t.burnSpot;
           const event = p.splash > 0
-            ? this.splash(x, y, p.splash, p.dmg, p.ap, p.airBonus, p.side, p.air, p.moduleId, hitId, p.kind !== 'flame', p.fx, p.fxMult, p.cls)
-            : this.damage(t, p.dmg, p.ap, p.airBonus, p.side, p.moduleId, x, y, p.fx, p.fxMult, p.x - p.vx * DT, p.y - p.vy * DT, p.cls);
+            ? this.splash(x, y, p.splash, p.dmg, p.ap, p.airBonus, p.side, p.air, p.moduleId, hitId, p.kind !== 'flame', p.fx, p.fxMult, p.cls, x, y, p)
+            : this.damage(t, p.dmg, p.ap, p.airBonus, p.side, p.moduleId, x, y, p.fx, p.fxMult, p.x - p.vx * DT, p.y - p.vy * DT, p.cls, p);
           if (event && p.fx?.burn) event.fuelParcel = p.id;
-          // A short-range jet can be consumed before a renderer ever
-          // sees a projectile. Only its direct, dominant hit owns the feed.
-          if (p.kind==='flame' && t.burnSpot && t.burnSpot!==previous) {
-            t.burnSpot.src=p.src;
-            t.burnSpot.mount=p.mount;
-            t.burnSpot.aimHeight=p.aimHeight;
+          if (event && t.stats.size >= 4) {
+            event.round = { id: p.id, src: p.src, mount: p.mount, angle: p.angle, aimUnit: p.aimUnit, shot: p.shot };
           }
           if (!p.pierce) { this.dropFire(p, p.x, p.y); p.dead = true; }
         }
@@ -3123,17 +3141,79 @@ export class Battle {
   }
 
   /** Set a unit alight (burn refreshes, the hottest fire wins; armour sheds heat, shields and hardening block it). */
-  private ignite(t: SimUnit, dps: number, duration: number, side: Side, src: number, moduleId: string, x: number, y: number, ground = false): void {
+  private ignite(t: SimUnit, dps: number, duration: number, side: Side, src: number, moduleId: string, x: number, y: number, ground = false, direct?: Proj): void {
     const T = this.ints[t.id];
     if (T.hardened || t.shield > 0 || t.auraShield > 0) return;
     // armour sheds some of the heat: 10 armour halves the burn
     const d = dps * (10 / (10 + t.stats.armor - T.shred));
-    if (t.burning <= 0 || d >= T.burnDps) {
-      T.burnDps = d; T.burnSide = side; T.burnSrc = src; T.burnModule = moduleId;
-      const dx = x - t.x, dy = y - t.y, c = Math.cos(t.angle), s = Math.sin(t.angle);
-      t.burnSpot = { x: dx*c + dy*s, y: dy*c - dx*s, moduleId, ground, tick: this.tick };
-    }
+    const dominant = t.burning <= 0 || d >= T.burnDps;
     t.burning = Math.max(t.burning, duration);
+    if (!dominant && t.stats.size < 4) return;
+    const dx = x - t.x, dy = y - t.y, c = Math.cos(t.angle), s = Math.sin(t.angle);
+    const spot: BurnSpot = { x: dx*c + dy*s, y: dy*c - dx*s, moduleId, ground, tick: this.tick };
+    if (direct?.kind === 'flame') {
+      spot.src = direct.src; spot.mount = direct.mount; spot.aimHeight = direct.aimHeight;
+    }
+    if (dominant) {
+      T.burnDps = d; T.burnSide = side; T.burnSrc = src; T.burnModule = moduleId;
+      t.burnSpot = spot;
+    }
+    if (t.stats.size >= 4) this.burnSite(T, spot, src, duration, direct);
+  }
+
+  /** Keep the original victim-local anchor as a nozzle feeds it. A sustained
+   * sweep can light a new plate while the previous one burns down. */
+  private burnSite(T: Internal, spot: BurnSpot, src: number, duration: number, direct?: Proj): void {
+    const t = T.u, sites = t.burnSpots ??= [];
+    const until = this.tick + 1 + burnLifetime(duration);
+    const merge = Math.max(.65, .19 * Math.min(t.stats.fw, t.stats.fh));
+    const height = laneHeights[T.aimLayer];
+    let current: BurnSite | undefined, latest: BurnSite | undefined, best = merge * merge;
+    for (const site of sites) {
+      if (site.moduleId !== spot.moduleId) continue;
+      const dist = (site.x - spot.x) ** 2 + (site.y - spot.y) ** 2 +
+        ((site.aimHeight ?? height) - (spot.aimHeight ?? height)) ** 2;
+      // A parcel can spill a pool under the same victim on the same tick.
+      // Do not light its feet a second time for the very same fuel.
+      if (spot.ground && !site.ground && site.until >= until && (site.src === src || dist <= merge * merge)) return;
+      if (site.ground !== spot.ground || site.src !== direct?.src || site.mount !== direct?.mount) continue;
+      if (dist <= best) { current = site; best = dist; }
+      if (direct?.kind === 'flame' && (!latest || site.tick > latest.tick)) latest = site;
+    }
+    // A stray parcel still feeds the same plate. Only redirect the stream
+    // after the spray stays away for a full sweep interval.
+    if (latest && latest !== current && this.tick - (latest.nearTick ?? latest.tick) < JET_SWEEP_TICKS) {
+      latest.nearTick ??= latest.tick;
+      current = latest;
+    } else if (current) current.nearTick = undefined;
+    if (current) {
+      current.tick = this.tick;
+      current.until = Math.max(current.until, until);
+      if (direct) current.parcel = direct.id;
+      return;
+    }
+    const id = T.nextBurnSite ?? 1;
+    const site: BurnSite = { ...spot, id, until };
+    if (direct) {
+      site.src = direct.src; site.mount = direct.mount; site.parcel = direct.id;
+    }
+    if (sites.length === MAX_BURN_SITES) {
+      // Prefer live, hotter nozzles. Ties keep their existing anchors so a
+      // crowded volley cannot churn all the sockets on every simulation tick.
+      const rank = (s: BurnSite) => {
+        const def = MODULE_BY_ID.get(s.moduleId);
+        const heat = (s.ground ? def?.fireField : def?.burn)?.dps ?? 0;
+        return (s.parcel !== undefined ? 100 : 0) + heat - Math.max(0, this.tick - s.tick - JET_SWEEP_TICKS);
+      };
+      let replace = -1, lowest = rank(site);
+      for (let i = 0; i < sites.length; i++) {
+        const value = rank(sites[i]);
+        if (value < lowest) { lowest = value; replace = i; }
+      }
+      if (replace < 0) return;
+      sites[replace] = site;
+    } else sites.push(site);
+    T.nextBurnSite = id + 1;
   }
 
   /** pack link: +packPer per ally of the same design within packR cells (centre to centre), capped at packCap */

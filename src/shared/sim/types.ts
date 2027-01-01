@@ -76,6 +76,18 @@ export interface BurnSpot {
   aimHeight?: number;
 }
 
+/** One visible fire on a large vehicle. It has no separate damage clock. */
+export interface BurnSite extends BurnSpot {
+  /** Stable on this victim, even when new fuel refreshes the site. */
+  id: number;
+  /** First completed battle tick on which this fire is gone. */
+  until: number;
+  /** SimProjectile.id of the latest direct hit, absent for splash and terrain. */
+  parcel?: number;
+  /** Last on-anchor hit while testing whether a jet is sweeping onto another plate. */
+  nearTick?: number;
+}
+
 /** Direction of a disabling hit in the victim's frame. Remains usable
  * after a turn, a replay seek, or time spent outside the camera. */
 export interface StatusSpot {
@@ -127,6 +139,8 @@ export interface SimUnit {
   /** seconds of burning remaining */
   burning: number;
   burnSpot?: BurnSpot;
+  /** Independently expiring armor contacts. Damage still uses the dominant burn. */
+  burnSpots?: BurnSite[];
   /** seconds remaining during which it can't fire (but can move) */
   disarm: number;
   disarmSpot?: StatusSpot;
@@ -172,7 +186,9 @@ export type BattleEvent =
   | { t: 'chain'; moduleId: string; points: { x: number; y: number; target?: number }[]; side: Side; unit?: number; mount?: number }
   /** Only the direct victim owns a fuel parcel. Splash and subsequent
    * burn damage must never divert a drawn jet to a different target. */
-  | { t: 'hit'; unit: number; damage: number; shieldHit: boolean; x: number; y: number; moduleId: string; burnTick?: true; fuelParcel?: number }
+  | { t: 'hit'; unit: number; damage: number; shieldHit: boolean; x: number; y: number; moduleId: string; burnTick?: true; fuelParcel?: number;
+      /** Only direct projectile hits on large hulls carry the incoming trajectory. */
+      round?: { id: number; src: number; mount?: number; angle: number; aimUnit?: number; shot?: number } }
   /** air: the blast went off in the air (a round fired at aircraft, e.g. a flak proximity burst): only flyers are hit,
    *  and the renderers draw it at the aircraft's altitude with no mark on the ground (absent for ground bursts) */
   | { t: 'explode'; x: number; y: number; radius: number; moduleId: string; air?: true }
