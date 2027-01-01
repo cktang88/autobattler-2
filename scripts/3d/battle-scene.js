@@ -1,6 +1,8 @@
 // Exercise the game simulation, its own deployment logic, event queue and
-// production renderer. Only the isolated Torchbug drill fixes the starting positions.
+// production renderer. Isolated effect drills use fixed starting positions.
 import { smartDeploy } from '../../src/shared/smartdeploy.ts';
+import { CHASSIS_BY_ID } from '../../src/shared/parts.ts';
+import { frameDrive } from '../../src/shared/frames.ts';
 import { STARTER_DESIGNS as designs } from '../../src/shared/starters.ts';
 import { Battle } from '../../src/shared/sim/battle.ts';
 import { DT } from '../../src/shared/sim/types.ts';
@@ -35,14 +37,15 @@ const formationArmy = () => ({
     d, n: d.name === 'Gargantua' ? 1 : d.name === 'Missile Spire' ? 18 : 12,
   }))),
 });
-let battle, formation, focus, playing=false, drill;
+let battle, formation, focus, playing=false, drill, status, subject;
 function cosmeticSeed(state) {
   // This review page has its own copy of Math.
   Math.random=()=>((state=(Math.imul(1664525,state)+1013904223)>>>0)/4294967296);
 }
 window.prepare = (map, seed, tick, bench, options) => {
   const {preroll, quality}=options;
-  playing=preroll>0;
+  status=options.status;
+  playing=preroll>0 || !!status;
   focus=options.focus;
   view.quality=quality;
   if (playing) loadSurfaceTextures();
@@ -55,6 +58,22 @@ window.prepare = (map, seed, tick, bench, options) => {
   if (!theme) throw Error('Unknown battlefield ' + map);
   view.setMap(theme);
   drill = undefined;
+  if (status) {
+    battle=new Battle({seed,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+    for(const [i,g] of status.groups.entries()) {
+      const {chassis,side,x,y,count=1,spacing=2.25,level=1}=g;
+      const mounts=CHASSIS_BY_ID.get(chassis).mounts.map((_,j)=>g.mounts[j]??null);
+      const design={id:chassis,name:chassis,chassis,mobility:frameDrive(chassis),mounts};
+      const points=Array.from({length:count},(_,j)=>({x:x+(j-(count-1)/2)*spacing,y}));
+      const [id]=battle.spawnBlock(side,i+1,design,level,points);
+      if(i===status.target)subject=battle.units[id];
+    }
+    view.fit(true);
+    view.shakeScale=0;
+    view.tiltOn=!status.top;
+    cosmeticSeed(195);
+    return battle.units.length;
+  }
   if (options.torchbug) {
     const attacker=designs.find(d=>d.id==='starter-torchbug');
     const walker=designs.find(d=>d.id==='starter-warlord');
@@ -76,8 +95,15 @@ window.prepare = (map, seed, tick, bench, options) => {
   return battle.units.length;
 };
 window.ready = () => (!playing || surfaceDetailReady()) && (!view.mapTheme.baked || view.terrain.ground.name === 'field');
-function frame(zoom) {
-  if (formation) view.focusOn(48, 46, zoom, true);
+function frame(zoom,sample=0) {
+  if(status){
+    const [a,b]=status.yaw;
+    const t=Math.min(1,Math.max(0,(battle.tick-status.start+sample)/59));
+    view.cam.yaw=view.cam.tyaw=a+(b-a)*(.5-.5*Math.cos(Math.PI*t));
+    view.focusOn(subject.x,subject.y,status.zoom,true);
+    view.lensHeight=status.top?0:status.height;
+  }
+  else if (formation) view.focusOn(48, 46, zoom, true);
   else if (zoom === 'director') view.setDirector(true);
   else if (zoom) {
     view.setDirector(false);
@@ -93,6 +119,7 @@ window.roll = (zoom, ticks) => {
   view.render = () => { view.syncCamera(); view.layer.flush(view.camera); };
   try {
     for (let i=0; i<ticks && !battle.done; i++) {
+      if(status)frame(zoom);
       battle.step();
       view.pushEvents(battle.events);
       view.drawBattle(battle,DT);
@@ -110,7 +137,7 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1) => {
     focus=[drill.x-1.42*approach-.25,drill.y-1.04+.04*approach];
     frame(3.38+6.69*approach-2.22*retreat);
     view.lensHeight=2.55*approach-.55*retreat;
-  } else frame(zoom);
+  } else frame(zoom,sample ? sample/sub-1 : 0);
   if (!warm && !sample) { battle.step(); view.pushEvents(battle.events); }
   // End the burst. Already launched fuel, damage and both expiry clocks
   // continue through the normal simulation.
@@ -125,6 +152,21 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1) => {
   const ms = performance.now() - start;
   const { calls, triangles, particles } = view.stats;
   const stats = { tick: battle.tick, alive: battle.units.filter(u => u.alive).length, zoom: formation ? zoom : view.cam.k, pxPerCell:view.cam.k, sample, ms, calls, triangles, particles };
+  if(status){
+    const {hp,stun,slow,disarm,burning,shield}=subject;
+    stats.subject={hp,stun,slow,disarm,burning,shield};
+    const v=view.bu.get(subject.id);
+    if(v?.posed && subject.alive){
+      const rig=v.rig;
+      if(rig.tr!==1 || rig.tg!==1 || rig.tb!==1)throw Error('Full-body status tint on '+subject.design.chassis);
+      stats.contacts={};
+      const engine=v.dmg?.[0]?.socket;
+      for (const [kind,p] of Object.entries({shock:v.shock,frost:v.frost,jam:v.jam,burn:v.burn,
+        engine:hp<subject.maxHp*.75 && engine,repair:v.repairAt!==undefined && (v.repair??engine)})) {
+        if(p)stats.contacts[kind]={mesh:p.mesh,part:rig.tpl.solids.meshes[p.mesh]?.name,point:p.point.toArray()};
+      }
+    }
+  }
   if (drill) {
     const burn=view.bu.get(drill.id)?.burn;
     stats.groundFires=battle.groundFires.length;

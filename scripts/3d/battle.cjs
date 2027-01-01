@@ -2,6 +2,8 @@
 // SUBFRAMES=3 with --giants samples the game at 60 Hz, including between simulation ticks.
 // QUICK=1 with --giants records only the four frames around first discharge.
 // --torchbug records the README knee ignition drill at 40 fps by default.
+// --status overlap records a Titan under four different effects. TOP=1
+// looks down on the same drill. The other scenarios live in status-drill.cjs.
 // Set FRAMES for the number of ticks per angle, SEED and TICK for the engagement.
 // FORMATION=1 runs the fixed low-quality benchmark at 640 × 360.
 // For normal matches, PREROLL=40 carries two seconds of motion, trails,
@@ -20,21 +22,22 @@ async function main() {
   const out = process.env.OUT || 'battle-review';
   const giants = process.argv[2] === '--giants';
   const torchbug = process.argv[2] === '--torchbug';
-  const map = giants || torchbug ? 'bastion' : process.argv[2] || 'bastion';
-  const formation = !torchbug && process.env.FORMATION === '1';
-  const frames = Number(process.env.FRAMES || (torchbug ? 187 : formation ? 5 : 4));
-  const seed = torchbug ? 13 : Number(process.env.SEED || 5);
-  const tick = torchbug ? 4 : Number(process.env.TICK || (formation ? 265 : 350));
+  const status = process.argv[2] === '--status' ? require('./status-drill.cjs')(process.argv[3]) : undefined;
+  const map = giants || torchbug || status ? 'bastion' : process.argv[2] || 'bastion';
+  const formation = !torchbug && !status && process.env.FORMATION === '1';
+  const frames = Number(process.env.FRAMES || (torchbug ? 187 : status ? 60 : formation ? 5 : 4));
+  const seed = torchbug || status ? 13 : Number(process.env.SEED || 5);
+  const tick = torchbug ? 4 : Number(process.env.TICK ?? status?.start ?? (formation ? 265 : 350));
   if (![frames, seed, tick].every(Number.isSafeInteger) || frames < 1 || tick < 0) throw Error('Invalid frame count, seed or tick');
-  const standard = !giants && !formation && !torchbug;
+  const standard = !giants && !formation && !torchbug && !status;
   const armies = process.env.ARMIES?.split('/');
   if (armies && (!standard || armies.length !== 2)) throw Error('ARMIES needs two lineups in a normal battle');
-  const width = torchbug ? 960 : standard ? Number(process.env.WIDTH || 1280) : giants ? 800 : 640;
-  const quality = torchbug ? 1 : standard ? Number(process.env.QUALITY || 0) : 3;
-  const preroll = torchbug ? tick : standard ? Number(process.env.PREROLL || 0) : 0;
+  const width = torchbug ? 960 : standard || status ? Number(process.env.WIDTH || (status ? 832 : 1280)) : giants ? 800 : 640;
+  const quality = torchbug || status ? 1 : standard ? Number(process.env.QUALITY || 0) : 3;
+  const preroll = torchbug || status ? tick : standard ? Number(process.env.PREROLL || 0) : 0;
   const focus = standard && process.env.FOCUS ? process.env.FOCUS.split(',').map(Number) : null;
   const views = standard && process.env.VIEWS ? process.env.VIEWS.split(',').map(v=>v==='director'?v:Number(v))
-    : torchbug ? [3.38] : formation ? [1.18, 3.5, 10] : [1, 2.15, 11, 'director'];
+    : status ? [status.zoom] : torchbug ? [3.38] : formation ? [1.18, 3.5, 10] : [1, 2.15, 11, 'director'];
   if (!Number.isInteger(width) || width<200 || !Number.isInteger(quality) || quality<0 || quality>3 ||
       !Number.isInteger(preroll) || preroll<0 || preroll>tick ||
       (focus && (focus.length!==2 || !focus.every(Number.isFinite))) ||
@@ -57,7 +60,7 @@ async function main() {
       if (file.startsWith('/assets/')) return route.fulfill({ path: path.join(__dirname, '../../public', file) });
       return route.abort();
     });
-    await page.goto(giants || formation ? 'http://battle.test/?foundry=1' : 'http://battle.test/');
+    await page.goto(giants || formation || status ? 'http://battle.test/?foundry=1' : 'http://battle.test/');
     await page.addScriptTag({ content: src, type: 'module' });
     await page.waitForFunction(() => !!window.prepare, null, { timeout: 180000 });
     if (giants) {
@@ -80,7 +83,7 @@ async function main() {
       }
       return;
     }
-    const units = await page.evaluate(args => window.prepare(...args), [map, seed, tick, formation, {preroll, quality, focus, armies, torchbug}]);
+    const units = await page.evaluate(args => window.prepare(...args), [map, seed, tick, formation, {preroll, quality, focus, armies, torchbug, status}]);
     await page.waitForFunction(() => window.ready(), null, { timeout: 180000 });
     await page.waitForLoadState('networkidle');
     fs.mkdirSync(out, { recursive: true });
@@ -99,7 +102,7 @@ async function main() {
         console.log(stats);
       }
     }
-    fs.writeFileSync(path.join(out, 'stats.json'), JSON.stringify({ map, seed, units, formation, preroll, quality, width, sub, views, focus, armies, torchbug, results }, null, 2));
+    fs.writeFileSync(path.join(out, 'stats.json'), JSON.stringify({ map, seed, units, formation, preroll, quality, width, sub, views, focus, armies, torchbug, status, results }, null, 2));
   } finally { await browser.close(); }
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });
