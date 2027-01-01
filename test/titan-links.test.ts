@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {Matrix4,Mesh,Vector3} from 'three';
+import {Box3,Matrix4,Mesh,Vector3} from 'three';
 import {foundryEnabled,setFoundryEnabled} from '../src/client/foundry-mode.ts';
-import {buildFoundryUnit} from '../src/client/proto3d/foundry/index.ts';
+import {buildFoundryUnit,foundryScale} from '../src/client/proto3d/foundry/index.ts';
 import {titanHalfAxle} from '../src/client/proto3d/foundry/titanFrame.ts';
 import {obstacle} from '../src/client/render3d/bore-clearance.ts';
 import {UnitLayer,type Rig} from '../src/client/render3d/units-adapter.ts';
+import {CHASSIS_BY_ID} from '../src/shared/parts.ts';
 import {titanBalance} from '../src/shared/titanJoints.ts';
 
 function titan(main:string|null,service:string|null) {
@@ -80,6 +81,27 @@ test('Titan forks stay seated and leave room for the breech through cross aim an
           assert.equal(obstacle(parts,undefined,undefined,at(slot?-.177:-.27),at(-.09))?.parent?.name,undefined,
             [far,slot,yaw,tilt,side].join('/'));
         }
+      }
+    }
+  }
+});
+
+test('empty Titan claws stay in lane at rest and swing past a raised knee while turning',()=>{
+  const u=buildFoundryUnit(titan(null,null),0,false,()=>new Mesh());
+  const bounds=new Box3().setFromObject(u.root,true);
+  const lane=CHASSIS_BY_ID.get('titan')!.footprint![0];
+  assert.ok(Math.max(-bounds.min.z,bounds.max.z)*foundryScale(u.S)<=lane/2);
+  const meshes=['thigh-1','thigh1','shin-1','shin1'].map(name=>u.root.getObjectByName(name) as Mesh);
+  const legs={meshes,owner:meshes.map(()=>-1)};
+  for(const yaw of [-.4,-.28,0,.28,.4])for(let k=0;k<12;k++){
+    u.turrets[0].yaw.rotation.y=yaw;
+    u.animate(k/12,.016,1);
+    u.root.updateMatrixWorld(true);
+    for(const slot of [0,1]){
+      const claw=u.linkage!.getObjectByName('claw'+slot)!.children[0].matrixWorld;
+      for(const [x,y] of [[.095,-.07],[.084,-.094]]){
+        const at=(z:number)=>new Vector3(x,y,z).applyMatrix4(claw);
+        assert.equal(obstacle(legs,undefined,undefined,at(-.022),at(.022))?.name,undefined);
       }
     }
   }

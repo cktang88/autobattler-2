@@ -127,7 +127,8 @@ function armLinkage(far:boolean,w:number,turrets:Turret[],slots:number[],bake:Gu
         const stride=s*hip.position.z/w;
         const lift=(heavy?-.305:-.158)+.35*depression-impulse+stride*(jaw?4:1.3);
         if(jaw){
-          jaw.position.set(.135+1.75*stride,-.171,station[2]).multiplyScalar(w);
+          // Lift the empty fingers outside the knee's swept arc.
+          jaw.position.set(.14+1.75*stride,-.144,station[2]+s*.038).multiplyScalar(w);
           jaw.rotation.z=-.49+2*stride;
           pin.copy(jaw.position);
         } else if(pitch){
