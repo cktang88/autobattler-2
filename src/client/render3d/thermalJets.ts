@@ -17,6 +17,7 @@ const vertex=/* glsl */`
   varying vec4 plume;
   varying vec4 params;
   varying vec2 ends;
+  varying float altitude;
   void main(){
     vec3 a=iFrom.xyz,b=iTo.xyz;
     vec3 ray=b-a;
@@ -38,6 +39,7 @@ const vertex=/* glsl */`
     plume=vec4(t+offset,position.y,mix(iFlow.x,iFlow.y,t+offset),sqrt(radius/w));
     params=vec4(iFlow.zw,iEnds.zw);
     ends=iEnds.xy;
+    altitude=p.y;
     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
   }`
 const fragment=/* glsl */`
@@ -46,6 +48,7 @@ const fragment=/* glsl */`
   varying vec4 plume;
   varying vec4 params;
   varying vec2 ends;
+  varying float altitude;
   void main(){
     float t=plume.x,y=plume.y,d=plume.z;
     float seed=params.x;
@@ -115,6 +118,9 @@ const fragment=/* glsl */`
       alpha*=ends.y<0. ? 1.-smoothstep(.94,1.08,t+.11*abs(v)-.04*curl)
                         : mix(1.-smoothstep(.64,1.,t),1.-smoothstep(.922,1.078,t),ends.y);
       alpha*=1.-smoothstep(.71,1.,abs(y));
+      // Feather the skirt of a low spray before the runway slices the
+      // camera-facing ribbon. Retain its independent ground reflection.
+      alpha*=smoothstep(.002,.07+.06*grain,altitude);
     }else if(params.w>1.5 && params.y<1.5){
       // Moving breakdown channels. Both branches stay on the same
       // current path and converge just behind the dense core.

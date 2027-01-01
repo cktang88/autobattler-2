@@ -12,6 +12,8 @@ export function beamDuration(life:number, interval?:number) {
 }
 
 export interface BeamOptions {
+  /** A field interception emits light without cutting solid metal. */
+  intercepted?:boolean;
   blocked?: () => boolean;
   occluded?: (from:T.Vector3,to:T.Vector3) => boolean;
   profile?: number;
@@ -401,7 +403,7 @@ export class BeamChannels {
       const hit = strike*(.91+.68*Math.exp(-Math.abs(f.age-(arrival||.042))*27))*(tail ? 1-cool : envelope);
       f.focus += (level-f.focus)*(1-Math.exp(-step*22));
       const size=f.options.focusScale??1;
-      if (profile===BeamProfile.Focus) {
+      if (profile===BeamProfile.Focus && !f.options.intercepted) {
         const twin=(left>0 && f.options.twin?.(this.other))||f.a;
         if (shaft>0 && burn) {
           const vent=Math.floor(f.age*16+1e-7)>Math.floor(lastAge*16+1e-7);

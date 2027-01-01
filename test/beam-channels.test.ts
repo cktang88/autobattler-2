@@ -237,3 +237,26 @@ test('a physical emitter uses its aperture even on a broad beam and the split ha
   assert.ok(power.getW(1)>0);
   fx.dispose();
 });
+
+test('a held cutter keeps its optical path on the shield without spraying metal until it reaches armor',()=>{
+  const fx=new BeamChannels({value:.002});
+  const spray=fx.mesh.getObjectByName('cutter-spray') as Mesh<InstancedBufferGeometry>;
+  const origin=new Vector3(1,3,4), point=new Vector3(8,3,4);
+  let burns=0;
+  const fire=(intercepted:boolean)=>{
+    fx.ignite(1,3,4,8,3,4,new Color(),.15,.2,1.8,()=>origin,{
+      profile:BeamProfile.Focus,key:3,target:12,interval:.18,focus:.7,intercepted,contact:()=>point,
+    });
+    fx.update(.05,1,()=>{burns++});
+    assert.equal(fx.mesh.geometry.instanceCount,1);
+    assert.equal(fx.mesh.geometry.getAttribute('iB').getX(0),point.x);
+  };
+  fire(true);
+  assert.equal(spray.visible,false);
+  assert.equal(burns,0);
+  point.x=12;
+  fire(false);
+  assert.equal(spray.visible,true);
+  assert.equal(burns,1);
+  fx.dispose();
+});

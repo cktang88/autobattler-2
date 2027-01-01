@@ -172,6 +172,8 @@ export interface SimProjectile {
   /** Render metadata. Pellets share one discharge. Secondary fragments originate at the split. */
   shot?: number;
   aimUnit?: number;
+  /** Current guidance lock. A jammed seeker flies on to its last fix. */
+  target?: number;
   /** A lower armor contact when the normal torso aim is obstructed. */
   aimHeight?: number;
   bomblet?: boolean;

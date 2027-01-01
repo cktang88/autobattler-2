@@ -1,0 +1,92 @@
+import { MathUtils, Vector3 } from 'three';
+import { hullK } from '../../shared/mountgeo.ts';
+import type { SimProjectile, SimUnit } from '../../shared/sim/types.ts';
+import { ArmorSocket } from './statusPatch.ts';
+import { clipShield } from './shields.ts';
+import { surfaceStop } from './bore-clearance.ts';
+import { exposedPlate } from './plateTarget.ts';
+import type { Rig } from './units-adapter.ts';
+import type { Booster } from './booster.ts';
+
+const aim=new Vector3(), line=new Vector3();
+
+/** Distance to the simulator's contact footprint. A square has a round
+ * footprint, elongated units collide on their oriented rectangle. */
+export function approachGap(u:SimUnit,x:number,z:number) {
+  const {fw,fh,size}=u.stats, k=hullK(size);
+  const dx=x-u.x, dz=z-u.y;
+  if(fw===fh)return Math.max(0,Math.hypot(dx,dz)-k*fw);
+  const c=Math.cos(u.angle), s=Math.sin(u.angle);
+  return Math.hypot(Math.max(0,Math.abs(c*dx+s*dz)-k*fh),Math.max(0,Math.abs(c*dz-s*dx)-k*fw));
+}
+
+/** A rocket leaves the real tube along its axis. The simulated round
+ * vanishes on the edge of the footprint, often well before it reaches
+ * a walker's leg. Close the visual path on metal as that gap runs out. */
+export class MotorApproach {
+  readonly socket:ArmorSocket;
+  readonly origin:Vector3;
+  readonly end=new Vector3();
+  target:number;
+  guided:boolean;
+  private fraction=0;
+  private length:number;
+
+  constructor(p:SimProjectile, target:SimUnit, rig:Rig, from:Vector3, height:number) {
+    this.origin=from.clone();
+    this.target=target.id;
+    this.guided=p.kind==='missile';
+    this.length=Math.hypot((p.tx??target.x)-from.x,(p.ty??target.y)-from.z);
+    // Project the individual round's pattern through the armor. A gap
+    // between the legs should resolve to the exposed edge on this side.
+    const c=rig.root.position;
+    aim.set(c.x+(p.tx??target.x)-target.x,height,c.z+(p.ty??target.y)-target.y);
+    const mesh=surfaceStop(rig.tpl.solids,rig,from,aim,false);
+    if(mesh<0)this.socket=exposedPlate(rig,from)??new ArmorSocket();
+    else {
+      this.socket=new ArmorSocket();
+      this.socket.attach(rig,{mesh,point:aim});
+    }
+    if(this.socket.mesh<0)this.socket.attach(rig,{mesh:-1,point:aim});
+  }
+
+  contact(rig:Rig,shield:boolean) {
+    this.end.copy(this.socket.pose(rig));
+    if(shield)clipShield(rig,rig.root.position,this.origin,this.end);
+    return this.end;
+  }
+
+  advance(motor:Booster,p:SimProjectile,u:SimUnit,rig:Rig,x:number,z:number) {
+    if(motor.visible<1 || motor.plumeLimit<=0)return;
+    const shield=u.shield>0 || u.auraShield>0;
+    const dest=this.contact(rig,shield);
+    const dx=x-this.origin.x,dz=z-this.origin.z;
+    const traveled=Math.hypot(dx,dz);
+    // The displayed position interpolates the previous tick. One more
+    // simulation step can retire the motor before a new pose is drawn.
+    let gap=approachGap(u,p.x,p.y);
+    if(!this.guided && p.z>1 && p.progress>0 && p.progress<1){
+      // A lofted rocket can pass over the footprint until descent.
+      const peak=p.z/(4*p.progress*(1-p.progress));
+      const down=.5+.5*Math.sqrt(Math.max(0,1-1/peak));
+      gap=Math.max(gap,this.length*(down-p.progress));
+    }
+    const remaining=gap+Math.hypot(p.x-x,p.y-z)*.82;
+    const q=this.fraction=Math.max(this.fraction,traveled/Math.max(.001,traveled+remaining));
+    const n=motor.nose;
+    // Retain the launch arc, ejection fan and exhaust clearance until the
+    // fins have deployed. Close the remaining distance on the terminal
+    // bearing without jerking the motor back to a target behind it.
+    const free=MathUtils.smoothstep(motor.plumeLimit,0,.9*motor.length);
+    const blend=free*MathUtils.smoothstep(q,shield ? 0 : .08,shield ? .49 : .87);
+    if(!blend)return;
+    // An unguided round cannot follow a dodge beyond the footprint.
+    if(!this.guided && p.tx!==undefined && p.ty!==undefined){
+      const miss=approachGap(u,p.tx,p.ty);
+      if(miss>=.7)return;
+      if(miss>0)dest.lerp(n,MathUtils.smoothstep(miss,0,.7));
+    }
+    line.lerpVectors(this.origin,dest,q);
+    n.lerp(line,blend);
+  }
+}
