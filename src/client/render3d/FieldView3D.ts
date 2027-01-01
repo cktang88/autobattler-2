@@ -24,6 +24,7 @@ import { PressureFronts } from './pressureFront.ts';
 import { ordnanceScale } from './ordnance.ts';
 import { beamGauge } from './beamGauge.ts';
 import { BattleQueue } from './battleQueue.ts'
+import { sharedBlastLosses } from './blastLosses.ts';
 import { ToolContacts } from './toolContact.ts';
 // FieldView3D: three.js battlefield renderer implementing BattleView (see render/view.ts).
 // Perspective camera (narrow FOV) looking down at ~60 degrees from the viewer's side of the board, so nearer units read
@@ -1437,10 +1438,14 @@ export class FieldView3D implements BattleView {
       // so even a one-tick strike has the correct approach and tube.
       for(const e of events)if(e.t==='hit' && e.round && !this.projRec.has(e.round.id))
         (this.incoming??=new Map()).set(e.round.id,e.round);
+      const sharedLosses = sharedBlastLosses(events);
       for (const e of events) {
         if((e.t==='explode'||e.t==='hit') && e.round!==undefined && this.closeMotor(e,byId))continue;
-        this.shakeFor(e);
-        this.handleEvent(e, byId);
+        // One pressure front gives the camera one jolt, even if it
+        // catches a whole squad.
+        const sharedBlast = e.t === 'death' && sharedLosses?.has(e);
+        if (!sharedBlast) this.shakeFor(e);
+        this.handleEvent(e, byId, sharedBlast);
       }
       this.incoming?.clear();
       this.railOrigin = this.toolOrigin = undefined;
@@ -4009,7 +4014,7 @@ export class FieldView3D implements BattleView {
     }
   }
 
-  private handleEvent(e: BattleEvent, byId: Map<number, SimUnit>): void {
+  private handleEvent(e: BattleEvent, byId: Map<number, SimUnit>, sharedBlast = false): void {
     const fx = this.fx;
     switch (e.t) {
       case 'fire': {
@@ -4700,9 +4705,12 @@ export class FieldView3D implements BattleView {
             fx.cutThrough(p?.x??c?.x??e.x,p?.y??y+.59*v.rig.height,p?.z??c?.z??e.y,
               c?.axis??v.strikeAngle??du?.angle??0,c?.radius??.45);
           }
+          // The shell already lit the ground. Vent the individual hulls
+          // without a second light pool or a chain of delayed cook-offs.
+          if (sharedBlast) fx.pop(e.x, y + .16 * sz, e.y, .28 + .17 * sz + .055 * lv, RAMPS.fire, false);
+          else if (lv>0) fx.bigExplosion(e.x, e.y, e.flying ? Math.max(1, sz * 0.8) : sz + (lv - 1) * 0.6, y, paint, e.flying);
           // A perforated walker vents through the entry wound. Never
           // detonate the same optical hit at the road below its feet.
-          if (lv>0) fx.bigExplosion(e.x, e.y, e.flying ? Math.max(1, sz * 0.8) : sz + (lv - 1) * 0.6, y, paint, e.flying);
           if (!severed) {
             if (breach) fx.warheadHit(breach.point.x,breach.point.y,breach.point.z,0,0,breach.charge,'plasma',true);
             else if (lv===0) fx.explosion(e.x, e.y, 0.45 + sz * 0.4, e.kind === 'energy' ? 'plasma' : 'fire', y, e.kind !== 'kinetic', 0.7, paint, e.flying);
