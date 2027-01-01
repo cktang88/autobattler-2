@@ -4905,7 +4905,7 @@ export class FieldView3D implements BattleView {
         switch (st.fam) {
           case 'mg': case 'gatling':
             fx.impact(e.x, yh, e.y, s * 0.42, true, tdx, tdz);
-            if (e.moduleId==='avenger') graze(fx,e.x,yh,e.y,tdx,tdz);
+            if (e.moduleId==='avenger') graze(fx,e.x,yh,e.y,tdx,tdz,record?.dy,plateCharge(st.energy,st.blast));
             break;
           case 'twinmg': fx.impact(e.x, yh, e.y, s * 0.34, true, tdx, tdz); if (Math.random() < 0.35) fx.frostHit(e.x, yh, e.y, 0.15 * st.blast); break;
           case 'hmg': case 'sniper': case 'apc': fx.apHit(e.x, yh, e.y, tdx, tdz, s); break;

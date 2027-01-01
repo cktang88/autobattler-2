@@ -101,16 +101,25 @@ export function spall(fx:Fx3D, x:number,y:number,z:number, dx:number,dz:number, 
   later(.088,()=>fx.scatter(x,z,Math.max(.03,y-.22),lodN(4*k),1.86*k,.095*k,.48));
 }
 
-/** A few long grazing ricochets off hard plate. Budgeted per hit so
- * a fully spooled rotary can sustain a continuous stream of strikes. */
-export function graze(fx:Fx3D, x:number,y:number,z:number, dx:number,dz:number) {
-  const {add,alpha,heat,windX,windZ}=fx.emitters;
-  const h=fx.hdr/(1+.31*heat.at(x,z)), sign=Math.random()<.5?1:-1;
-  const speed=sign*random(6,11);
-  const vx=-dz*speed-dx*1.5, vz=dx*speed-dz*1.5;
-  add.emit(x,y,z,vx,random(.4,3.8),vz,.27,.08,.013,0,2,-9,3,RAMPS.needle,h);
-  if (Math.random()<fx.lod*.54)
-    alpha.emit(x,y,z,.28*vx+windX,.58,.28*vz+windZ,.55,.16,.52,sign*3,4,.2,1,RAMPS.blastSmoke);
+/** The Avenger tears a hot shaving off the entry face. Spend the old
+ * smoke puff on a shorter, cooler chip from the other edge of the pit. */
+export function graze(fx:Fx3D, x:number,y:number,z:number, dx:number,dz:number,dy=0,load=.27) {
+  const {add,heat}=fx.emitters;
+  const flat=Math.sqrt(dx*dx+dz*dz), length=Math.sqrt(flat*flat+dy*dy);
+  if(length<1e-5)return;
+  const nx=flat>0?dx/flat:1, nz=flat>0?dz/flat:0;
+  const h=fx.hdr/(1+.31*heat.at(x,z)), k=gasScale(load,.27);
+  const sign=Math.random()<.5?1:-1, count=Math.random()<fx.lod*.54?2:1;
+  for(let i=0;i<count;i++){
+    // Tilt the spray plane with the actual flight. Keep a small outward
+    // component so even a descending shot sheds both chips above a deck.
+    const side=sign*(i?-random(3.8,6):random(6,9));
+    const lift=i?random(1.2,3.2):random(3,5)*(y>1 && dy>-.24*length && Math.random()<.5?-1:1);
+    const peel=i?2.1:3.2, along=-(peel*flat+lift*dy)/length;
+    const vy=(lift*flat-peel*dy)/length;
+    add.emit(x,y,z,(nx*along-nz*side)*k,vy*k,(nz*along+nx*side)*k,
+      i?.22:.27+.14*fx.lod,(i?.086:.143)*k,i?.018:.045,0,2.6,-10,3,i?RAMPS.needle:RAMPS.spark,h);
+  }
 }
 
 /** Fragments follow the casing's equatorial band out of the black

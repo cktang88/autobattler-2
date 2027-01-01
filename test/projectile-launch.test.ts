@@ -477,6 +477,35 @@ test('Avenger tracks each actual round to contact and does not trace behind its 
   }
 });
 
+test('Avenger chips leave the entry face across the incoming flight, including a steep dive', ctx => {
+  ctx.mock.method(Math,'random',()=>.38);
+  function strike(energy:number,lod=1) {
+    const {view}=scene(), chips:number[][]=[];
+    view.fx.impact=()=>{};
+    view.fx.lod=lod;
+    view.fx.emitters={add:{emit:(...p:number[])=>chips.push(p)},heat:{at:()=>0}};
+    view.hitBudget=1;
+    view.projRec.set(10,{dy:-.8});
+    view.directImpact=()=>({unit:2,x:6,y:3,z:8,nx:.6,nz:0});
+    view.handleEvent({t:'hit',unit:2,round:{id:10,src:1,mount:0,angle:0},moduleId:'avenger',
+      x:9,y:8,damage:1,energy,shieldHit:false},new Map());
+    for(const p of chips){
+      assert.deepEqual(p.slice(0,3),[6,3,8]);
+      const [vx,vy,vz]=p.slice(3,6);
+      const outward=(.8*vy-.6*vx)/Math.hypot(vx,vy,vz);
+      assert.ok(vy>0 && outward>0 && outward<.6, 'chips skim away from the roof');
+      assert.equal(p[12],3);
+    }
+    return chips;
+  }
+  const stock=strike(32), hot=strike(51.2);
+  assert.equal(stock.length,2);
+  assert.equal(strike(32,.3).length,1);
+  assert.ok(stock[0][5]*stock[1][5]<0);
+  assert.ok(stock[0][6]>.3 && stock[0][6]+.54*stock[1][6]<=.27+.54*.55);
+  assert.ok(hot[0][7]>stock[0][7] && Math.abs(hot[0][5])>Math.abs(stock[0][5]));
+});
+
 test('a siege shell moves on the first display interval and clears the moving brake before the tracer lights', () => {
   for (const fps of [20,30,60,120]) {
     const {view,fire,rounds} = scene();
