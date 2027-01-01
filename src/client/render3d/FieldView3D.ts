@@ -1971,7 +1971,18 @@ export class FieldView3D implements BattleView {
     if (rig.tpl.fanStep) rig.driveDucts(this.time + u.id * .37, dt);
     // mid-leap the legs hang (no strides in the air)
     if (u.leap > 0) rig.locomote(0, false, this.time + u.id * 0.37, dt);
-    else rig.locomote(dist, u.moving, this.time + u.id * 0.37, dt, mdx * ca0 + mdy * sa0, -mdx * sa0 + mdy * ca0, Math.abs(turn) < 0.5 ? turn : 0);
+    else {
+      // Wheel rotation follows interpolated distance. Load transfer
+      // follows the original velocity, independent of replay speed.
+      let velocity:number|null=null;
+      if(!rig.flying && !rig.tpl.walks && hadPose && c && pr && this.curTick>this.prevTick && dist<2) {
+        const dx=c.x-pr.x,dz=c.y-pr.y;
+        if(dx*dx+dz*dz<=9)velocity=u.moving
+          ? (dx*Math.cos(c.angle)+dz*Math.sin(c.angle))/((this.curTick-this.prevTick)*DT) : 0;
+      }
+      rig.locomote(dist, u.moving, this.time + u.id * 0.37, dt, mdx * ca0 + mdy * sa0, -mdx * sa0 + mdy * ca0,
+        Math.abs(turn) < 0.5 ? turn : 0,velocity);
+    }
     if (!gunOnly && !enemyCloak && u.design.mobility==='hover' && !u.leap) {
       const thrust=dt>1e-4 ? clamp(dist/dt/3,0,1) : 0;
       this.lift?.submit(rig,thrust,this.fx,dt);

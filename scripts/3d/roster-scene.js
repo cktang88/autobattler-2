@@ -254,8 +254,11 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly, after=
       }));
       const box = bounds(rig);
       const extent = [box.min.x,box.min.y,box.max.x,box.max.y].map(v=>+v.toFixed(3));
+      // Remove local grade and heading before measuring sprung mass motion.
+      const pose=new Matrix4().copy(rig.root.matrix).invert().multiply(rig.flightMatrix).elements;
+      const pitch=Math.atan2(pose[1],Math.hypot(pose[0],pose[2]));
       const withheld = b.projectiles.filter(p=>p.src===0 && view.withheld?.has(p.id)).map(p=>p.id);
-      output.push({tick:b.tick,offset:i+sample/sub,x:a.x,y:a.y,shot,launches:launches(b,rig),withheld,extent,
+      output.push({tick:b.tick,offset:i+sample/sub,x:a.x,y:a.y,pitch,shot,launches:launches(b,rig),withheld,extent,
         cutter:cutterSample(a,rig,primary),targetHp:b.units[1].hp,
         tool:meleeSample(rig,primary,view.bu.get(1)?.rig),
         clipped:box.min.z < -1 || box.max.z > 1, pixelsPerCell:cam.k, formation:rig.inFormation,

@@ -512,7 +512,7 @@ export class Rig {
   private rk = [0, 0, 0, 0, 0, 0, 0, 0];
   private heave = 0;
   private idle = true;
-  private speed = 0;
+  private speed: number | null = 0;
   private lean = 0;
   private bank = 0;
   /** per template node: seconds until a fired launcher's ammunition (Turret.ammo) shows again */
@@ -621,11 +621,40 @@ export class Rig {
     this.dirty=true;
   }
 
+  /** Velocity comes from successive simulation ticks. A frame can land
+   * exactly on the interpolation limit while a vehicle is still at speed.
+   * Never brake there, or on a seek with no previous observation. */
+  private transfer(speed:number|null,dt:number) {
+    const before=this.speed;
+    this.speed=speed;
+    if(before===null || speed===null)return;
+    const change=speed-before;
+    if(Math.abs(change)<.025)return;
+    const s=this.tpl.suspension;
+    // Let the pads load over part of a spring stroke. A one-tick
+    // halt otherwise puts the entire impulse into the very first pose.
+    const dv=-change*Math.expm1(-dt*s.frequency*1.5);
+    this.speed=before+dv;
+    const braking=dv*before<0;
+    const hover=this.tpl.design.mobility==='hover';
+    // Tyres and bogies brake below the center of mass. A lift fan
+    // instead vectors thrust back, lifting the nose on a hard stop.
+    // The impulse shares the firing spring so simultaneous gun recoil
+    // can unload the front axle without disturbing wheel travel.
+    const impulse=THREE.MathUtils.clamp(dv/4.35,-1,1)*s.frequency;
+    const kick=impulse*(hover ? (braking ? .137 : .052) : -(braking ? .088 : .043)*s.compliance);
+    const limit=s.frequency*.137;
+    this.rk[4]=THREE.MathUtils.clamp(this.rk[4]+kick,-limit,limit);
+    if(s.rolling && braking)this.rk[7]=Math.max(-.42,this.rk[7]-Math.abs(impulse)*.027);
+    this.idle=false;
+    this.dirty=true;
+  }
+
   /** locomotion: call once per frame with the distance travelled this frame, whether the sim says it's moving, and
    *  (ground units) the travel this frame in the hull frame: fwd along the facing, lat toward local +z. Walkers
    *  stride the way they travel (a spider strafing, legs backing up); wheels roll by the signed distance (backwards
    *  in reverse). `turn` (rad this frame): walkers step round while turning on the spot. */
-  locomote(dist: number, moving: boolean, t: number, dt: number, fwd = dist, lat = 0, turn = 0): void {
+  locomote(dist: number, moving: boolean, t: number, dt: number, fwd = dist, lat = 0, turn = 0, velocity?:number|null): void {
     this.machineTime=t;
     const tpl = this.tpl;
     if(this.braceUntil>t){
@@ -643,18 +672,13 @@ export class Rig {
     if (dt > 0 && this.objs[tpl.bodyNode]) {
       const limit = this.flying ? 18 : 6;
       const signed = moving ? THREE.MathUtils.clamp(fwd / dt, -limit, limit) : 0;
-      const dv = signed - this.speed;
-      this.speed = signed;
       const lateral = signed * turn / dt;
       const follow = this.flying ? (this.jet ? flightSpring.rollGain : flightSpring.rotorGain) : tpl.walks ? 0.009 : -0.006;
       const cap = this.flying ? (this.jet ? flightSpring.rollLimit : flightSpring.rotorLimit) : tpl.walks ? 0.063 : 0.048;
       const suspension = tpl.suspension;
       this.bank = THREE.MathUtils.clamp(lateral * follow * suspension.compliance, -cap, cap);
       this.lean = this.flying ? (this.jet ? 0 : signed * 0.012) : tpl.walks ? signed * 0.012 : 0;
-      if (!tpl.walks && !this.flying && Math.abs(dv) > 0.01) {
-        this.rk[4] -= THREE.MathUtils.clamp(dv * .16 * suspension.compliance, -.58, .58);
-        this.idle = false;
-      }
+      if (!tpl.walks && !this.flying) this.transfer(velocity===undefined ? signed : velocity,dt);
       if (suspension.rolling) {
         // Short, irregular compression from the running gear, driven by
         // distance so the axle stops exciting the hull when parked.
@@ -662,7 +686,7 @@ export class Rig {
         const path = (this.driveDistance + fwd) / this.L + this.root.position.z * .031;
         this.heave = scale ? scale * (.005 * Math.sin(8 * path) + .003 * Math.sin(19 * path)) : 0;
       }
-      if (signed || dv) this.dirty = true;
+      if (signed) this.dirty = true;
     }
     let sign = 1;
     if (tpl.walks) {
@@ -930,7 +954,8 @@ export class Rig {
     }
     this.machineTime = 0;
     this.ductPhase = undefined;
-    this.speed = this.lean = this.bank = this.heave = 0;
+    this.speed = 0;
+    this.lean = this.bank = this.heave = 0;
     this.idle = true;
     this.barrel.length = 0; this.rk.fill(0); this.ammoT.clear();
     this.settle = 2;

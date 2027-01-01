@@ -106,6 +106,43 @@ test('live running gear has independent travel, turn and reverse while tactical 
   }
 });
 
+test('braking compresses the leading axle and tips a lift fan back without moving the ground contact',ctx=>{
+  setFoundryEnabled(true);
+  const layer=new UnitLayer();
+  ctx.after(()=>layer.dispose());
+  for(const hover of [false,true])for(const reverse of [false,true]){
+    const chassis=hover?'petrel':'scout';
+    const rig=layer.acquire({id:chassis,name:chassis,chassis,mobility:hover?'hover':'wheels',
+      mounts:[hover?'laser':'hmg']},0);
+    const sign=reverse?-1:1, dt=1/60, speed=sign*4;
+    const pose=new THREE.InstancedBufferAttribute(new Float32Array(4),4);
+    const step=(v:number|null,travel=0)=>{
+      rig.locomote(Math.abs(travel),v!==0,0,dt,travel,0,0,v);
+      rig.update(dt);
+      rig.writeSuspension(pose,0,rig.height);
+      return pose.getX(0);
+    };
+    // Warm up after a seek. The camera can present the same transform
+    // twice and then cover two frames of travel at the same speed.
+    step(null);
+    for(let i=0;i<24;i++)assert.equal(step(speed,i%2 ? 2*speed*dt : 0),0);
+    const root=rig.root.matrix.clone(), travel=rig.driveDistance;
+    let peak=0,first=0;
+    for(let i=0;i<12;i++){
+      const weight=step(0)*sign*(hover?-1:1);
+      if(!i)first=weight;
+      peak=Math.max(peak,weight);
+      assert.deepEqual(rig.root.matrix,root);
+      assert.equal(rig.driveDistance,travel);
+    }
+    assert.ok(peak>.041 && peak<.09,chassis+' '+peak);
+    assert.ok(first>0 && first<peak*.24,'braking must build through the stroke');
+    for(let i=0;i<72;i++)step(0);
+    assert.ok(Math.abs(pose.getX(0))<.0002);
+    layer.release(rig);
+  }
+});
+
 test('recoil loads the firing side and transfers more weight down when the barrel is elevated', () => {
   setFoundryEnabled(true);
   const layer = new UnitLayer();
