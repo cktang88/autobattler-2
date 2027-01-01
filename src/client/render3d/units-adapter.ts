@@ -28,6 +28,7 @@ import { foundryEnabled } from '../foundry-mode.ts';
 // When the proto3d API changes, update this file only.
 
 import * as THREE from 'three';
+import { HeightBinding, surfaceGLSL, type FieldSurface } from './fieldSurface.ts';
 import type { CutScar, PlateLight } from '../proto3d/foundry/cutScar.ts';
 import { uploadPrefix } from './upload.ts';
 import { obstruction, solidsFor, type Solids } from './bore-clearance.ts';
@@ -341,6 +342,8 @@ function suspensionFor(d: Design, unit: Unit3D) {
 
 /** One placed unit. Cheap to create (a few dozen Object3D) and recycle. */
 export class Rig {
+  /** Survey beneath this vehicle, including airborne rigs and wrecks. */
+  surface?: FieldSurface;
   readonly tpl: Template;
   readonly root = new THREE.Group();
   readonly turrets: (Turret | null)[];
@@ -1216,7 +1219,7 @@ class Pool {
     this.meshes.forEach((im, j) => {
       if(!im)return;
       const src=this.tpl.meshes[j];
-      im.geometry=want?lo![j]:src.geometry;
+      im.geometry=want && !this.tpl.isBlob[j] ? lo![j] : src.geometry;
       if (this.look === 'normal') im.material = this.liveMaterial(src);
       if (!want) this.mechanisms?.bind(j, im);
       if (!want && this.rolling?.gear[j]) {
@@ -1270,7 +1273,7 @@ class Pool {
       // range. No extra draw or per-foot mesh, even for a four-legged rig.
       const feet = this.look === 'normal' && this.detailOverride !== true && src.userData.shoeDensity
         ? this.tpl.soles?.length ?? 0 : 0;
-      const im = new THREE.InstancedMesh(this.far ? this.distantGeometry()![j] : src.geometry, mat, cap * (1 + feet));
+      const im = new THREE.InstancedMesh(this.far && !this.tpl.isBlob[j] ? this.distantGeometry()![j] : src.geometry, mat, cap * (1 + feet));
       if (feet) this.contact = im;
       if(this.look==='normal' && src.geometry.attributes.machine && this.detailOverride!==true){
         this.mechanisms ??= new MechanismBatch();
@@ -1339,10 +1342,14 @@ class Pool {
       _m2.makeRotationY(yaw);
       e[0] *= L; e[2] *= L; e[8] *= W; e[10] *= W;
       _m2.setPosition(r.root.position.x,.012,r.root.position.z);
-    } else if (this.tpl.isBlob[j] && !r.flying && r.root.position.y > 0.05) _m2.makeScale(0, 0, 0);
+    } else if (this.tpl.isBlob[j] && !r.flying &&
+      r.root.position.y > (r.surface?.height(r.root.position.x,r.root.position.z) ?? 0) + .05) _m2.makeScale(0, 0, 0);
     else {
       r.meshMatrix(j, _m2);
-      if (this.tpl.isBlob[j] && r.flying) _m2.elements[13] = .065;
+      if (this.tpl.isBlob[j]) {
+        if (r.flying) _m2.elements[13] = .065;
+        else if (r.surface) _m2.elements[13] = .012 * r.root.scale.y;
+      }
     }
     return _m2;
   }
@@ -1644,12 +1651,37 @@ export class UnitLayer {
     for (const p of this.pools.values()) { p.minTier = min; p.applyShadow(min); }
   }
 
-  constructor() { this.group.name = 'units'; }
+  private readonly ground?: HeightBinding;
+  constructor(ground?: HeightBinding) { this.group.name = 'units'; this.ground = ground; }
+
+  /** Feet and hull contacts share a batch. Keep this shader on the
+   * view's material clone so the turntable and other maps stay independent. */
+  private drapeContact(mesh: THREE.Mesh, size: number, binding: HeightBinding) {
+    const cuts = size <= 2 ? 2 : size === 3 ? 4 : size === 4 ? 8 : 12;
+    mesh.geometry = new THREE.PlaneGeometry(1,1,cuts,cuts).rotateX(-Math.PI/2);
+    const mat = mesh.material = (mesh.material as THREE.MeshBasicMaterial).clone();
+    mat.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms,binding.uniforms);
+      sh.vertexShader = surfaceGLSL + sh.vertexShader.replace('#include <project_vertex>', `
+        vec4 pad = instanceMatrix * vec4(transformed,1.);
+        pad.y = instanceMatrix[3].y + groundHeight(pad.xz);
+        vec4 mvPosition = modelViewMatrix * pad;
+        gl_Position = projectionMatrix * mvPosition;`);
+    };
+  }
 
   private template(design: Design, team: 0 | 1): Template {
     const key = sig(design, team);
     let t = this.templates.get(key);
-    if (!t) { t = buildTemplate(design, team); this.templates.set(key, t); this.stats.templates = this.templates.size; this.stats.tris += t.unit.tris; }
+    if (!t) {
+      t = buildTemplate(design, team);
+      if (this.ground) for (let j=0; j<t.meshes.length; j++) {
+        if (t.isBlob[j]) this.drapeContact(t.meshes[j], t.unit.S, this.ground);
+      }
+      this.templates.set(key,t);
+      this.stats.templates = this.templates.size;
+      this.stats.tris += t.unit.tris;
+    }
     return t;
   }
 
@@ -1660,6 +1692,7 @@ export class UnitLayer {
     r.inFormation = false;
     r.inMiniature = false;
     r.machineTime = 0;
+    r.surface = undefined;
     r.inDetail = false;
     r.cut=undefined;
     r.plateLight=undefined;
@@ -1770,6 +1803,9 @@ export class UnitLayer {
       t.miniature?.forEach((g,j)=>{ if (g !== t.lo?.[j]) g.dispose(); });
       t.formation?.forEach((g,j)=>{ if (g !== t.lo?.[j]) g.dispose(); });
       t.lo?.forEach((g,j)=>{ if (g !== t.meshes[j].geometry) g.dispose(); });
+      if (this.ground) t.meshes.forEach((m,j) => {
+        if (t.isBlob[j]) { m.geometry.dispose(); (m.material as THREE.Material).dispose(); }
+      });
     }
   }
 }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { contactPhase } from '../proto3d/foundry/giantGait.ts';
 import type { Fx3D } from './fx3d.ts';
+import type { FieldSurface } from './fieldSurface.ts';
 import type { Rig } from './units-adapter.ts';
 
 export interface ShoeContact {
@@ -35,13 +36,36 @@ export function shoeContacts(meshes: THREE.Mesh[], size: number, density: number
 
 const pose = new THREE.Matrix4();
 
+interface FootRig {
+  root: THREE.Object3D;
+  meshMatrix(mesh: number, out: THREE.Matrix4): void;
+  surface?: FieldSurface;
+  S?: number;
+}
+
+// A rigid stance follows the average slope. A wide walker can bridge
+// several triangles, leaving a small gap at an otherwise loaded heel.
+function allowance(rig: FootRig) {
+  return rig.surface ? .01 + .01375*((rig.S ?? 1)-1) : 0;
+}
+
+function airborne(rig: FootRig) {
+  const p = rig.root.position;
+  return p.y - (rig.surface?.height(p.x,p.z) ?? 0) > Math.max(.05,allowance(rig));
+}
+
+function clearance(rig: FootRig, sole: THREE.Matrix4) {
+  const e = sole.elements;
+  return e[13] - (rig.surface?.height(e[12],e[14]) ?? rig.root.position.y) - allowance(rig);
+}
+
 /** A heavy biped sets one sole down while the other overtakes the hull.
  * Advance the same gait clock as the rig, only as far as a straight
  * round travels to the near plate. Return the fraction of hull lead. */
 export function shoeLead(rig:Rig|undefined, mesh:number, pin:THREE.Vector3, plate:THREE.Vector3,
     dx:number, dz:number): number {
   const soles=rig?.tpl?.soles;
-  if(!rig || !soles || soles.length!==2 || rig.S<3 || rig.root.position.y>.05)return 1;
+  if(!rig || !soles || soles.length!==2 || rig.S<3 || airborne(rig))return 1;
   for(const shoe of soles){
     if(shoe.mesh!==mesh)continue;
     const center=rig.root.position;
@@ -52,7 +76,7 @@ export function shoeLead(rig:Rig|undefined, mesh:number, pin:THREE.Vector3, plat
     // Opposite feet share a half-cycle clock. Read the raised sole
     // from its current mesh so mirrored rigs and reverse travel work.
     rig.meshMatrix(mesh,pose);
-    const raised=pose.multiply(shoe.local).elements[13]>center.y+1e-5;
+    const raised=clearance(rig,pose.multiply(shoe.local))>1e-5;
     const clock=rig.wodo*rig.tpl.phaseK;
     const phase=clock-.5*Math.floor(2*clock)+(raised ? .5 : 0);
     const slide=contactPhase(phase+step)-contactPhase(phase);
@@ -63,32 +87,35 @@ export function shoeLead(rig:Rig|undefined, mesh:number, pin:THREE.Vector3, plat
 
 /** A crush on an outstretched tool transfers its load to the supporting
  * foot. Find the closest planted shoe on the victim, even in a turn. */
-export function crushSole(rig: Pick<Rig,'root'|'meshMatrix'>, contacts: ShoeContact[],
+export function crushSole(rig: FootRig, contacts: ShoeContact[],
     x:number, z:number, out:THREE.Vector3): boolean {
+  if (airborne(rig)) return false;
   let nearest=Infinity;
   for(const shoe of contacts) {
     rig.meshMatrix(shoe.mesh,pose);
     const e=pose.multiply(shoe.local).elements;
     const lift=rig.root.scale.y*shoe.lift;
-    if (e[13]>.17*lift+.012) continue;
+    if (clearance(rig,pose)>.17*lift+.012) continue;
     const dx=x-e[12], dz=z-e[14], d=dx*dx+dz*dz;
     if(d>=nearest)continue;
     nearest=d;
     const edge=Math.min(1,.73*lift/Math.sqrt(d||1));
     out.set(e[12]+dx*edge,0,e[14]+dz*edge);
   }
-  return nearest<Infinity;
+  if (nearest===Infinity) return false;
+  out.y=rig.surface?.height(out.x,out.z) ?? 0;
+  return true;
 }
 
 /** One bit per lifted shoe. Arm well above the deck, then wait for the
  * sole to touch it. This ignores recoil, stance jitter and first sight. */
-export function footfallDust(rig: Pick<Rig,'root'|'meshMatrix'|'S'>, contacts: ShoeContact[],
+export function footfallDust(rig: FootRig & Pick<Rig,'S'>, contacts: ShoeContact[],
     raised: number, fx: Pick<Fx3D,'trackDust'>): number {
   for (let i = 0; i < contacts.length; ++i) {
     const shoe = contacts[i], bit = 1 << i;
     rig.meshMatrix(shoe.mesh, pose);
     const e = pose.multiply(shoe.local).elements;
-    const height = e[13] - rig.root.position.y, lift = rig.root.scale.y * shoe.lift;
+    const height = clearance(rig,pose), lift = rig.root.scale.y * shoe.lift;
     if (height > .09 * lift) raised |= bit;
     else if ((raised & bit) && height < .006 * lift) {
       raised &= ~bit;
@@ -107,19 +134,20 @@ export function footfallDust(rig: Pick<Rig,'root'|'meshMatrix'|'S'>, contacts: S
 /** Append the planted feet after the body instances. They use the same
  * soft texture, with a smaller contact area as the shoe lifts. */
 export function appendShoeContacts(batch: THREE.InstancedMesh, count: number, contacts: ShoeContact[],
-    rig: { root: THREE.Object3D; meshMatrix(mesh: number, out: THREE.Matrix4): void }): number {
-  if (rig.root.position.y > .05) return count;
+    rig: FootRig): number {
+  if (airborne(rig)) return count;
   const scale = rig.root.scale.y;
   for (const shoe of contacts) {
     rig.meshMatrix(shoe.mesh, pose);
     pose.multiply(shoe.local);
     const e = pose.elements;
-    const weight = 1 - THREE.MathUtils.smoothstep(e[13] - rig.root.position.y, 0, scale * shoe.lift);
+    const weight = 1 - THREE.MathUtils.smoothstep(clearance(rig,pose), 0, scale * shoe.lift);
     if (weight < .03) continue;
     e[0] *= weight; e[2] *= weight; e[8] *= weight; e[10] *= weight;
     e[1] = e[9] = e[4] = e[6] = 0;
     e[5] = 1;
-    e[13] = rig.root.position.y + .012 * scale;
+    // The shared contact shader drapes the quad. Send just the bias.
+    e[13] = .012 * scale;
     batch.setMatrixAt(count++, pose);
   }
   return count;
