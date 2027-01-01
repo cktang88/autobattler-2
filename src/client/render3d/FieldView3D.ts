@@ -4484,10 +4484,11 @@ export class FieldView3D implements BattleView {
         const end = crossings ? {x:e.x2,y:e.y2,target:undefined} :
           this.shotEnd(sx, sz, e.x2, e.y2, byId, e.target, st.fam==='heal',e.shieldHit,e.moduleId);
         const primary=shot?.target!==undefined && crossings?.some(h=>h.unit===shot.target) ? byId.get(shot.target) : undefined;
-        // One tall walker already has a clear trunk lane on the original
-        // bearing. Leave that range endpoint free from any moving socket.
+        // A posed trunnion can project its existing line through a tall
+        // walker's torso. On entry there may be no posed gun yet. Lay on
+        // the receiver first or the range fallback goes between the legs.
         const tall=primary?.design.mobility==='titanlegs';
-        const receiver=primary && (!tall || crossings!.length>1) ? origin?.receiver : undefined;
+        const receiver=primary && (!tall || crossings!.length>1 || !rig) ? origin?.receiver : undefined;
         const by = primary && receiver ? e.aimHeight??this.baseHeight(primary,receiver)+(tall?receiver.height*.64:aimHeight(receiver))
           : crossings && shot ? this.railElevation(rig?this.bu.get(shot.unit):undefined,shot.mount,shot.target,end.x,end.y,byId,e.side,e.aimHeight)
           : e.aimHeight??(end.target === undefined ? this.aimHeightAt(e.x2, e.y2, byId, e.side) : this.unitHeight(end.target, byId));

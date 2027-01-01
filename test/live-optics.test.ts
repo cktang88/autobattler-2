@@ -44,8 +44,13 @@ function resume(id:string, level:number) {
     view.afterPose[0]();
     assert.equal(hits,0,id+' repeated its hit');
     const sight=view.bu.get(u.id).fireLines[slot];
-    // A piercing lance keeps the end of its path free beyond the hull.
-    assert.equal(sight.target,id==='plasma'?undefined:other.id,id);
+    assert.equal(sight.target,other.id,id);
+    if(id==='plasma'){
+      // No previous trunnion pose. Aim through the tall walker's torso,
+      // then continue the visible channel beyond the far armor.
+      assert.ok(sight.piercing);
+      assert.ok(Math.abs(sight.point.y-views[1].rig.height*.64)<1e-5);
+    }
     const power=geometry.getAttribute('iPower'), phase=geometry.getAttribute('iPhase');
     // A paused view continues to render for much longer than a pulse.
     for(let i=0;i<120;i++){
