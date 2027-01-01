@@ -2719,17 +2719,17 @@ export class Fx3D {
       const hue=_col.set('#82b4ff');
       for(const side of [-1,1]){
         const along=side*R(.065,.175)*scale,reach=R(.05,.127);
-        this.lightning(x-dz*side*.036,y,z+dx*side*.036,
-          x+dx*reach-dz*along,y+R(-.084,.102),z+dz*reach+dx*along,hue,.009*scale,.071,.085);
+        this.lightning(x-dx*reach-dz*side*.036,y+.05,z-dz*reach+dx*side*.036,
+          x-dz*along,y+R(-.046,.12),z+dx*along,hue,.01*scale,.071,.085);
       }
     }
     // The white arc sits at the physical contact. Its reflection and
     // the slower molten fringe sit a short distance back on the tool
     // side of the plate, so the striker cannot bury both in the target.
     const bx=x-dx*.074*scale, by=y+.048*scale, bz=z-dz*.074*scale;
-    this.add.emit(x,y,z,0,0,0,.066,.197*scale,.043,0,0,0,0,RAMPS.flash,heat*2.35);
-    this.add.emit(bx,by,bz,-dx*.24,.35,-dz*.24,.119,.38*scale,.083,0,0,0,0,
-      electric?RAMPS.emp:RAMPS.molten,heat*1.43);
+    this.add.emit(x-dx*.023,y+.014,z-dz*.023,0,0,0,.072,.23*scale,.043,0,0,0,0,RAMPS.flash,heat*2.35);
+    this.add.emit(bx,by,bz,-dx*.24,.35,-dz*.24,.119,.43*scale,.083,0,0,0,0,
+      electric?RAMPS.emp:RAMPS.molten,heat*1.62);
     this.lights.pulse(this.eye,bx,by+.098,bz,.97*scale,.12,electric?0x669bff:0xff711e,.52*heat);
     const n=this.lodN(electric ? 3 : 8);
     for(let i=0;i<n;i++){
@@ -2741,20 +2741,32 @@ export class Fx3D {
 
   /** A punch digs into metal and throws swarf across the chisel.
    * The low pulse of displaced dust travels both ways along the plate. */
-  strike(x:number, y:number, z:number, angle:number, size:number, hammer:boolean):void {
-    const scale = (hammer ? 1.15 : .76) * Math.min(1.36, .64 + size * .55);
+  strike(x:number, y:number, z:number, angle:number, size:number, hammer:boolean, steel=true):void {
+    const scale = (hammer ? 1.12 : 1) * Math.min(1.55, .53 + size * .75);
     const h = this.hdr / (1 + this.heat.at(x,z) * .08);
     const nx = Math.cos(angle), nz = Math.sin(angle);
-    const chips = this.lodN(5 + 5 * scale);
+    if(steel){
+      // The chisel itself hides the centre. Put a short incandescent
+      // edge just outside the plate and let the softer reflection reach
+      // the shoulder of the head while it starts to run back.
+      const bx=x-nx*.079*scale, by=y+(hammer?.108:.06)*scale, bz=z-nz*.079*scale;
+      this.add.emit(x-nx*.027,y+.022,z-nz*.027,0,0,0,.077,.36*scale,.055,0,0,0,0,RAMPS.flash,h*2.2);
+      this.add.emit(bx,by,bz,-nx*.28,.37,-nz*.28,.112,(hammer?.58:.51)*scale,.115,0,0,0,0,RAMPS.ignition,h*1.26);
+      this.lights.pulse(this.eye,bx,by+.09,bz,1.36*scale,.115,0xffaa63,.79*h);
+    }else if (hammer){
+      // The hammer's shock travels through the ground between a
+      // walker's feet. There is no hot metal in the empty gap.
+      this.rings.add(x,z,.035,.09,.94*scale,.23,.21*h,.18*h,.14*h);
+    }
+    const chips = steel ? this.lodN(5+7*scale) : 0;
     for (let i=0; i<chips; i++) {
-      const along = (i&1 ? -1 : 1) * R(1.5,6.5) * scale;
-      const back = R(.18,2.5) * scale;
+      const along = (i&1 ? -1 : 1) * R(2.3,6.4) * scale;
+      const back = R(.65,3.1) * scale;
       const vx = -nx*back - nz*along, vz = -nz*back + nx*along;
-      const up = R(.6,4.1)*scale;
-      this.add.emit(x,y,z,vx,up,vz,R(.08,.23),.043*scale,.007,0,2.4,-17,3,i%3 ? RAMPS.spark : RAMPS.molten,h);
+      const up = R(.9,4.1)*scale;
+      this.add.emit(x,y,z,vx,up,vz,R(.115,.24),.058*scale,.007,0,2.4,-17,3,i%3 ? RAMPS.spark : RAMPS.molten,h*1.2);
       if (this.lod > .57 && i < 2) this.debris.add(x,y,z,vx*.65,up,vz*.65,.029*scale,.17,.32);
     }
-    this.add.emit(x,y,z,0,0,0,.038,.29*scale,.05,0,0,0,10,RAMPS.ignition,h*.72);
     const n=this.lodN(2+4*scale);
     for(let i=0; i<n; i++){
       const along = R(1.2,4)*scale*(i&1 ? -1:1);
@@ -2765,16 +2777,22 @@ export class Fx3D {
   }
 
   /** melee grinding: a fountain of sparks */
-  grind(x: number, y: number, z: number, s: number, direction?:number): void {
-    const h = this.hdr, n = this.lodN(4 + Math.round(s * 4));
+  grind(x: number, y: number, z: number, s: number, direction:number, angle:number, claw=false): void {
+    const h = this.hdr/(1+this.heat.at(x,z)*.09), scale=Math.min(1.25,.49+.76*s);
+    const n = this.lodN(4 + Math.round(s * 4));
     // An abrasive wheel sheds a sheet of hot filings along its tangent.
-    const tangent = (direction ?? x * 5 + z * 3) + Math.sin(this.time * 9) * 0.19;
+    const tangent = direction + Math.sin(this.time * 9) * 0.19;
+    const dx=Math.cos(angle),dz=Math.sin(angle);
     for (let i = 0; i < n; i++) {
-      const a = tangent + R(-0.16, 0.16), v = R(2, 7);
-      this.add.emit(x, y, z, Math.cos(a) * v, R(0.4, 4.3), Math.sin(a) * v,
-        R(0.15, 0.41), 0.066, 0.012, 0, 1.8, -16, 3, i & 1 ? RAMPS.spark : RAMPS.molten, h);
+      const a = tangent + R(-0.16, 0.16), v = R(2, 6.7)*scale, back=R(.65,2.2);
+      this.add.emit(x, y, z, Math.cos(a) * v-dx*back, R(1.3, 4.7)*scale, Math.sin(a) * v-dz*back,
+        R(.13,.32), .059*scale, .009, 0, 1.8, -16, 3, i & 1 ? RAMPS.spark : RAMPS.molten, h);
     }
-    this.add.emit(x, y, z, 0, 0, 0, 0.06, 0.25 + s * 0.3, 0.1, 0, 0, 0, 0, RAMPS.flash, h * 0.7);
+    this.add.emit(x-dx*.064,y+.069,z-dz*.064,0,.22,0,.077,.415*scale,.074,0,0,0,0,RAMPS.flash,h*1.73);
+    // A drill can disappear under the lip of a glacis. Let the swarf
+    // briefly warm the surrounding steel even when it masks the point.
+    this.lights.pulse(this.eye,x-dx*.11,y+.113,z-dz*.11,.73*scale,.085,0xff9a4c,.35*h);
+    if(claw)this.add.emit(x-dx*.064,y+.043,z-dz*.064,0,.3,0,.136,.44*scale,.067,0,0,0,0,RAMPS.jam,h);
   }
 
   /** blunt impact / knockback: dust shoved out along the ground and a pale shock ring */

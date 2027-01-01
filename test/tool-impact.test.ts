@@ -1,0 +1,88 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { BoxGeometry, Matrix4, Mesh, Vector3 } from 'three';
+import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
+import { Fx3D } from '../src/client/render3d/fx3d.ts';
+import { toolPlate } from '../src/client/render3d/toolReach.ts';
+import type { Rig } from '../src/client/render3d/units-adapter.ts';
+import { MODULE_BY_ID } from '../src/shared/parts.ts';
+
+// Two independently moving shins. A strike through their open stance is
+// still legal in the simulation, but cannot shear metal at the tool tip.
+function target() {
+  const meshes=[new Mesh(new BoxGeometry(.5,1,.6)),new Mesh(new BoxGeometry(.5,1,.6))];
+  const pose=[new Matrix4().makeTranslation(2.25,.5,2),new Matrix4().makeTranslation(2.25,.5,-2)];
+  const rig={tpl:{solids:{meshes,owner:[-1,-1]}},S:5,L:7,W:7,
+    meshMatrix(i:number,out:Matrix4){out.copy(pose[i]);}} as unknown as Rig;
+  return {rig,pose};
+}
+
+test('a chisel stops on the actual working edge and cannot snap to a distant plate',()=>{
+  const {rig,pose}=target();
+  const tip=new Vector3(2.01,.31,0), axis=new Vector3(1,0,0);
+  assert.equal(toolPlate(rig,tip,axis,.72),-1);
+  assert.deepEqual(tip.toArray(),[2.01,.31,0]);
+  pose[1].makeTranslation(2.25,.5,0);
+  assert.equal(toolPlate(rig,tip,axis,.72),1);
+  assert.equal(tip.x,2);
+  // The centre clears the drive wheel. Only the wider tooth can bite.
+  pose[1].makeTranslation(2.2,.5,.36);
+  assert.equal(toolPlate(rig,tip,axis,.28),-1);
+  assert.equal(toolPlate(rig,tip,axis,.72),1);
+  assert.ok(Math.abs(tip.z-.06)<1e-6);
+});
+
+function contact(moduleId:string,steel:boolean,energy?:number,splash=false) {
+  const {rig,pose}=target();
+  const hot:number[][]=[],rings:number[][]=[],dust:number[][]=[];
+  const noop=()=>{};
+  const fx=Object.assign(Object.create(Fx3D.prototype),{
+    proj:{hdr:1},heat:{at:()=>0},lights:{pulse:noop},debris:{add:noop},
+    lod:1,time:0,lightning:noop,bolts:[],add:{emit:(...a:number[])=>hot.push(a)},
+    puff:(...a:number[])=>dust.push(a),dustPuff:noop,rings:{add:(...a:number[])=>rings.push(a)},
+  });
+  const receiver={posed:true,rig};
+  const driver={posed:true,rig:{
+    muzzleWorld:(_:number,p:Vector3)=>p.set(2.01,.31,0),
+    muzzleDir:(_:number,p:Vector3)=>p.set(1,0,0),
+  }};
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    fx,bu:new Map<number,unknown>([[0,driver],[1,receiver]]),time:1,rt:20,
+    cam:{k:80},hitBudget:10,offscreen:()=>false,unitHeight:()=>3,afterPose:[],
+    toolOrigin:{unit:0,target:splash?2:1,mount:0,moduleId},
+  });
+  const raw=energy??MODULE_BY_ID.get(moduleId)!.damage!;
+  view.handleEvent({t:'hit',moduleId,unit:1,energy:raw,damage:1,x:2,y:0},new Map());
+  assert.equal(hot.length,0);
+  // The receiver moves between the damage tick and the pressure stroke.
+  if(steel)pose[0].makeTranslation(2.25,.5,0);
+  for(const action of view.afterPose)action();
+  const marks=view.bu.get(1).damage?.marks??[];
+  const width=Math.max(0,...hot.map(a=>a[7]));
+  return {hot,rings,dust,marks,width};
+}
+
+const tools=['ram','hammer','drill','chainsaw','buzzsaw','claw','shockprod','plasmablade'];
+test('only steel contact sheds hot fragments or leaves a local wound',()=>{
+  for(const id of tools){
+    const miss=contact(id,false), hit=contact(id,true);
+    assert.equal(miss.hot.length,0,id);
+    assert.equal(miss.marks.length,0,id);
+    assert.equal(miss.rings.length,id==='hammer'?1:0,id);
+    assert.ok(hit.hot.length>0,id);
+    assert.equal(hit.marks.length,1,id);
+    assert.equal(hit.marks[0].mesh,0);
+    assert.equal(hit.marks[0].point.x,2);
+    assert.equal(contact(id,true,undefined,true).hot.length,0,id);
+  }
+});
+
+test('one heavy blow outshines a cutter and retains its energy when damage is capped',()=>{
+  const hammer=contact('hammer',true),ram=contact('ram',true);
+  assert.ok(hammer.width>ram.width);
+  assert.ok(hammer.hot.length>ram.hot.length);
+  for(const id of tools.slice(2))assert.ok(ram.width>contact(id,true).width,id);
+  assert.ok(contact('hammer',true,130).width<hammer.width);
+  assert.ok(contact('ram',true,225).width>ram.width);
+  assert.ok(contact('hammer',false).dust.length>0);
+});

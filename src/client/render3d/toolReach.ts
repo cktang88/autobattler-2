@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {toolStop} from './bore-clearance.ts';
+import {surfaceStop, toolStop} from './bore-clearance.ts';
 import type { Rig } from './units-adapter.ts';
 import type { Turret } from '../proto3d/weapons3d.ts';
 
@@ -42,7 +42,16 @@ export function fitToolStroke(attacker:Rig, mount:number, a:Point, other:Rig, b:
   // Keep a narrow Mantis spike below the curled top of a blade at
   // first contact. A saw still needs room under its larger guard.
   const spike=attacker.tpl.design.chassis==='mantis'&&!tool.spin;
-  const height = T.MathUtils.clamp(bottom+(other.S>2 ? .435 : .14),spike ? .21 : .27,.815);
+  // A giant's suspended body can be several metres above the drive.
+  // Reach for the sole instead. The hammer can kick up a ground wave
+  // between the feet, still subject to the normal trunnion stops.
+  const frame=other.tpl.design.chassis;
+  const feet=other.tpl.walks && (other.S>=4 || frame==='warlord' || frame==='scorpion');
+  // The broad glacis of a heavy tracked hull slopes away sharply. Aim
+  // at its lower lip instead of passing over it towards the turret.
+  const shelf=other.S>=4 ? .17 : other.S>2 ? .435 : .14;
+  const height = feet ? (other.S<4 || attacker.tpl.design.mounts[mount]==='hammer' ? .16 : .31) :
+    T.MathUtils.clamp(bottom+shelf,spike ? .21 : .27,.815);
   const lateral = Math.abs(z*radius-x*tool.pitch.position.z*attacker.root.scale.x*.73);
   const center = 1-T.MathUtils.smoothstep(lateral/(box.max.z*scale),.3,.475);
   const setback = bottom < .22 && !other.tpl.walks ? center*radius*(other.S>2 ? .17 : .055) : 0;
@@ -53,7 +62,8 @@ export function fitToolStroke(attacker:Rig, mount:number, a:Point, other:Rig, b:
   // The breaker and prod can fold below their running angle to meet
   // the bottom of a sloped plate. The saw guard sets a shallower stop.
   const lowStop=spike?-.54:tool.cutterDip;
-  setToolTravel(tool,attacker.root.scale.x,d-radius+setback+.03,height,base+saddle.yaw.position.y,lowStop);
+  const reach=feet && other.S===3 ? d : d-radius+setback+.03;
+  setToolTravel(tool,attacker.root.scale.x,reach,height,base+saddle.yaw.position.y,lowStop);
 }
 
 // At the first strike a sprinter is still closing with its victim. Choose
@@ -71,6 +81,27 @@ export function setToolTravel(tool:Turret,scale:number,reach:number,height:numbe
 
 
 const from = new T.Vector3(), to = new T.Vector3(), contact = new T.Vector3();
+/** Test the short working edge at full extension. A legal hit against
+ * a unit's footprint can be wholly between its legs. Only a physical
+ * contact moves the effect to the steel, never the tool or the victim. */
+export function toolPlate(victim:Rig, tip:T.Vector3, axis:T.Vector3, calibre:number) {
+  const parts=victim.tpl.solids;
+  from.copy(tip).addScaledVector(axis,-(.056+.16*calibre));
+  to.copy(tip).addScaledVector(axis,.018+.024*calibre);
+  let mesh=surfaceStop(parts,victim,from,to,true);
+  if(mesh<0){
+    // A saw rim or one corner of a chisel can graze a track even when
+    // the centre line runs clear. The short cross-cut stays on the head.
+    const span=.019+.074*calibre;
+    direction.set(-axis.z,0,axis.x).normalize();
+    from.copy(tip).addScaledVector(direction,-span);
+    to.copy(tip).addScaledVector(direction,span);
+    mesh=surfaceStop(parts,victim,from,to,true);
+  }
+  if(mesh>=0)tip.copy(to);
+  return mesh;
+}
+
 /** At peak extension both interpolated poses are available. The deck
  * estimate chooses the incline. Now stop the slide against the actual
  * first surface, including rotating tracks and raised armor. This only

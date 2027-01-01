@@ -10,7 +10,7 @@ import { BurnPatch } from './burnPatch.ts';
 import { HullDamage, HullFires } from './hullDamage.ts';
 import { PlateTarget, arrivingPlate, exposedPlate, withinStops } from './plateTarget.ts';
 import { prismFraction } from '../../shared/sim/prism.ts';
-import { fitToolStroke, seatTool } from './toolReach.ts';
+import { fitToolStroke, seatTool, toolPlate } from './toolReach.ts';
 import { flakCurtain, flakStandoff, graze, pressureWake, spall, ventGas } from './kinetic.ts';
 import { Booster } from './booster.ts';
 import { MotorApproach, TerminalRun, approachGap, motorStep, steerMotor } from './motorApproach.ts';
@@ -4536,28 +4536,35 @@ export class FieldView3D implements BattleView {
           case 'melee': {
             const vis = st.def?.visual;
             const tool = this.toolOrigin;
-            const paired = tool?.target === e.unit && tool.moduleId === e.moduleId;
-            const {x, y:z,unit:victimId} = e;
-            // Get the contact after this frame's lunge. A saw bites at its
-            // rim, even if the target's simulation centre is metres away.
-            // Collateral hits stay on their own victims.
+            // Splash has no striking edge of its own. Do not replay the
+            // primary cut in midair at the centre of each nearby unit.
+            if (!tool || tool.target!==e.unit || tool.moduleId!==e.moduleId) {
+              if(vis==='hammer')fx.dustPuff(e.x,e.y,.26+s*.17);
+              break;
+            }
+            const victimId=e.unit, damaging=e.damage>0;
             const emit = () => {
-              const tip = paired && this.posedRig(tool.unit)?.muzzleWorld(tool.mount,_v3);
-              const px = tip ? tip.x : x, py = tip ? tip.y : yh, pz = tip ? tip.z : z;
-              const angle = paired ? tool.angle : Math.atan2(tdz,tdx);
-              if (vis === 'prod' || vis === 'blade') fx.hotContact(px,py,pz,angle,s,vis === 'prod');
-              else if (vis === 'hammer' || vis === 'ram') {
-                if (paired) fx.strike(px, py, pz, angle, s, vis === 'hammer');
-                else fx.dustPuff(px, pz, .26+s*.17);
-              } else {
-                const tangent = paired ? tool.angle + (tool.mount % 2 ? 1 : -1)*Math.PI/2 : undefined;
-                fx.grind(px,py,pz,s,tangent);
-                if (vis === 'claw') fx.jamHit(px,py,pz,s*.6);
+              const attacker=this.posedRig(tool.unit), victim=this.posedRig(victimId);
+              const tip=attacker?.muzzleWorld(tool.mount,_v3), axis=attacker?.muzzleDir(tool.mount,_v3b);
+              if(!tip || !axis || !victim)return;
+              const mesh=toolPlate(victim,tip,axis,st.s);
+              if(mesh>=0 && v && damaging && victim.S>=4 && !victim.inFormation &&
+                 Math.max(victim.L,victim.W)*this.cam.k>70){
+                (v.damage??=new HullDamage()).strike(victim,{mesh,point:tip},this.rt*DT,
+                  Math.min(.34,.055+.14*s),vis==='blade');
               }
+              const px=tip.x,py=tip.y,pz=tip.z,angle=Math.atan2(axis.z,axis.x);
+              if(vis==='hammer' || vis==='ram'){
+                fx.strike(px,py,pz,angle,s,vis==='hammer',mesh>=0);
+                return;
+              }
+              if(mesh<0)return;
+              if (vis === 'prod' || vis === 'blade') fx.hotContact(px,py,pz,angle,s,vis === 'prod');
+              else fx.grind(px,py,pz,s,angle+(tool.mount%2 ? 1 : -1)*Math.PI/2,angle,vis==='claw');
             };
-            const striker = paired ? this.bu.get(tool.unit)?.rig : undefined;
-            const wrist = paired && striker?.turrets?.[tool.mount];
-            if (wrist && wrist.thrust) this.contacts.push(wrist,emit, this.cam.k < 32 ? undefined : (closing,pressing)=>{
+            const striker = this.bu.get(tool.unit)?.rig;
+            const wrist = striker?.turrets?.[tool.mount];
+            if (wrist && wrist.thrust) this.contacts.push(wrist,emit, this.cam.k < 18 ? undefined : (closing,pressing)=>{
               const attacker=this.posedRig(tool.unit), victim=this.posedRig(victimId);
               if(attacker && !attacker.inFormation && victim)seatTool(attacker,tool.mount,victim,closing,pressing);
             }, striker?.tpl.design.chassis === 'mantis');
@@ -4665,11 +4672,10 @@ export class FieldView3D implements BattleView {
             // The primary hit already emits from the moving contact tool.
             // Splash damage must not produce a second spark at hull centre.
             if (this.toolOrigin?.moduleId === e.moduleId) break;
-            if (st.def?.visual === 'blade') fx.pop(e.x,.3,e.y,r*.6,RAMPS.plasma,false);
-            else if (st.def?.visual === 'hammer' || st.def?.visual === 'ram') {
+            if (st.def?.visual === 'hammer' || st.def?.visual === 'ram') {
               fx.shockwave(e.x,e.y,r);
               fx.dustPuff(e.x,e.y,r);
-            } else fx.grind(e.x,.4,e.y,r);
+            }
             break;
           default: fx.explosion(ex, ez, r, 'fire', ey); break;
         }

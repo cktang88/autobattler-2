@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
+import { BoxGeometry, Matrix4, Mesh, Vector3 } from 'three';
 import { Battle } from '../src/shared/sim/battle.ts';
 import { FIELD_W, FIELD_H } from '../src/shared/grid.ts';
 import type { SimProjectile } from '../src/shared/sim/types.ts';
@@ -410,9 +410,15 @@ test('two cutters striking the same target throw filings from their independentl
   }
   view.handleEvent({...hit,unit:3},units);
   assert.equal(sparks.length,0);
+  // A common moving face reaches both wrists. The collateral event on
+  // unit three has no tool contact and must not throw a third shower.
+  const face=new Mesh(new BoxGeometry(1,2,3));
+  view.bu.set(2,{posed:true,rig:{S:2,tpl:{solids:{meshes:[face],owner:[-1]}},
+    meshMatrix:(_:number,out:Matrix4)=>out.makeTranslation(13.5,.7,6.5)}});
+  view.bu.get(1).rig.muzzleDir=(_:number,p:Vector3)=>p.set(1,0,0);
   view.bu.get(1).rig.muzzleWorld=(mount:number,p:Vector3)=>p.set(13,.7,6+mount);
   for(const draw of view.afterPose)draw();
-  assert.deepEqual(sparks.map(p=>p.slice(0,3)),[[13,.7,6],[13,.7,7],[16,1.5,9]]);
+  assert.deepEqual(sparks.map(p=>p.slice(0,3)),[[13,.7,6],[13,.7,7]]);
   assert.ok(sparks[0][4] < 0 && sparks[1][4] > 0);
 });
 
