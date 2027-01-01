@@ -778,7 +778,7 @@ export class FieldView3D implements BattleView {
   /** where the beam / arc that just struck a unit came from, and the last blast (this event batch): hits the sim reports
    *  at a unit's centre (beams, arcs, splash) are moved out to the side facing them */
   private shotFrom = new Map<number, { x: number; y: number; moduleId:string }>();
-  private lastBlast: { x: number; y: number; r: number; moduleId:string } | null = null;
+  private lastBlast: { x: number; y: number; r: number; moduleId:string; roof?:Impact } | null = null;
   /** Last discharge spin and time per rotary mount for tracers and residual heat. */
   private spin = new Map<number, { k: number; t: number }>();
   /** where cluster shells just burst (their bomblets are drawn as bomblets) */
@@ -1490,7 +1490,10 @@ export class FieldView3D implements BattleView {
       if (e.t !== 'death') { this.handleEvent(e, byId); return; }
       const v = this.bu.get(e.unit);
       if (!v) return;
-      if (!e.flying) this.toWreck(e.unit, v.rig, e.x, e.y, byId.get(e.unit)?.angle ?? 0, e.wreck, e.kind, true);
+      // A skipped blast has no surviving surface sample. Restore its
+      // wreck without inventing a bomb crater under the hull.
+      if (!e.flying) this.toWreck(e.unit, v.rig, e.x, e.y, byId.get(e.unit)?.angle ?? 0, e.wreck, e.kind,
+        true,0,undefined,MODULE_BY_ID.get(e.moduleId)?.category==='bomb');
       else { this.layer.release(v.rig); this.bu.delete(e.unit); }
     });
     if (events.length || this.closing?.size) {
@@ -1498,13 +1501,27 @@ export class FieldView3D implements BattleView {
       if(this.closing?.size)this.finishMotors(byId);
       // A blast is queued before its matching hit. Index the release first
       // so even a one-tick strike has the correct approach and tube.
+      let storeLoss=false, shields:Map<number,number[]>|undefined;
       for(const e of events)if(e.t==='hit'){
         if(e.round && !this.projRec.has(e.round.id))
           (this.incoming??=new Map()).set(e.round.id,e.round);
         if(e.shieldHit && e.splashRound!==undefined){
           const drop=this.projRec.get(e.splashRound)?.drop;
           if(drop)(drop.intercepted??=[]).push(e.unit);
+          else if(MODULE_BY_ID.get(e.moduleId)?.category==='bomb'){
+            // Seek or cut on the impact tick, with no flight record.
+            const ids=shields?.get(e.splashRound);
+            if(ids)ids.push(e.unit);
+            else (shields??=new Map()).set(e.splashRound,[e.unit]);
+          }
         }
+      }else if(e.t==='death' && MODULE_BY_ID.get(e.moduleId)?.category==='bomb')storeLoss=true;
+      // All cells arrive on the same tick. Resolve their individual
+      // columns before a lethal one can retire the victim's live rig.
+      if(storeLoss || shields)for(const e of events){
+        if(e.t!=='explode'||e.splashRound===undefined||MODULE_BY_ID.get(e.moduleId)?.category!=='bomb')continue;
+        const hit=this.landedStore(e,byId,shields?.get(e.splashRound));
+        if(hit)(this.detonations??=new Map()).set(e.splashRound,hit);
       }
       const sharedLosses = sharedBlastLosses(events);
       let dispenser:DispenserWave|undefined;
@@ -3910,12 +3927,19 @@ export class FieldView3D implements BattleView {
     return true;
   }
 
+  private landedStore(e:Extract<BattleEvent,{t:'explode'}>,byId:Map<number,SimUnit>,intercepted?:number[]){
+    const rec=e.splashRound===undefined ? undefined : this.projRec.get(e.splashRound);
+    return this.dropPoint(e.x,e.y,byId,rec?.side,true,rec?.drop?.intercepted??intercepted);
+  }
+
   private dropPoint(x:number,z:number,byId:Map<number,SimUnit>,side:Side|undefined,landed:boolean,intercepted?:number[]):Impact|null {
     let best:Impact|null=null;
     for(const u of byId.values()){
       if(u.side===side || u.flying || u.cloaked || (!landed && !u.alive))continue;
       const rig=this.posedRig(u.id);
-      if(!rig || rig.inFormation)continue;
+      // Distant formations still have a complete live pose. Sample it
+      // once at impact so zooming in later never reveals a false crater.
+      if(!rig || (!landed && rig.inFormation))continue;
       const c=rig.root.position, reach=Math.max(rig.W,rig.L)+.5;
       if(Math.abs(c.x-x)>reach || Math.abs(c.z-z)>reach)continue;
       const hit=dropSurface(rig,x,z,u.shield>0 || u.auraShield>0 || !!intercepted?.includes(u.id));
@@ -5217,10 +5241,11 @@ export class FieldView3D implements BattleView {
         const motor = motorCharge(st.def,e.radius);
         const air = !!e.air || !!(st.def?.targetsAir && !st.def.targetsGround);
         const sky = air ? direct ?? this.airBurstAt(e.x, e.y, e.radius, e.moduleId, byId) : null;
-        const falling = e.splashRound !== undefined ? this.projRec.get(e.splashRound) : undefined;
-        const imp = st.fam === 'bomb' ? this.dropPoint(e.x, e.y, byId, falling?.side, true, falling?.drop?.intercepted)
+        const imp = st.fam === 'bomb' ? (e.splashRound!==undefined ? this.detonations?.get(e.splashRound) : undefined)
+            ?? this.landedStore(e,byId)
           : direct ?? (!sky && !motor && !cargo && st.fam !== 'flak' && EXPLOSIVE.has(st.fam)
             ? this.impactFor(e.x, e.y, e.moduleId, byId, -1, e.splashRound) : null);
+        if(st.fam==='bomb' && imp)this.lastBlast.roof=imp;
         const surface = imp ?? roof;
         if (surface && e.splashRound !== undefined) (this.detonations ??= new Map()).set(e.splashRound, surface);
         const pad = e.radius + 4;
@@ -5264,7 +5289,7 @@ export class FieldView3D implements BattleView {
         // the roof it came down on), not on the ground at the sim's burst point inside / under the model: the warhead's
         // blast on the plate and the fireball around it. (The cargo shell of a cluster round splits in the air.)
         let ex = e.x, ez = e.y, ey = 0;
-        if (st.fam==='bomb' && st.def && (st.def.stun || st.def.pellets)) {
+        if (st.fam==='bomb' && st.def) {
           gravityImpact(fx,e,st.def,r,plateCharge(st.energy,st.blast),imp,drop);
           break;
         }
@@ -5340,7 +5365,7 @@ export class FieldView3D implements BattleView {
         switch (st.fam) {
           case 'mg': case 'hmg': case 'gatling': case 'ac': case 'twinmg': case 'shotgun': case 'sniper':
             fx.pop(ex, imp?.y??ey, ez, r * 0.8); break; // autocannon HE round: a sharp little pop
-          case 'mortar': case 'howitzer': case 'bomb':
+          case 'mortar': case 'howitzer':
             fx.explosion(ex, ez, r, 'fire', ey); if (!ey) fx.dirtGeyser(e.x, e.y, r * 0.7); break;
           case 'firebomb': fx.pop(ex, ey, ez, r * 0.8, RAMPS.ember); break; // the burning patch ('fireField') follows
           case 'flak': { const at = this.airBurstAt(e.x, e.y, e.radius, e.moduleId, byId); fx.flakBurst(at.x, at.y, at.z, r, (st.def?.caliber ?? 0.5) >= 0.8); break; }
@@ -5377,6 +5402,10 @@ export class FieldView3D implements BattleView {
           (this.opticalBodies??=new WeakMap()).set(v.rig,e.unit);
         // A different weapon can finish the target during the same batch.
         const breach=e.kind==='energy' && v?.opticalAt===this.time && v.breach?.moduleId===e.moduleId ? v.breach : undefined;
+        // The struck deck owns its cook-off, including delayed stages.
+        // A splash casualty beside the column still has its own wreck.
+        const roof=this.lastBlast?.roof?.unit===e.unit && this.lastBlast.moduleId===e.moduleId
+          ? this.lastBlast.roof : undefined;
         const charge=vis && v?.posed && !e.flying && sz>=3 ? hullCharge(v.rig) : undefined;
         // aircraft not blown to bits catch fire and fall out of the sky (syncFallers flies them down)
         if (e.flying && v && lv < 3 && vis && v.posed) {
@@ -5385,7 +5414,7 @@ export class FieldView3D implements BattleView {
           break;
         }
         if (vis) {
-          const y = e.flying ? (v ? flyHeight(v.rig.S, v.rig.jet) + 0.2 + v.rig.midY + (du?.flightLift??0) : 1) : 0;
+          const y = e.flying ? (v ? flyHeight(v.rig.S, v.rig.jet) + 0.2 + v.rig.midY + (du?.flightLift??0) : 1) : roof?.y??0;
           // the blast grows with the destruction: a perforated hull just coughs fire, a vaporised one goes up whole
           const severed=e.moduleId==='annihilator' && !!v;
           if (severed) {
@@ -5397,14 +5426,15 @@ export class FieldView3D implements BattleView {
           }
           // The shell already lit the ground. Vent the individual hulls
           // without a second light pool or a chain of delayed cook-offs.
-          const at=charge?.point;
+          const at=charge?.point??roof;
           if (sharedBlast) fx.pop(at?.x??e.x, at?.y??y+.16*sz, at?.z??e.y, .28 + .17 * sz + .055 * lv, RAMPS.fire, false);
           else if (lv>0) {
             // A vaporized rig returns to the pool. Its magazine flash
             // must keep the final position even if another unit spawns.
             const body=lv<3 ? v?.rig : undefined;
-            const deck=charge && (()=>body ? charge.pose(body) : charge.point);
-            fx.bigExplosion(e.x,e.y,e.flying ? Math.max(1,sz*.8) : sz+(lv-1)*.6,y,paint,e.flying,deck);
+            const site=charge??roof?.plate;
+            const deck=site && (()=>body ? site.pose(body) : site.point);
+            fx.bigExplosion(e.x,e.y,e.flying ? Math.max(1,sz*.8) : sz+(lv-1)*.6,y,paint,e.flying||!!roof,deck);
           }
           // A perforated walker vents through the entry wound. Never
           // detonate the same optical hit at the road below its feet.
@@ -5414,17 +5444,20 @@ export class FieldView3D implements BattleView {
               const radius=lv===0 ? .45+sz*.4 : .5+sz*.45;
               const entry=at && {y:at.y,nx:0,nz:0,top:false,internal:true};
               fx.explosion(at?.x??e.x,at?.z??e.y,radius,e.kind==='energy'?'plasma':'fire',y,
-                lv===0 && e.kind!=='kinetic',lv===0 ? .7 : .6,lv===0 ? paint : undefined,e.flying,entry);
+                lv===0 && e.kind!=='kinetic',lv===0 ? .7 : .6,lv===0 ? paint : undefined,e.flying||!!roof,entry);
             }
           }
-          if (lv === 3) { fx.dirtGeyser(e.x, e.y, 0.6 + sz * 0.4); fx.trauma = Math.min(1, fx.trauma + 0.1 + sz * 0.04); }
+          if (lv === 3) {
+            if(!roof)fx.dirtGeyser(e.x,e.y,.6+sz*.4);
+            fx.trauma = Math.min(1, fx.trauma + 0.1 + sz * 0.04);
+          }
         }
         // blown apart: torn scrap all around (aircraft rain theirs onto the ground below)
         if (lv >= 2) {
           const r0 = v?.rig.radius ?? 0.3 + sz * 0.3;
           fx.scatter(e.x, e.y, e.flying ? 1.2 : 0.2, Math.round((lv === 3 ? 10 : 5) + sz * (lv === 3 ? 5 : 2.5)), r0 * (lv === 3 ? 3.2 : 2) + 0.4, 0.14 + sz * 0.07, e.kind === 'energy' ? 0.5 : 0, paint);
         }
-        if (v && !e.flying) this.toWreck(e.unit, v.rig, e.x, e.y, byId.get(e.unit)?.angle ?? 0, lv, e.kind,false,0,charge);
+        if (v && !e.flying) this.toWreck(e.unit, v.rig, e.x, e.y, byId.get(e.unit)?.angle ?? 0, lv, e.kind,false,0,charge,!!roof);
         else if (v) { this.layer.release(v.rig); this.bu.delete(e.unit); }
         break;
       }
@@ -5457,7 +5490,7 @@ export class FieldView3D implements BattleView {
 
   /** The final shot determines which side collapses and where the wreck burns.
    *  A seek restores the settled, cooled pose without replaying the blast. */
-  private toWreck(id: number, rig: Rig, x: number, y: number, angle: number, lv: WreckLevel, kind: DeathKind, catchUp = false, nose = 0, charge?:ArmorSocket): void {
+  private toWreck(id: number, rig: Rig, x: number, y: number, angle: number, lv: WreckLevel, kind: DeathKind, catchUp = false, nose = 0, charge?:ArmorSocket, roof=false): void {
     const incoming = this.bu.get(id)?.strikeAngle;
     this.bu.delete(id);
     const S = rig.S;
@@ -5467,7 +5500,7 @@ export class FieldView3D implements BattleView {
     const smoke = catchUp ? 0 : (14 + S * 5) * (lv === 3 || kind === 'kinetic' ? 0.5 : kind === 'fire' ? 1.4 : 1);
     if (lv === 3) {
       this.layer.release(rig);
-      this.fx.scorchMark(x, y, 0.3 + rig.radius * 0.75);
+      if(!roof)this.fx.scorchMark(x, y, 0.3 + rig.radius * 0.75);
       this.wrecks.push({ rig: null, x, z: y, smoke, S, fire: 0, seed: 0, hx, hz, deck: 0.1, lv, smoke0: smoke, ang: angle, born: this.rt * DT });
       return;
     }
@@ -5476,7 +5509,7 @@ export class FieldView3D implements BattleView {
     const deck = charge ? Math.max(.1,charge.pose(rig).y) : wreckDeck(rig);
     // A pinhole in an elevated hull cannot ignite the road. An
     // aircraft's eventual ground impact is a separate explosive wreck.
-    if (kind!=='energy' || lv!==0 || S<3)
+    if (!roof && (kind!=='energy' || lv!==0 || S<3))
       this.fx.scorchMark(damage.x, damage.z, Math.max(.18, damage.radius * 1.9));
     this.wrecks.push({ rig, x, z: y, smoke, S, fire, damage, charge, seed: damage.seed, hx, hz, deck, lv, smoke0: smoke, ang: angle, born: this.rt * DT });
   }

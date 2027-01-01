@@ -4,7 +4,7 @@ import type { ModuleDef } from '../../shared/types.ts';
 import { RAMPS, type Fx3D } from './fx3d.ts';
 
 type Burst = Extract<BattleEvent,{ t:'explode' }>;
-type Point = { x:number; y:number; z:number };
+type Contact = { x:number; y:number; z:number; nx:number; nz:number; top:boolean };
 export type DropCue = 'lead' | 'edge' | 'inside';
 
 /** The fixed fall time brings all of a dispenser's charges down together.
@@ -45,9 +45,21 @@ const tau = Math.PI*2;
 /** Electric stores and small dispersed charges. Single iron bombs use the
  * ordinary full-yield HE explosion. The field boundary is always measured
  * at the simulated centre, even on a shoulder high above the road. */
-export function gravityImpact(fx:Fx3D,e:Burst,def:ModuleDef,r:number,charge:number,plate:Point|null,cue?:DropCue) {
+export function gravityImpact(fx:Fx3D,e:Burst,def:ModuleDef,r:number,charge:number,plate:Contact|null,cue?:DropCue) {
   const electric=!!def.stun, cluster=!!def.pellets, marked=cue!=='inside';
   const x=plate?.x??e.x, y=plate?.y??.1, z=plate?.z??e.y;
+  if(!electric && !cluster){
+    // Contact, not a height threshold, separates a low roof or depleted
+    // shield from soil. Keep the full blast and its gameplay footprint.
+    if(plate)fx.warheadHit(x,y,z,plate.nx,plate.nz,charge,'he',true);
+    fx.aoeRing(e.x,0,e.y,e.radius);
+    if(plate)fx.explosion(x,z,r,'fire',Math.max(0,y-.1),true,1,undefined,true,plate);
+    else{
+      fx.explosion(x,z,r);
+      fx.dirtGeyser(x,z,r*.7);
+    }
+    return;
+  }
   const {add,alpha,fire,windX,windZ,spill,lights,heat,lodN}=fx.emitters;
   const h=fx.hdr/(1+.39*heat.at(x,z));
   heat.add(x,z,cluster ? .45 : .9);
