@@ -78,11 +78,11 @@ export const skinFragment = `
     diffuseColor.rgb *= mix(1.,value,nearGround);
     if (frozen) {
       float crust = nearGround * (.31+.63*polish);
-      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.29,.39,.52)*exposure*(.91+chip.g*.38),crust*.69);
+      diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.35,.386,.415)*exposure*(.91+chip.g*.38),crust*.59);
       slope *= 1.-crust*.58;
       glossPatch += crust*.1;
     } else if (grassland) {
-      float soil = nearGround * smoothstep(.46,.97,polish+chip.a*.45);
+      float soil = nearGround * smoothstep(.46,.97,polish+chip.a*.45) * (1.-.43*crest);
       vec3 loam = vec3(.132,.088,.046) * exposure * value * (1.+tone);
       diffuseColor.rgb = mix(diffuseColor.rgb,loam,.76*soil);
     } else if (isDeck>.5) {

@@ -214,7 +214,7 @@ const theatre = {
   bastion: [0x45505c,0x71838b,0x324851],
   plains: [0x483727,0x899448,0x223e33],
   basin: [0x673a2c,0xb98756,0x50332e],
-  steppe: [0x354257,0xb6ced5,0x456878]
+  steppe: [0x596267,0xc4ccc9,0x61727b]
 };
 const reliefCache = new Map<Biome, THREE.Uniform<THREE.Texture>>();
 
@@ -280,11 +280,14 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
     sh.uniforms.strataColors={value:theatre[biome].map(c=>new THREE.Color(c))};
     sh.uniforms.scanMean = { value: new THREE.Vector3(...scans[biome]) };
     sh.uniforms.scanScale = { value: biome === 'bastion' ? 0.73 : 1 };
-    const varyings = 'varying vec2 vGP; varying vec3 vEast;';
+    const varyings = 'varying vec2 vGP, vGrade; varying vec3 vEast;';
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + varyings)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vGP = position.xz * vec2(1.0, -1.0);
+        // The terrain turns with the key when the player changes sides.
+        // Sample the grade before applying aggregate and normal maps.
+        vGrade = vec2(position.y, dot(normal.xz, vec2(.577, -.817)));
         vEast = normalize(modelViewMatrix[0].xyz);`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
@@ -322,13 +325,26 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         vec2 fieldUV=vGP/96.0+.5;
         vec3 strata=texture2D(fieldMask,fieldUV).rgb;
         vec3 cover=textureLod(fieldMask,fieldUV*.85+vec2(cloudDrift,.42),6.).rgb;
-        float sunBreak=smoothstep(.22,.71,cover.r*.64+cover.b*.5);
-        float exposure=clamp(strata.g*2.0,.23,1.78);
-        float rubble=smoothstep(.29,.82,strata.r+tone*.32);
-        float wet=smoothstep(.48,.88,strata.b+tone*.24);
+        float sunBreak=smoothstep(.16,.88,cover.r*.64+cover.b*.5);
+        float exposure=clamp(strata.g*2.0,.4,1.56);
+        float tactical=smoothstep(16.,58.,cameraPosition.y);
+        float crest=smoothstep(0.,.67,vGrade.x);
+        float rake=clamp(14.*vGrade.y,-1.,1.);
+        float rubble=smoothstep(.18,.92,strata.r+tone*.32);
+        float wet=smoothstep(.44,.85,strata.b-tone*.24);
+        float isDeck=step(scanScale,.8);
+        if(frozen) {
+          // Accumulated snow bridges the fissures in the slate. Wind
+          // strips the exposed shoulders, leaving broad connected drifts.
+          rubble=clamp(.075+.52*rubble+.35*crest+.11*rake,0.,1.);
+          exposure=mix(exposure,1.,.22+.26*tactical);
+          wet*=.72;
+        } else if(grassland) {
+          wet*=1.-.88*crest;
+          rubble=clamp(.83*rubble+.08+.08*crest,0.,1.);
+        }
         vec3 deposit=mix(strataColors[1],strataColors[0],rubble);
         vec3 surface=diffuseColor.rgb;
-        float isDeck=step(scanScale,.8);
         if(isDeck>.5) {
           // Break up the gunnery range markings with wet shale, eroded
           // road shoulders and sunken paired conduits behind each seawall.
@@ -348,14 +364,22 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
           float glass=1.-smoothstep(.046,.046+aa,abs(rail-.27));
           totalEmissiveRadiance+=vec3(.37,.086,.021)*slots*glass;
         } else {
-          surface=mix(surface,deposit*(.7+tone),.25+.58*rubble);
+          float overburden=frozen ? .64+.15*rubble : .25+.58*rubble;
+          surface=mix(surface,deposit*(.7+tone),overburden);
         }
-        surface=mix(surface,strataColors[2]*(.6+tone*.75),wet*.62);
-        surface*=mix(vec3(1.16,1.10,1.0),vec3(.51,.61,.74),sunBreak);
+        surface=mix(surface,strataColors[2]*(.6+tone*.75),wet*(frozen ? .39 : .62));
+        // Read the long sweep of the ground even from a high camera.
+        // Fine material stays cool in the wash. Coarser dry grains on
+        // the shoulders pick up the low sun and scatter warm light.
+        if(isDeck<.5) {
+          vec3 coarse = frozen ? vec3(1.15,1.07,.98) : vec3(1.4,1.28,1.13);
+          surface*=mix(vec3(.78,.83,.89),coarse,crest);
+          surface*=1.+rake*vec3(.34,.27,.19);
+        }
+        surface*=mix(vec3(1.15,1.10,1.0),vec3(.61,.71,.82),sunBreak);
         // Preserve the bright snowfield and the shadow under each vehicle.
         // Compress mid-tone pavement under the tactical camera, where
         // fracture detail can otherwise read as individual scout hulls.
-        float tactical=smoothstep(16.,58.,cameraPosition.y);
         float groundLuma=dot(surface,vec3(.2126,.7152,.0722));
         float shade=(1.-smoothstep(.14,.31,groundLuma))*(.11+.19*tactical);
         surface=mix(surface,vec3(groundLuma),.17*tactical)*(1.-shade);
@@ -364,20 +388,25 @@ export function applyRelief(m: THREE.MeshStandardMaterial, biome: Biome): void {
         ${skinFragment}
         ${lights?rangeLightFragment:''}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        roughnessFactor = clamp(roughnessFactor - 0.12 + tone * 0.52 - wet*.48 - glossPatch, 0.24, 1.0);`)
+        // Dark wind-scoured basalt is still rough and dry. Only liquid
+        // films and exposed ice make a sharp reflection.
+        float moisture=wet*skinParams.z;
+        float grain=roughnessFactor-.09+tone*.38;
+        float dryFloor=isDeck>.5 ? .31 : (frozen ? .47 : grassland ? .43 : .77);
+        roughnessFactor = clamp(grain-moisture*.39-glossPatch,dryFloor,1.0);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         normal = normalize(normal + (vEast * slope.x + cross(normal, vEast) * slope.y) * 1.28);`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-        if (isDeck>.5) {
+        {
           // Grazing sunlight can blow out an entire puddle. Roll off only
           // the direct glint before the terrain cache or display transform,
           // preserving its hue, sky reflection, diffuse light and markings.
           vec3 glint = reflectedLight.directSpecular;
           float peak = max(glint.r, max(glint.g, glint.b));
-          reflectedLight.directSpecular /= 1. + 3.5 * peak;
+          reflectedLight.directSpecular /= 1. + mix(2.4,3.5,isDeck) * peak;
         }`);
   };
-  m.customProgramCacheKey = () => lights?'groundStrata6Bastion':'groundStrata6';
+  m.customProgramCacheKey = () => lights?'groundStrata7Bastion':'groundStrata7';
 }
 
 export function rockGeometry(seed: number, flat: number): THREE.BufferGeometry {
