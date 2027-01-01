@@ -2626,6 +2626,14 @@ export class FieldView3D implements BattleView {
     return motorStep(st.def?.projectileSpeed??16,dt*clamp(this.tickRate*DT,.5,4));
   }
 
+  /** A high camera can lose the road while the roof or aircraft fills
+   * the frame. Test a posed victim at the middle of its vertical extent. */
+  private victimOutside(x: number, z: number, rig?: Rig) {
+    if (!rig) return this.offscreen(x, z, 6);
+    const p = rig.root.position, half = rig.height * .5;
+    return this.offscreen(p.x, p.z, Math.max(6, half, rig.radius), p.y + half);
+  }
+
   /** The horizontal simulation can finish before an AA missile clears
    * its tube, or a follow-up rocket can still be outside a failed field.
    * Carry just the visual burst and its matched hit to the same surface. */
@@ -2639,7 +2647,7 @@ export class FieldView3D implements BattleView {
     const st=rec?.st??poweredStyle(e.moduleId,e.energy), kind=st.def?.projectile;
     if(kind!=='rocket' && kind!=='missile')return false;
     const rig=this.posedRig(e.unit), u=byId.get(e.unit);
-    if(!rig || !u?.alive || u.cloaked || this.offscreen(u.x,u.y,6))return false;
+    if(!rig || !u?.alive || u.cloaked || this.victimOutside(u.x,u.y,rig))return false;
     const round=e.t==='hit' ? e.round : this.incoming?.get(id);
     const motor=rec?.motor;
     let length:number, diameter:number, cleared:number;
@@ -3585,7 +3593,7 @@ export class FieldView3D implements BattleView {
         this.toWreck(-1, rig, f.x, f.z, f.yaw, lv, 'explosive', false, f.heli ? 0 : -0.22);
         continue;
       }
-      if (this.offscreen(f.x, f.z, rig.radius + 4)) continue;
+      if (this.offscreen(f.x, f.z, rig.radius + 4, f.y + rig.midY)) continue;
       rig.root.position.set(f.x, f.y, f.z);
       rig.root.rotation.set(f.roll, -f.yaw, f.pitch);
       if (rig.tpl.fanStep) rig.driveDucts(this.time, dt, f.t);
@@ -4775,15 +4783,30 @@ export class FieldView3D implements BattleView {
         const roof = cargo ? this.impactFor(e.x, e.y, e.moduleId, byId,-1,e.splashRound) : null;
         if (cargo) this.clusterPts.push({ x:e.x, y:e.y, t:this.time, h:roof ? roof.y : .58+.25*r,
           ex:roof?.x ?? e.x, ez:roof?.z ?? e.y });
-        if (this.offscreen(e.x, e.y, e.radius + 4)) { fx.trauma = Math.min(1, fx.trauma + 0.02); break; }
-        if (motorCharge(st.def)) {
+        // A close lens on a walker roof can exclude the entire ground
+        // footprint. Resolve the contact before spending or culling its FX.
+        const motor = motorCharge(st.def);
+        const air = !!e.air || !!(st.def?.targetsAir && !st.def.targetsGround);
+        const sky = air ? direct ?? this.airBurstAt(e.x, e.y, e.radius, e.moduleId, byId) : null;
+        const falling = e.splashRound !== undefined ? this.projRec.get(e.splashRound) : undefined;
+        const imp = st.fam === 'bomb' ? this.dropPoint(e.x, e.y, byId, falling?.side, true, falling?.drop?.intercepted)
+          : direct ?? (!sky && !motor && !cargo && st.fam !== 'flak' && EXPLOSIVE.has(st.fam)
+            ? this.impactFor(e.x, e.y, e.moduleId, byId, -1, e.splashRound) : null);
+        const surface = imp ?? roof;
+        if (surface && e.splashRound !== undefined) (this.detonations ??= new Map()).set(e.splashRound, surface);
+        const pad = e.radius + 4;
+        const x = surface?.x ?? (!motor && sky ? sky.x : e.x);
+        const y = surface?.y ?? sky?.y ?? 0;
+        const z = surface?.z ?? (!motor && sky ? sky.z : e.y);
+        if (this.offscreen(x, z, pad, y) && (!surface || air || this.offscreen(e.x, e.y, pad))) {
+          fx.trauma = Math.min(1, fx.trauma + .02);
+          break;
+        }
+        if (motor) {
           // One detonation per casing. A near miss has no entry face,
           // even if its splash also struck a nearby aircraft.
           const stock = styleOf(e.moduleId);
-          const air = !!e.air || !!(st.def?.targetsAir && !st.def.targetsGround);
           const size = burstRadius(e.radius, stock.blast) * payloadScale(st.energy, stock.energy) * (air ? .8 : 1);
-          const x = direct?.x ?? e.x, z = direct?.z ?? e.y;
-          const y = direct?.y ?? (air ? this.airBurstAt(e.x, e.y, e.radius, e.moduleId, byId).y : 0);
           const face = e.shieldHit ? undefined : direct ?? undefined;
           fx.explosion(x, z, size, 'fire', Math.max(0, y - .1 - .3 * size), !air, air ? .7 : 1, undefined,
             air || y > Math.max(.62, size), face);
@@ -4797,8 +4820,8 @@ export class FieldView3D implements BattleView {
         // an air burst (a round fired at aircraft: a flak shell's proximity burst, an AA missile striking a flyer) goes
         // off at the aircraft's altitude on the hull it caught, and nothing of it reaches the ground: no damage ring,
         // scorch, dust or shock ring under it
-        if (e.air || (st.def?.targetsAir && !st.def.targetsGround)) {
-          const at = direct ?? this.airBurstAt(e.x, e.y, e.radius, e.moduleId, byId);
+        if (sky) {
+          const at = sky;
           if (e.moduleId==='skyfortress') {
             const stock=styleOf(e.moduleId);
             flakCurtain(fx,at.x,at.y,at.z,burstRadius(e.radius,stock.blast)*payloadScale(st.energy,stock.energy));
@@ -4812,10 +4835,6 @@ export class FieldView3D implements BattleView {
         // the roof it came down on), not on the ground at the sim's burst point inside / under the model: the warhead's
         // blast on the plate and the fireball around it. (The cargo shell of a cluster round splits in the air.)
         let ex = e.x, ez = e.y, ey = 0;
-        const falling=e.splashRound!==undefined ? this.projRec.get(e.splashRound) : undefined;
-        const imp = st.fam==='bomb' ? this.dropPoint(e.x,e.y,byId,falling?.side,true,falling?.drop?.intercepted)
-          : direct ?? (EXPLOSIVE.has(st.fam) && st.fam !== 'flak' && !cargo ? this.impactFor(e.x,e.y,e.moduleId,byId,-1,e.splashRound) : null);
-        if((imp || roof) && e.splashRound!==undefined)(this.detonations??=new Map()).set(e.splashRound,imp??roof!);
         if (st.fam==='bomb' && st.def && (st.def.stun || st.def.pellets)) {
           gravityImpact(fx,e,st.def,r,plateCharge(st.energy,st.blast),imp,drop);
           break;
@@ -4901,7 +4920,7 @@ export class FieldView3D implements BattleView {
       }
       case 'death': {
         const v = this.bu.get(e.unit);
-        const vis = !this.offscreen(e.x, e.y, 6);
+        const vis = !this.victimOutside(e.x, e.y, v?.posed ? v.rig : undefined);
         const lv = e.wreck, sz = e.size;
         // the hull's team paint: its debris and scrap show it
         const du = byId.get(e.unit);
