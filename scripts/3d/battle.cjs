@@ -14,6 +14,12 @@
 // For normal matches, PREROLL=40 carries two seconds of motion, trails,
 // ripples and smoke into the first saved frame. VIEWS=1,2.15,11,director
 // selects the camera takes. SUBFRAMES=3 records each tick at 60 Hz.
+// DPR changes capture resolution without changing the CSS camera span.
+// For a low Action Cam pass, set VIEWS=director WIDTH=1024 DPR=1.125
+// QUALITY=1 PREROLL=141 TICK=501 SUBFRAMES=3 FRAMES=140.
+// SURVEY=lenses TICK=290 PREROLL=16 records the four-map camera study
+// for the given map. SURVEY=lanes TICK=210 PREROLL=11 FRAMES=220
+// VIEWS=2.15 checks projectile and beam paths against its terrain.
 // ARMIES='riot*5/buzzsaw*5' selects opposing lineups of named starter
 // blocks. Commas combine fits, e.g. 'riot*2,skywall/nightfall*2'.
 // WIDTH, QUALITY (0–3) and FOCUS=x,y override the normal match defaults.
@@ -35,6 +41,8 @@ async function main() {
   const tick = torchbug ? 4 : Number(process.env.TICK ?? status?.start ?? (formation ? 265 : 350));
   if (![frames, seed, tick].every(Number.isSafeInteger) || frames < 1 || tick < 0) throw Error('Invalid frame count, seed or tick');
   const standard = !giants && !formation && !torchbug && !status;
+  const survey = process.env.SURVEY;
+  if(survey && (!standard || !['lenses','lanes'].includes(survey)))throw Error('Use SURVEY=lenses or lanes with a map');
   const armies = process.env.ARMIES?.split('/');
   if (armies && (!standard || armies.length !== 2)) throw Error('ARMIES needs two lineups in a normal battle');
   const width = torchbug ? 960 : standard || status ? Number(process.env.WIDTH || (status ? 832 : 1280)) : giants ? 800 : 640;
@@ -48,14 +56,16 @@ async function main() {
       (focus && (focus.length!==2 || !focus.every(Number.isFinite))) ||
       views.some(v=>v!=='director' && (!Number.isFinite(v) || v<=0))) throw Error('Invalid camera or replay settings');
   const src = buildSync({
-    entryPoints: [path.join(__dirname, giants ? 'giants-scene.js' : 'battle-scene.js')], bundle: true, format: 'esm', write: false,
+    entryPoints: [path.join(__dirname, giants ? 'giants-scene.js' : survey ? 'field-study.js' : 'battle-scene.js')], bundle: true, format: 'esm', write: false,
   }).outputFiles[0].text;
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM,
     args: process.env.MESA ? ['--use-gl=angle', '--use-angle=gl-egl', '--ignore-gpu-blocklist'] : [],
   });
   try {
-    const page = await browser.newPage({ viewport: { width, height: Math.round(width*9/16) } });
+    const dpr=Number(process.env.DPR ?? 1);
+    if(!(dpr>0 && dpr<=2))throw Error('Expected 0 < DPR <= 2');
+    const page = await browser.newPage({ viewport: { width, height: Math.round(width*9/16) }, deviceScaleFactor:dpr });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
@@ -90,14 +100,33 @@ async function main() {
       }
       return;
     }
-    const units = await page.evaluate(args => window.prepare(...args), [map, seed, tick, formation, {preroll, quality, focus, armies, torchbug, status}]);
+    const units = await page.evaluate(args => window.prepare(...args), [map, seed, tick, formation, {preroll, quality, focus, armies, torchbug, status, survey}]);
     await page.waitForFunction(() => window.ready(), null, { timeout: 180000 });
     await page.waitForLoadState('networkidle');
     fs.mkdirSync(out, { recursive: true });
     const results = [];
+    if(survey==='lenses'){
+      for(const name of await page.evaluate(()=>window.studyLenses())) {
+        const {stats,data}=await page.evaluate(args=>window.recordLens(...args),[name,preroll]);
+        if(errors.length)throw Error(errors.join('\n'));
+        fs.writeFileSync(path.join(out,name+'.jpg'),Buffer.from(data.split(',')[1],'base64'));
+        results.push({name,...stats});
+        console.log(name,stats.tick,stats.camera);
+      }
+      fs.writeFileSync(path.join(out,'stats.json'),JSON.stringify({map,seed,units,width,dpr,quality,preroll,results},null,2));
+      return;
+    }
     const sub = formation ? 1 : Number(process.env.SUBFRAMES || (torchbug ? 2 : 1));
     if (!Number.isInteger(sub) || sub < 1 || sub > 12) throw Error('Expected 1..12 subframes');
     if (preroll) await page.evaluate(args=>window.roll(...args),[views[0],preroll]);
+    if(survey==='lanes'){
+      const report=await page.evaluate(n=>window.surveyClearance(n),frames);
+      if(errors.length)throw Error(errors.join('\n'));
+      fs.writeFileSync(path.join(out,'lanes.json'),JSON.stringify({map,seed,units,tick,frames,...report},null,2));
+      console.log(report);
+      if(!report.projectiles || report.failures)throw Error('Empty or obstructed fire lanes');
+      return;
+    }
     for (const zoom of views) {
       if (formation) await page.evaluate(z => { window.capture(z, true); window.capture(z, true); }, zoom);
       for (let i = 0; i < frames*sub; i++) {
@@ -109,7 +138,7 @@ async function main() {
         console.log(stats);
       }
     }
-    fs.writeFileSync(path.join(out, 'stats.json'), JSON.stringify({ map, seed, units, formation, preroll, quality, width, sub, views, focus, armies, torchbug, status, results }, null, 2));
+    fs.writeFileSync(path.join(out, 'stats.json'), JSON.stringify({ map, seed, units, formation, preroll, quality, width, dpr, sub, views, focus, armies, torchbug, status, results }, null, 2));
   } finally { await browser.close(); }
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });

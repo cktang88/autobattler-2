@@ -94,10 +94,14 @@ window.prepare = (map, seed, tick, bench, options) => {
   }
   const sides = formation ? [formationArmy(), formationArmy()] : options.armies ? options.armies.map(army) : [army(), army()];
   battle = new Battle({ seed, sides });
+  if(options.survey==='lenses') {
+    window.formationAtStart=battle.units.map(({side,level,x,y,design})=>({side,level,x,y,design}));
+  }
   for (let i = 0; i < tick-preroll && !battle.done; i++) battle.step();
   return battle.units.length;
 };
 window.ready = () => (!playing || surfaceDetailReady()) && reliefReady(view.mapTheme.id) &&
+  !!view.horizon.mesh.material.uniforms.rangeMap.value?.image &&
   (!view.mapTheme.baked || view.terrain.ground.name === 'field');
 function frame(zoom,sample=0) {
   if(status){
@@ -119,6 +123,7 @@ function frame(zoom,sample=0) {
 // Run the production simulation, event queues, rigs and effects without
 // rasterizing every lead-in tick. Leave capture timing free of this work.
 window.roll = (zoom, ticks) => {
+  if(zoom==='director') { view.fit(true); view.setTilt(true); }
   frame(zoom);
   const render = view.render;
   view.render = () => { view.syncCamera(); view.layer.flush(view.camera); };
@@ -157,6 +162,10 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1) => {
   const ms = performance.now() - start;
   const { calls, triangles, particles } = view.stats;
   const stats = { tick: battle.tick, alive: battle.units.filter(u => u.alive).length, zoom: formation ? zoom : view.cam.k, pxPerCell:view.cam.k, sample, ms, calls, triangles, particles };
+  if(view.director) {
+    const {takes,subject,low,minPitch}=view.director;
+    stats.take={takes,subject,chassis:battle.units[subject]?.design.chassis,low,minPitch,yaw:view.cam.yaw};
+  }
   if(status){
     const {hp,stun,slow,disarm,burning,shield}=subject;
     stats.subject={hp,stun,slow,disarm,burning,shield};
