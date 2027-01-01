@@ -374,8 +374,9 @@ export function prepareWeapon(t: Turret, cooldown: number, tracking: boolean, re
   }
 }
 
-/** Start at the current slide position, including when firing again during run-out. */
-export function recoilKick(t: Turret, k = 1, rate = 9, barrel = 0): void {
+/** Start at the current slide position, including when firing again during run-out.
+ * Optional work per trigger heats the steel independently of the travel stop. */
+export function recoilKick(t: Turret, k = 1, rate = 9, barrel = 0, energy?: number, unitScale = 1): void {
   const second = t.second && barrel % 2 === 1;
   const slide = second ? t.second! : t.recoil;
   const key = second ? 'secondCycle' : 'cycle';
@@ -400,7 +401,15 @@ export function recoilKick(t: Turret, k = 1, rate = 9, barrel = 0): void {
     // Firing alternating bores distributes that energy over the bank.
     if(t.shot==='tracer' || t.shot==='shell'){
       const mass=Math.sqrt(Math.max(1,t.muzzles.length));
-      const input=.032+Math.min(.134,t.rate*.131);
+      let input=.032+Math.min(.134,t.rate*.131);
+      const diameter=(t.boreDiameter??0)*unitScale;
+      if(diameter>0 && energy!==undefined && energy>=0 && Number.isFinite(energy)){
+        // A wider liner absorbs the same charge in more metal. Allow for
+        // the chamber at small calibres and limit the change to ±30% so
+        // even a hot first round leaves the steel dark.
+        const capacity=6+1000*diameter;
+        input*=1+.3*(energy-capacity)/(energy+capacity);
+      }
       t.boreHeat=Math.min(1,(t.boreHeat??0)+input/mass);
     }
     if (t.rate > .35) t.charge = 0;

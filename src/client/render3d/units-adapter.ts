@@ -713,11 +713,11 @@ export class Rig {
     aimTurret(tu, x0 + Math.cos(localAngle) * distance, z0 + Math.sin(localAngle) * distance, dt, 22);
   }
   /** a shot from mount i: the barrel assembly slams back by k x the base recoil and runs out again at `rate` /s */
-  kick(i: number, k = 1, rate = 9, barrel = 0): void {
+  kick(i: number, k = 1, rate = 9, barrel = 0, energy?: number): void {
     const tu = this.turrets[i];
     if (!tu) return;
     this.dirty = true;
-    recoilKick(tu, k, rate, barrel);
+    recoilKick(tu, k, rate, barrel, energy, this.root.scale.x);
   }
   /** Transfer recoil through the firing trunnion. The horizontal force
    * pitches high mounts, an off-axis shot twists the cradle and an elevated

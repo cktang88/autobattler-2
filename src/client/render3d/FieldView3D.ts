@@ -4419,7 +4419,8 @@ export class FieldView3D implements BattleView {
         const rc = RECOIL[family] ?? [1, 9, 0, false];
         // Rail-ejected stores slide out of a rigid sleeve.
         if (st.def?.projectile!=='rocket' && st.def?.projectile!=='missile')
-          v.rig.kick(e.mount, rc[0] * (0.8 + 0.4 * Math.min(1.2, st.s)) * Math.sqrt(st.impulse), rc[1], barrel);
+          v.rig.kick(e.mount, rc[0] * (0.8 + 0.4 * Math.min(1.2, st.s)) * Math.sqrt(st.impulse), rc[1], barrel,
+            st.energy * Math.sqrt(st.def?.pellets ?? 1));
         // launchers: the warheads / missile / bombs leave the rack and are back once the weapon has reloaded
         if (st.def) v.rig.spent(e.mount, Math.max(st.def.cooldown ?? 1, st.def.reload ?? 0) * 0.9);
         const su = byId.get(e.unit);
