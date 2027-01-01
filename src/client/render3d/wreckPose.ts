@@ -126,7 +126,8 @@ export function cripple(rig:Rig, id:number, x:number,z:number,heading:number,lev
     lifts:[],
   };
   if (thin) damage.life *= .66+.68*((seed*31)%1);
-  if(!cold && (rig.tpl.design.chassis==='titan'||rig.tpl.design.chassis==='monolith')) {
+  const chassis=rig.tpl.design?.chassis;
+  if(!cold && (chassis==='titan'||chassis==='monolith')) {
     // Capture the hydraulic command once, before the live gun drives
     // stop. Mirrors the hull slot in MechanismBatch and its vent cam.
     let load=.74*rig.mv, charge=0;
