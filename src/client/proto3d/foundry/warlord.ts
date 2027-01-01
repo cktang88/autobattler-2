@@ -1,7 +1,7 @@
 import { Group } from 'three'
 import { warlordPin } from '../../../shared/mechLoad.ts'
 import { GunLinkage } from '../gunLinkage.ts'
-import type { GunCast } from './fitGun.ts'
+import { balancePackage, type GunCast } from './fitGun.ts'
 import type { Turret } from '../weapons3d.ts'
 import { warlordDrives } from './siegeActuators.ts'
 import { makeShell } from './hulls.ts'
@@ -84,12 +84,35 @@ export function warlordLift(far:boolean,w:number,guns:Turret[],bake:GunCast) {
 export function warlordSleeve(gun:Group,far:boolean,kind:string,axial:number,radial:number) {
   const {tools,finish}=makeShell(far)
   const throat=cheek(kind)
-  // Move the pulse capacitors with the lance. The arm carries the main
-  // coolant tank, but that stationary mass cannot balance the hot end
-  // about the elevation pin. The heel clears the fork on upward shots.
   if(kind==='plasma'){
-    const {stock}=millShell(tools,far).sides()
+    // Seat the hot winding over the journal. The whole liner, including
+    // the exit and its three moving shields, slides on a shorter receiver.
+    // At full elevation the fork leaves only .195 W behind the shaft.
+    for(const part of gun.children){
+      if(part instanceof Group)balancePackage(part,.103*axial)
+      else {
+        part.scale.x*=.68
+        part.position.x-=.070*axial
+      }
+    }
+    // Both pulse banks and their return manifold pitch with the gun.
+    // The big heat exchanger on the stationary arm cannot balance it.
+    const {stock,rod}=millShell(tools,far).sides()
     stock('steel',[[-186,-21,33,41],[-155,-44,59,57],[-100,-32,72,55],[-61,11,51,47]])
+    stock('steel',[[-174,-38,-14,38],[-141,-69,-16,57],[-86,-74,-24,52],[-33,-40,-23,36]])
+    stock('steel',[[-169,38,62,34],[-138,45,101,44],[-82,49,108,46],[-41,30,65,32]])
+    if(!far){
+      stock('recess',[[-157,72,84,23],[-127,89,108,32],[-82,91,111,32],[-60,76,91,24]])
+      for(let i=0;i<5;i++){
+        const x=-132+i*11, y=107+i
+        rod('steel',[x,y,-28],[x,y,28],4,4,7)
+      }
+    }
+  }else if(kind==='cannon'){
+    // Recess the falling block into its guides by 6 mm per metre so
+    // the bottom corner clears the fork during converging fire.
+    const block=gun.getObjectByName('action')
+    if(block)block.position.x+=.006*axial
   }
   for(const s of [-1,1]){
     const {turn,cast,bolt}=crawler(tools,far,s,1,1)
@@ -102,11 +125,31 @@ export function warlordSleeve(gun:Group,far:boolean,kind:string,axial:number,rad
     if(kind==='plasma'){
       turn('steel',[-175,37,36],[-62,48,41],27,26,14)
       cast('armor',[-182,22,56,16,37],[-148,37,75,25,38],[-87,42,82,24,39],[-52,43,60,18,40])
+      turn('steel',[-166,-32,39],[-51,-44,42],23,24,14)
+      cast('armor',[-170,-44,-19,13,39],[-139,-67,-9,25,41],[-87,-69,-25,28,43],[-47,-46,-19,17,42])
       if(!far){
         turn('recess',[-171,37,39],[-179,36,39],24,22,12)
         turn('brass',[-178,36,39],[-182,36,39],17,15,12)
         turn('steel',[-161,10,53],[-68,23,59],9,8,10)
         turn('trim',[-73,22,59],[-27,21,67],6,7,9)
+        turn('recess',[-166,-32,39],[-171,-32,39],20,18,12)
+        turn('brass',[-170,-32,39],[-175,-32,39],13,11,12)
+        turn('trim',[-155,-53,53],[-70,-62,60],5,5,9)
+      }
+    }
+    if(kind==='cannon'){
+      // A pair of recuperators straddles the moving breech block. The
+      // centre stays open all the way through the ejection stroke.
+      cast('steel',[-173,-18,19,11,45],[-146,-33,43,17,48],[-88,-41,52,20,50],[-31,-26,32,14,48])
+      turn('steel',[-170,25,47],[-41,35,48],16,19,16)
+      turn('steel',[-166,-18,47],[-52,-18,50],16,19,16)
+      if(!far){
+        for(const y of [-18,25]){
+          turn('recess',[-165,y,47],[-172,y,47],16,14,12)
+          turn('trim',[-171,y,47],[-176,y,47],10,9,8)
+        }
+        cast('armor',[-150,13,29,8,58],[-120,9,48,12,59],[-78,13,52,12,61],[-52,20,35,7,57])
+        turn('trim',[-139,-9,65],[-57,-11,67],5,5,9)
       }
     }
     if(!far){

@@ -51,14 +51,41 @@ test('Warlord plasma heels clear the chest and fork at both cross-aim limits',()
     const gun=u.turrets[1];
     const meshes=['hull','bearing1'].map(key=>u.root.getObjectByName(key) as Mesh);
     const parts={meshes,owner:[-1,-1]};
+    // Axial sections through the heel, the upper bus and the low return.
+    const sections=[[-.17,-.02,.055],[-.17,.027,.055],[-.17,.061,.055],
+      [-.138,.102,.044],[-.14,-.068,.057]];
     for(const yaw of [-.48,-.38,0,.38,.48])for(let j=-8;j<=15;j++){
       gun.pitch.rotation.set(0,yaw,.1*j);
       u.root.updateMatrixWorld(true);
-      for(const y of [-.02,.027,.061])for(const z of [-.055,.055]){
+      for(const [heel,y,width] of sections)for(const z of [-width,width]){
         const point=(x:number)=>new Vector3(x,y,z).multiplyScalar(u.W).applyMatrix4(gun.pitch.matrixWorld);
-        const hit=obstacle(parts,undefined,undefined,point(-.17),point(-.05));
+        const hit=obstacle(parts,undefined,undefined,point(heel),point(-.05));
         assert.equal(hit?.name,undefined,[far,yaw,j,y,z].join('/'));
       }
+    }
+  }
+});
+
+test('Warlord cannon block has running clearance through the ejection stroke',()=>{
+  const u=buildFoundryUnit(design('cannon'),0,false,()=>new Mesh());
+  const gun=u.turrets[1];
+  const block=u.root.getObjectByName('1action') as Mesh;
+  const points=block.geometry.attributes.position;
+  const meshes=['hull','bearing1'].map(key=>u.root.getObjectByName(key) as Mesh);
+  const parts={meshes,owner:[-1,-1]};
+  const p=new Vector3(), q=new Vector3(), travel=new Vector3().fromArray(gun.travel!);
+  // The smallest gap is part way into the convergence arc. Sweep the
+  // actual lower corners of the block with 2 mm of end play per metre.
+  for(const yaw of [-.48,-.22,0,.22,.48])for(const angle of [-.8,-.16,-.10,0,.85,1.5]){
+    gun.pitch.rotation.set(0,yaw,angle);
+    u.root.updateMatrixWorld(true);
+    for(let i=0;i<points.count;i++){
+      p.fromBufferAttribute(points,i).multiply(block.scale);
+      if(p.y>0)continue;
+      p.x-=.002*u.W;
+      q.copy(p).add(travel).applyMatrix4(gun.pitch.matrixWorld);
+      p.applyMatrix4(gun.pitch.matrixWorld);
+      assert.equal(obstacle(parts,undefined,undefined,p,q)?.name,undefined,[yaw,angle,i].join('/'));
     }
   }
 });
@@ -82,10 +109,13 @@ test('Warlord battle instances solve their own rams and retain the empty side of
     rig.update(.05);
   }
   for(const rig of [left,right]){
+    // Crank angles are relative to the waist. The loaded torso itself
+    // leans over the support polygon and can pitch during recoil.
+    const waist=rig.all[1].yaw.matrixWorld.clone().invert();
     const world=(name:string)=>{
       const out=new Matrix4();
       rig.meshMatrix(rig.tpl.solids.meshes.findIndex(m=>m.name===name),out);
-      return out;
+      return out.premultiply(waist);
     };
     assert.ok(Math.abs(rig.all[1].pitch.rotation.z-rig.all[2].pitch.rotation.z)>.2);
     checkRam(world,0,rig.all[1].pitch.rotation.z);

@@ -14,6 +14,7 @@ const siegePayloads:Record<string,{setback:number;gyration:number}>={
   siegeplasma:  {setback:.122,gyration:.159},
   cannon:       {setback:.025,gyration:.078},
   heavyflak:    {setback:0,gyration:.055},
+  stormtower:   {setback:0,gyration:.038},
 };
 
 // An auxiliary fitted alone uses the much larger main cradle. Its barrel
@@ -32,13 +33,13 @@ export function siegePayload(hull:string,id:string,main:boolean){
 // actuator torque are tuning parameters. Running gear stays below it.
 const frames={
   warlord:  { x:-.094, z:0,    radius:.28,  share:.60, torque:.96 },
-  titan:    { x:-.020, z:.002, radius:.26,  share:.61, torque:.56 },
-  lance:    { x:-.067, z:.017, radius:.284, share:.66, torque:.81 },
-  monolith: { x:-.021, z:.008, radius:.28,  share:.63, torque:.60 },
+  titan:    { x:-.017, z:.002, radius:.268, share:.61, torque:.56 },
+  lance:    { x:-.069, z:.019, radius:.282, share:.66, torque:.81 },
+  monolith: { x:-.018, z:.009, radius:.284, share:.63, torque:.60 },
 };
 export const warlordPin={lead:.168,height:.234,span:.286};
 const warlordLoads:Record<string,readonly [number,number]>={
-  cannon:[.039,.134],autocannon:[-.020,.102],twin30:[-.012,.102],plasma:[.087,.170],
+  cannon:[.005,.118],autocannon:[-.021,.082],twin30:[-.015,.080],plasma:[.013,.127],
 };
 
 export interface MechLoad {

@@ -44,7 +44,7 @@ test('adding a second gun trades the lateral imbalance for more inertia',()=>{
   // requires more torque than a cannon. Count pitch offset only once.
   const cannon=mechLoad(walker('warlord',null,'cannon','cannon'))!;
   assert.ok(pair.inertia>cannon.inertia);
-  assert.ok(Math.abs(pair.inertia-pair.bare-16*(.255**2+.286**2+.170**2))<1e-10);
+  assert.ok(Math.abs(pair.inertia-pair.bare-16*(.181**2+.286**2+.127**2))<1e-10);
 });
 
 test('a heavy arm brakes through a reversal without overspeed or a final oscillation',()=>{
