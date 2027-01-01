@@ -589,10 +589,9 @@ function terrainFor(map: MapTheme): BuiltTerrain {
   const c1 = new THREE.Color().setRGB(map.ramp[1][0] / 255, map.ramp[1][1] / 255, map.ramp[1][2] / 255, THREE.SRGBColorSpace);
   const ref = new THREE.Color().setRGB(120 / 255, 108 / 255, 84 / 255, THREE.SRGBColorSpace);
   const tint = new THREE.Color(clamp(c1.r / ref.r, 0.35, 2), clamp(c1.g / ref.g, 0.35, 2), clamp(c1.b / ref.b, 0.35, 2));
-  b.group.children.forEach((o, i) => {
-    const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-    if (m?.color) m.color.copy(tint).multiplyScalar(i === 0 ? 1 : 0.8);
-  });
+  // Fragments and scree already carry the local stone colours in their
+  // vertex and instance attributes. A second ramp turned snow chips blue.
+  (b.ground.material as THREE.MeshStandardMaterial).color.copy(tint);
   t = { group: b.group, ground: b.ground, tint, surface };
   terrainCache.set(key, t);
   // keep the two most recent maps; older ones free their textures
