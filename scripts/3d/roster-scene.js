@@ -240,7 +240,10 @@ window.film = ({key, team, seed, frames, sub=1, angle, quality, poseOnly, after=
     view.render = i < -lead-1 ? () => view.layer.flush() : units => {
       const rig = view.bu.get(0)?.rig;
       if (!rig) throw Error(key+' is missing at '+b.tick);
-      if (!tracking || i === -lead) {
+      // Fit the first visible pose once. At 40/60 Hz a rotor can turn
+      // through a large part of its arc before the same tick ends.
+      // Re-fitting there zooms the entire vehicle on the second frame.
+      if (!tracking || (i === -lead && !output.length)) {
         // Fit both ends of a real discharge once. Holding this lens
         // exposes beam jitter and any jump between a tracer and its hit.
         const opponent = angle==='duel' ? view.bu.get(1)?.rig : undefined;
