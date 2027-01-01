@@ -676,26 +676,36 @@ class Flats {
     if (this.d.length >= this.cap) this.d.shift();
     this.d.push({ x, z, y, s0, s1, rot: Math.random() * 6.28, age: 0, life, r, g, b });
   }
-  update(dt: number): void {
+  update(dt: number, eye?: THREE.Vector3): void {
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     const col = this.mesh.instanceColor!.array as Float32Array;
-    let w = 0;
+    let w = 0, alive = 0;
     for (let i = 0; i < this.d.length; i++) {
       const e = this.d[i];
       e.age += dt;
       if (e.age >= e.life) continue;
-      this.d[w] = e;
+      this.d[alive++] = e;
+      let gain = 1;
+      if (eye) {
+        // Only the tactical overlay has an exact circular boundary. At
+        // ground level keep the physical shock wave and airborne dust.
+        // Re-evaluate while paused so a zoom never freezes the overlay.
+        const range = p.set(e.x, e.y, e.z).distanceTo(eye);
+        gain = THREE.MathUtils.smoothstep(range * fxView.uPxK.value, 1/36, 1/13)
+          * THREE.MathUtils.smoothstep((eye.y - e.y) / Math.max(.01, range), .22, .55);
+        if (gain <= .002) continue;
+      }
       const t = e.age / e.life;
       const ts = this.hold ? Math.min(1, t / 0.18) : t;
       const sc = e.s0 + (e.s1 - e.s0) * (1 - (1 - ts) * (1 - ts));
       q.setFromAxisAngle(up, e.rot);
       m.compose(p.set(e.x, e.y, e.z), q, s.set(sc, 1, sc));
       m.toArray(this.mesh.instanceMatrix.array as unknown as number[], w * 16);
-      const f = this.hold ? (t < 0.18 ? 0.6 + 0.4 * ts : 1 - (t - 0.18) / 0.82) : (1 - t) * (1 - t);
+      const f = this.hold ? gain * (t < 0.18 ? 0.6 + 0.4 * ts : 1 - (t - 0.18) / 0.82) : (1 - t) * (1 - t);
       col[w * 3] = e.r * f; col[w * 3 + 1] = e.g * f; col[w * 3 + 2] = e.b * f;
       w++;
     }
-    this.d.length = w;
+    this.d.length = alive;
     this.n = w;
     this.mesh.count = w;
     this.mesh.instanceMatrix.needsUpdate = true;
@@ -1873,6 +1883,8 @@ export class Fx3D {
     this.rings = new Flats(220, ringGeo, ringMat, 7);
     // damage-radius markers: the same sprite, held at the sim's exact radius and kept faint
     this.aoe = new Flats(160, ringGeo, aoeMat, 7, true);
+    this.aoe.mesh.name = 'blast-extent';
+    this.rings.mesh.name = 'pressure-front';
     const poolTex = this.atlas.clone();
     poolTex.repeat.set(0.5, 0.5); poolTex.offset.set(0, 0); poolTex.needsUpdate = true;
     const poolMat = new THREE.MeshBasicMaterial({ color: '#ffffff', map: poolTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
@@ -3674,7 +3686,7 @@ export class Fx3D {
     this.fire.update(dt);
     this.alpha.update(dt);
     this.rings.update(dt);
-    this.aoe.update(dt);
+    this.aoe.update(dt, this.eye);
     this.pools.update(dt);
     this.debris.update(dt);
     this.scrap.update(dt);
