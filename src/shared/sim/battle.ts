@@ -3121,6 +3121,7 @@ export class Battle {
       // detonation. Keep that contact even for jets with no explosion.
       const event = this.damage(o, raw * f, ap, airBonus, side, moduleId, fx?.burn ? x : o.x, fx?.burn ? y : o.y, fx, fxMult, ox, oy, cls, id === direct ? projectile : undefined);
       if (event && burst?.splashRound !== undefined) event.splashRound = burst.splashRound;
+      else if (event && id !== direct) event.indirect = true;
       if (id === direct) directHit = event;
     }
     if (burst && directHit && projectile && tracksContact(projectile, this.units[direct], directHit)) {

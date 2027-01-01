@@ -32,6 +32,17 @@ function scene(moduleId:string,x:number,k=32) {
   return {view,rec,rig,poses,units,trigger};
 }
 
+test('a neighbour inside a shock wave never takes a second direct trace or penetration',()=>{
+  const {view,units}=scene('mortar',1);
+  view.impactFor=()=>assert.fail('splash has no incoming round');
+  view.handleEvent({t:'hit',moduleId:'concussion',unit:1,x:0,y:0,damage:4,shieldHit:false,indirect:true},units);
+  const target=view.bu.get(1);
+  assert.equal(target.dmgT,view.time);
+  assert.equal(target.impact,undefined);
+  assert.equal(target.damage,undefined);
+  assert.equal(view.hitBudget,60);
+});
+
 for(const id of ['grenade','mortar']){
   test(id+' passes between the legs and leaves no false entry mark from splash',()=>{
     const {view,rec,units,trigger}=scene(id,0);

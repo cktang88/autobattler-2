@@ -205,6 +205,9 @@ export type BattleEvent =
   | { t: 'hit'; unit: number; damage: number; energy?:number; shieldHit: boolean; x: number; y: number; moduleId: string; burnTick?: true; fuelParcel?: number;
       /** ID of the arcing projectile whose burst reached this unit. */
       splashRound?: number;
+      /** Blast reached this neighbour without the projectile touching it.
+       * Arcing shots resolve their own contact via splashRound instead. */
+      indirect?: true;
       /** Incoming trajectory for large hulls, shield intercepts, penetrations and direct motor contacts. */
       round?: { id: number; src: number; mount?: number; angle: number; aimUnit?: number; shot?: number } }
   /** air: the blast went off in the air (a round fired at aircraft, e.g. a flak proximity burst): only flyers are hit,

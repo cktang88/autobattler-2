@@ -4678,7 +4678,7 @@ export class FieldView3D implements BattleView {
         const round=e.round;
         const record=round ? this.projRec.get(round.id) : undefined;
         const splash=e.splashRound===undefined ? undefined : this.detonations?.get(e.splashRound);
-        const imp=e.splashRound!==undefined ? (splash?.unit===e.unit ? splash : null)
+        const imp=e.indirect ? null : e.splashRound!==undefined ? (splash?.unit===e.unit ? splash : null)
           : round ? this.directImpact(round.id,e.unit,e.shieldHit,e.x,e.y,e.moduleId,byId,round)
           : v && su && !e.shieldHit ? this.impactFor(e.x,e.y,e.moduleId,byId,e.unit,e.fuelParcel) : null;
         const plate=imp?.plate;
@@ -4733,7 +4733,7 @@ export class FieldView3D implements BattleView {
         }
         // A nearby blast can cost health without punching a hole. Only
         // the hull actually crossed by this casing owns an entry mark.
-        if(e.splashRound!==undefined && lightArc(e.moduleId) && !e.shieldHit && !plate && v && v.rig.S>=4)break;
+        if (!e.shieldHit && (e.indirect || (e.splashRound !== undefined && !imp))) break;
         if (st.fam === 'flame' && !e.shieldHit) {
           // Tracking a live stream is independent of the particle cap.
           // Only a direct parcel can feed it. Splash neighbours already

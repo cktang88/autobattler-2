@@ -113,6 +113,25 @@ test('two cannon bursts on one Titan identify their own direct projectile and on
   assert.fail('no twin burst');
 });
 
+test('the pressure wave around a direct hit does not confer the projectile on a neighbour',()=>{
+  const {b,add}=setup();
+  add(0,'riot',['concussion','concussion'],49,52);
+  add(1,'scout',['mg'],49,46,3,1.05);
+  for (let i=0;i<100;i++) {
+    b.step();
+    const hits=b.events.filter(e=>e.t==='hit' && e.moduleId==='concussion');
+    if (hits.length<2) continue;
+    assert.equal(hits.filter(h=>!h.indirect).length,1);
+    for (const h of hits.filter(h=>h.indirect)) {
+      assert.ok(h.damage>0);
+      assert.equal(h.round,undefined);
+      assert.equal(h.splashRound,undefined);
+    }
+    return;
+  }
+  assert.fail('missing splash neighbour');
+});
+
 test('artillery landing on a Titan has no direct victim or projectile claim',()=>{
   const {b,add}=setup();
   add(0,'longarm',['howitzer'],49,62);
@@ -128,6 +147,7 @@ test('artillery landing on a Titan has no direct victim or projectile claim',()=
     assert.ok(hit && hit.damage>0 && !hit.round && !hit.burnTick);
     assert.ok(burst.splashRound!==undefined);
     assert.equal(hit.splashRound,burst.splashRound);
+    assert.equal(hit.indirect,undefined);
     return;
   }
   assert.fail('no artillery impact');
