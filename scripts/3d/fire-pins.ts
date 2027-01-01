@@ -43,11 +43,12 @@ for (const design of serviceFits) {
     const L=rig.L*rig.root.scale.x,W=rig.W*rig.root.scale.x;
     contact.set(design.chassis,[mm(.42*Math.min(L,W)),mm(shieldRadius({L,W,flying:rig.flying,height:0,midY:0}))]);
     const box=new T.Box3().setFromObject(rig.root);
+    limits.section=[mm(Math.max(0,altitude+box.min.y)),mm(altitude+box.max.y)];
     limits.height=mm(rig.flying ? altitude+Math.max(.2*rig.root.scale.x,(box.min.y+box.max.y)/2) :
       groundAimHeight(Math.max(.4*rig.root.scale.x,box.max.y)));
     // An unarmed support fit still has an aim point at the hull's height.
     const empty=pinKey(design.chassis,design.mobility,[]);
-    if(!stops.has(empty))stops.set(empty,{height:limits.height});
+    if(!stops.has(empty))stops.set(empty,{height:limits.height,section:limits.section});
   }
   const populated=slots.flatMap((id,index)=>id?[index]:[]);
   let i=0;
@@ -67,6 +68,7 @@ for (const design of serviceFits) {
     while (row.length < index*2) row.push(0);
     row.push(+p.x.toFixed(7),+p.z.toFixed(7));
     if(!stopFile)continue;
+    if(MODULE_BY_ID.get(id)?.projectile==='rail')(limits.rail??={})[index]=mm(p.y+altitude);
     // Shared trunnions traverse together. A free secondary ring has
     // its own arc and must never inherit the main battery's blind spot.
     const carrier=t.host!==undefined && (t.coupled || t.shoulderArc) ? rig.turrets[t.host] : t;

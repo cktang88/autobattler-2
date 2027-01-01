@@ -14,7 +14,7 @@ import { laneHeights, laneLayer, type BoreOrbit, type Elevation, type MountStops
 import { CHASSIS, CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID } from '../parts.ts';
 import { stationOffsets, stationStops } from './stations.ts';
 import { approxTurretD, bodyScale, hullK } from '../mountgeo.ts';
-import { railSpan } from './rail.ts';
+import { railSpan, railWindow } from './rail.ts';
 import { hullRole } from '../hullRoles.ts';
 import { assaultRig, MELEE_SPRINT } from '../assault.ts';
 import { meleeFoot, toolTravel } from './melee.ts';
@@ -2624,7 +2624,7 @@ export class Battle {
       return;
     }
     if (kind === 'rail') {
-      this.rail(u, w, aim, raw, ap, airBonus, mx, my, fx, lm, mi);
+      this.rail(u, w, aim, raw, ap, airBonus, mx, my, fx, lm, mi, t?.id, reach);
       return;
     }
     if (kind === 'none') return;
@@ -2779,7 +2779,7 @@ export class Battle {
     this.events.push({ t: 'chain', moduleId: w.def.id, points: pts, side: u.side, unit: u.id, mount: mi, aimHeight:u.mounts[mi]?.aimHeight });
   }
 
-  private rail(u: SimUnit, w: Wpn, aim: number, raw: number, ap: number, airBonus: number, mx: number, my: number, fx: ModuleDef | null, lm: number, mi = -1): void {
+  private rail(u: SimUnit, w: Wpn, aim: number, raw: number, ap: number, airBonus: number, mx: number, my: number, fx: ModuleDef | null, lm: number, mi: number, target:number|undefined, reach:number): void {
     const c = Math.cos(aim), s = Math.sin(aim);
     // reaches as far as a held target may be (range * RANGE_KEEP, to the target's footprint, like inRange): measured to
     // the centre, a big hull whose edge is in range sat beyond the slug and every shot missed
@@ -2802,6 +2802,43 @@ export class Battle {
       if (t >= 0) hits.push({ j, t: t * (len + ob) });
     }
     hits.sort((a, b) => a.t - b.t);
+    // Intersect vertical firing arcs as well as map footprints. A high
+    // shoulder firing down into a small vehicle can hit soil immediately
+    // behind it. Conversely a ground slug may pass under an aircraft.
+    // Reserve the intended victim first, but apply damage in travel order.
+    const pivot=hits.length>1 ? this.ints[u.id].stops?.rail?.[mi] : undefined;
+    if(pivot!==undefined){
+      const bore=pivot+(u.flightLift??0);
+      const primary=hits.find(h=>h.j===target)??hits[0];
+      const band=(j:number,first:boolean)=>{
+        const o=units[j], body=this.ints[j], lift=o.flightLift??0;
+        const section=body.stops?.section;
+        const bottom=section?.[0]??(o.flying?1.4:0);
+        const height=section ? section[1]-bottom : 1.2;
+        const at=(o.x-mx)*c+(o.y-my)*s+reach;
+        const drive=o.design.mobility;
+        const walks=drive==='legs'||drive==='titanlegs'||drive==='jumpjets'||drive==='spider';
+        const near=first?Math.min(.4*body.hl,.68*body.hw):0;
+        const fixed=first?u.mounts[mi]?.aimHeight:undefined;
+        if(fixed!==undefined){
+          const slope=(fixed-bore)/Math.max(.01,at);
+          return {low:slope,high:slope};
+        }
+        return railWindow(bore,at,bottom+lift,height,walks,near);
+      };
+      const pitch=band(primary.j,true);
+      let count=0;
+      for(const hit of hits){
+        if(hit!==primary){
+          const next=band(hit.j,false);
+          if(next.low>pitch.high||next.high<pitch.low)continue;
+          pitch.low=Math.max(next.low,pitch.low);
+          pitch.high=Math.min(next.high,pitch.high);
+        }
+        hits[count++]=hit;
+      }
+      hits.length=count;
+    }
     let k = 1;
     for (const h of hits) {
       const o = units[h.j];

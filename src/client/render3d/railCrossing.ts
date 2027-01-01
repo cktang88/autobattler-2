@@ -3,7 +3,7 @@ import type { Rig } from './units-adapter.ts';
 import { surfaceStop } from './bore-clearance.ts';
 import { ArmorSocket } from './statusPatch.ts';
 import { shieldEntry } from './shields.ts';
-import { railSpan } from '../../shared/sim/rail.ts';
+import { railSpan, railWindow } from '../../shared/sim/rail.ts';
 
 const stop=new Vector3(), dir=new Vector3(), mid=new Vector3();
 
@@ -30,14 +30,13 @@ export function railSight(from:Vector3, point:Vector3, primary:Rig,
   const ux=x/d,uz=z/d;
   const h=primary.height;
   const low=primary.flying ? point.y-.5*h : primary.root.position.y;
-  const depth=primary.tpl.walks ? 0 : Math.min(.2*primary.L,.34*primary.W,d*.45);
+  const depth=Math.min(.2*primary.L,.34*primary.W);
   const radius=.29*Math.min(primary.L,primary.W);
   let left=-radius, right=radius;
   // Use the trailing half of a deck for a descending round, the
   // leading half for an ascending one. Keep out of the tread gap.
-  let bottom=low+(primary.tpl.walks?.48:.1)*h-from.y, top=low+.96*h-from.y;
-  bottom*=d/(bottom<0?d-depth:d+depth);
-  top*=d/(top<0?d+depth:d-depth);
+  const aim=railWindow(from.y,d,low,h,primary.tpl.walks,depth);
+  let bottom=aim.low*d, top=aim.high*d;
   const rise=point.y-from.y;
   // Favour the top of a low deck only for a shallow, descending shot.
   // Preserve the normal centre of an aircraft or an elevated torso.
@@ -56,8 +55,8 @@ export function railSight(from:Vector3, point:Vector3, primary:Rig,
     const l=Math.max(left,(cross-w)*d/at), r=Math.min(right,(cross+w)*d/at);
     if(l>r)continue;
     const floor=p.y+(other.flying ? other.midY-.5*other.height : 0);
-    const lo=Math.max(bottom,(floor+(other.tpl.walks?.48:.1)*other.height-from.y)*d/at);
-    const hi=Math.min(top,(floor+.88*other.height-from.y)*d/at);
+    const next=railWindow(from.y,at,floor,other.height,other.tpl.walks);
+    const lo=Math.max(bottom,next.low*d), hi=Math.min(top,next.high*d);
     if(lo>hi)continue;
     left=l; right=r; bottom=lo; top=hi;
   }

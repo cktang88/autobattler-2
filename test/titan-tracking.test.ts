@@ -6,9 +6,7 @@ import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 import { UnitLayer } from '../src/client/render3d/units-adapter.ts';
 import { frameErrors } from '../src/shared/frames.ts';
 import { Battle } from '../src/shared/sim/battle.ts';
-import { RANGE_KEEP } from '../src/shared/sim/types.ts';
 import { stationOffsets } from '../src/shared/sim/stations.ts';
-import { approxTurretD, bodyScale } from '../src/shared/mountgeo.ts';
 
 test('a tracking wrist leads its approaching target without changing any simulation events', () => {
   const fight=()=>{
@@ -63,11 +61,8 @@ test('Titan hands off tracking to each live bore without swinging the waist or c
     u.angle=-1.48;
     u.mounts[0].cooldown=0;
     const bearing=u.mounts[0].angle=-1.19;
-    const pin=stationOffsets(design,u.stats.size)[0], c=Math.cos(bearing),s=Math.sin(bearing);
-    const x=u.x+pin.x*c-pin.y*s, z=u.y+pin.x*s+pin.y*c;
+    const c=Math.cos(bearing),s=Math.sin(bearing);
     const center=new Vector3(u.x+13*c,.55,u.y+13*s);
-    const bore=Math.atan2(center.z-z,center.x-x);
-    const along=(d:number)=>new Vector3(x+d*Math.cos(bore),.55,z+d*Math.sin(bore));
     // The optical preheat pass now reads the target footprint before
     // first fire. Use a live Scout while retaining a calibrated contact.
     battle.spawnBlock(1,2,{id:'s',name:'Scout',chassis:'scout',mobility:'wheels',mounts:['mg']},1,[{x:center.x,y:center.z}]);
@@ -77,7 +72,8 @@ test('Titan hands off tracking to each live bore without swinging the waist or c
     const noop=()=>{};
     const view=Object.assign(Object.create(FieldView3D.prototype),{
       time:1, alpha:1, cam:{k:36}, fx:{primeProjector:()=>{++glow}}, curU:new Map(), prevU:new Map(),
-      bu:new Map([[1,{rig:{W:2,L:2}}]]), layer:{submit:noop},
+      bu:new Map([[1,{rig:{W:2,L:2,height:1,root:{position:new Vector3(center.x,0,center.z)},tpl:{walks:false}}}]]),
+      layer:{submit:noop},
       battle:{preaimTarget:(_:number,i:number)=>i ? -1 : 1},
       offscreen:()=>false, baseHeight:()=>0, unitHeight:()=>.55,
       trackVis:noop, heat:noop, drawShield:noop, drawBars:noop, farRank:noop
@@ -89,10 +85,9 @@ test('Titan hands off tracking to each live bore without swinging the waist or c
       const before=rig.muzzleDir(0,new Vector3(),tube)!;
       const tip=rig.muzzleWorld(0,new Vector3(),tube)!;
       assert.equal(rig.nextBarrel(0),tube);
-      // Like Battle.rail, count the slug's travel from its actual release,
-      // not from the shoulder station an extra half barrel behind it.
-      const exit=.5*approxTurretD('XL',u.stats.size)*bodyScale(u.stats.size);
-      const point=id==='massdriver' ? along(exit+u.stats.range*RANGE_KEEP) : center.clone();
+      // The driver has to depress through the near hull. Using a
+      // ground point at maximum range here would shoot over its roof.
+      const point=center.clone();
       if (id!=='massdriver') point.lerp(tip,.84/Math.hypot(tip.x-point.x,tip.z-point.z)).y=.55;
       actor.fireLines[0]={point,tube,until:2,arc:false};
       pose();

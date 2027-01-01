@@ -30,6 +30,10 @@ export type Sweep = readonly [min:number,max:number,x:number,y:number,side:numbe
 export interface MountStops {
   sweep?:Record<number,Sweep>;
   height?:number;
+  /** Vertical armor envelope at rest and trunnion heights of ray weapons.
+   * Airframes include cruise altitude. Apply live flight lift separately. */
+  section?:[bottom:number,top:number];
+  rail?:Record<number,number>;
   /** One pair per limited secondary. A single waist can carry both an
    * arm and a chin turret, each with a different azimuth stop. */
   pairs?:Saddle[];
