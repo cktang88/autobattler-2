@@ -46,7 +46,9 @@ vec3 cuttingArc(float x, float y, float age, float seed, float charge, float cel
   float thread=ionNoise(uv*vec2(7.3,2.65)+eddy*1.5);
   float gas=(outer-.48)*1.3+(eddy-.47)*.92+(thread-.47)*.51;
   // The edge rides the shear layer, while the optical axis is straight.
-  float core=gauss(r*mix(1.02,2.39,coverage*(1.-.84*field)));
+  // A saturated cutter broadens the white conductor itself. Keep the
+  // dimmer return currents close to the axis as the column stiffens.
+  float core=gauss(r*mix(1.02,2.39-.71*charge,coverage*(1.-.84*field)));
   float skin=gauss((r-bend*.38)*1.19);
   float vapor=gauss((r-bend-.88*gas*fine)*.31);
   float fog=gauss((r-bend)*.156);
@@ -58,12 +60,12 @@ vec3 cuttingArc(float x, float y, float age, float seed, float charge, float cel
   // Canted streamers shear off the edges, stretching out as the
   // collimator reaches equilibrium. Keep them unresolved at map scale.
   float flow=f+shift*.96+gas*.8;
-  float amp=2.22+1.95*charge+1.21*outer;
+  float amp=1.84+.72*charge+1.02*outer;
   float wisps=gauss((r-amp*sin(flow*.793)-bend)*2.18);
   wisps+=.58*gauss((r+amp*sin(flow*.91+1.22)-bend)*3.38);
   float sheet=gauss((a-2.37-.96*gas)*2.63)*(.18+eddy*.62);
   float shear=wisps+.61*sheet*thread;
-  beam+=vec3(.013,.48,1.)*shear*fine*(.83+charge*.68)*haze;
+  beam+=vec3(.013,.48,1.)*shear*fine*(.74+charge*.32)*haze;
   float jet=gauss((a-.76-.52*sin(7.7*d+shift*.31))*2.86)*intake;
   beam+=vec3(.18,.93,1.)*jet*detail*strength;
   beam+=vec3(1.,.26,.026)*weld*gauss(r*.44)*(.36+charge)*strength;

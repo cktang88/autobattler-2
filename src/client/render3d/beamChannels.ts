@@ -159,6 +159,11 @@ const vertex = /* glsl */ `
       float power = part < 0. ? iPower.z : iPower.w;
       float radius = max(pixel*7., (.12 + 5.2*iA.w) * (part < 0. ? .88 : 1.19));
       float iris = 1. + (.12 + .24*iDrive.x) * step(.5,iPhase.z) * step(iPhase.z,2.5);
+      // The channel width already includes the live power ramp. Let
+      // the strike flare collapse into a tighter, persistent weld pool
+      // so it cannot cover a smaller receiver's entire shoulder.
+      if (part > 0. && iPhase.z == 1. && iPhase.w >= 0.)
+        iris = mix(.78, 1.12, pump);
       p.xy += position.xy * radius * min(1.2,sqrt(power))*iris;
       p.z += min(.055, iA.w*.7);
     }
