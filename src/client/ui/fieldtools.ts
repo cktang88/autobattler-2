@@ -7,7 +7,7 @@ import type { BattleView } from '../render/view.ts';
 import { TILT_SIN, flyHeight, hullHeight } from '../render/tilt.ts';
 import type { Battle } from '../../shared/sim/battle.ts';
 import type { SimUnit } from '../../shared/sim/types.ts';
-import { type blockWorldRect, forwardY, placementUnitCenters } from '../../shared/grid.ts';
+import { blockWorldRect, forwardY, placementUnitCenters } from '../../shared/grid.ts';
 import { stationOffsets, stationStops } from '../../shared/sim/stations.ts';
 import { hullK } from '../../shared/mountgeo.ts';
 import { placementValue } from '../../shared/match.ts';
@@ -238,17 +238,36 @@ export function ringLegend(): HTMLElement {
 
 export interface RingTarget { side: Side; design: Design; st: UnitStats; pos: Pick<Placement, 'x' | 'y'> & { spacing?: number; rot?: boolean }; strong: boolean; invalid?: boolean }
 
-/** point on the outline of the rect [x0,x1]x[y0,y1] grown by r, along the ray from its centre at `ang` */
-function envelopePoint(x0: number, y0: number, x1: number, y1: number, r: number, ang: number): { x: number; y: number } {
-  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, hw = (x1 - x0) / 2, hh = (y1 - y0) / 2;
-  const dx = Math.cos(ang), dy = Math.sin(ang);
-  let lo = 0, hi = r + Math.hypot(hw, hh) + 2;
-  for (let i = 0; i < 22; i++) {
-    const t = (lo + hi) / 2;
-    const ex = Math.max(0, Math.abs(dx * t) - hw), ey = Math.max(0, Math.abs(dy * t) - hh);
-    if (Math.hypot(ex, ey) < r) lo = t; else hi = t;
+/** Grow the mount envelope by the range in world cells, then project each
+ * edge over relief. Even a single weapon spans several different scales
+ * across the screen at a low angle. */
+export function rangeOutline(view: Pick<BattleView, 'worldToScreen' | 'cam'>, x0: number, y0: number,
+    x1: number, y1: number, r: number, strong: boolean) {
+  const points: { x: number; y: number }[] = [];
+  // Bound both the arc's screen error and the distance between ground samples.
+  const step = strong ? 1.5 : 3;
+  const n = Math.min(48, Math.ceil(Math.max(6, Math.sqrt(r * view.cam.k / step), r * Math.PI / (2 * step))));
+  const corners = [[x1, y1], [x0, y1], [x0, y0], [x1, y0]];
+  for (let q = 0; q < 4; q++) {
+    const [x, y] = corners[q], [ex, ey] = corners[(q + 1) % 4];
+    for (let i = 0; i < n; i++) {
+      const a = (q + i / n) * Math.PI / 2;
+      points.push(view.worldToScreen(x + r * Math.cos(a), y + r * Math.sin(a), true));
+    }
+    const m = Math.ceil((Math.abs(ex - x) + Math.abs(ey - y)) / step);
+    const dx = q === 1 ? -r : q === 3 ? r : 0, dy = q === 0 ? r : q === 2 ? -r : 0;
+    for (let i = 0; i < m; i++) {
+      points.push(view.worldToScreen(x + dx + (ex - x) * i / m, y + dy + (ey - y) * i / m, true));
+    }
   }
-  return { x: cx + dx * lo, y: cy + dy * lo };
+  return points;
+}
+
+function ringPath(points: { x: number; y: number }[]) {
+  const path = new Path2D();
+  for (const p of points) path.lineTo(p.x, p.y);
+  path.closePath();
+  return path;
 }
 
 /** Weapon range rings drawn on a 2D canvas laid over the field (`ringCv`, same size as `canvas`). `viewer`: the side
@@ -299,9 +318,6 @@ export function createRangeRings(view: BattleView, canvas: HTMLCanvasElement, ri
     // weak (all-units) rings first so the focused block's rings sit on top
     for (const t of [...targets].sort((a, b) => Number(a.strong) - Number(b.strong))) {
       const worldCenters = placementUnitCenters(t.side, t.pos, t.st);
-      // local ground scale at this block (the 3D perspective camera draws nearer ground larger)
-      const sc = view.scaleAt(worldCenters[0]?.x ?? 0, worldCenters[0]?.y ?? 0);
-      const k = sc.k;
       // units deploy facing the enemy; ranges are measured from each weapon's own mount (same offsets as the sim)
       const offs = stationOffsets(t.design,t.st.size);
       const head = forwardY(t.side) < 0 ? -Math.PI / 2 : Math.PI / 2, hc = Math.cos(head), hs = Math.sin(head);
@@ -312,28 +328,28 @@ export function createRangeRings(view: BattleView, canvas: HTMLCanvasElement, ri
           for (const m of mounts ?? [-1]) {
             const o = m >= 0 ? offs[m] : undefined;
             const wx = c.x + (o ? hc * o.x - hs * o.y : 0), wy = c.y + (o ? hs * o.x + hc * o.y : 0);
-            const sp = view.worldToScreen(wx, wy);
-            x0 = Math.min(x0, sp.x); y0 = Math.min(y0, sp.y); x1 = Math.max(x1, sp.x); y1 = Math.max(y1, sp.y);
+            x0 = Math.min(x0, wx); y0 = Math.min(y0, wy); x1 = Math.max(x1, wx); y1 = Math.max(y1, wy);
           }
         }
       };
       const rings = ringsOf(t.design, t.st).sort((a, b) => b.range - a.range);
-      // the ring lives on the ground plane (foreshortened by the camera tilt): a circle around the mount for one unit,
-      // the rounded outline of all its circles for a squad
-      const ay = sc.ay;
-      let uh = 0;
-      let cur = new Path2D();
-      const path = (r: number) => {
-        const base = new Path2D();
-        base.roundRect(x0 - r, y0 - r, x1 - x0 + 2 * r, uh + 2 * r, r);
-        cur = new Path2D();
-        cur.addPath(base, new DOMMatrix([1, 0, 0, ay, 0, y0 * (1 - ay)]));
-      };
-      const angles = [-90, -62, -118, -34, -146, -10, -170].map((a) => (a * Math.PI) / 180);
+      const outline = (r: number) => rangeOutline(view, x0, y0, x1, y1, r, t.strong);
+      // Keep captions off the selected unit. Reserve its turned footprint
+      // and space above the far edge for the turret or airframe.
+      let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+      if (t.strong) {
+        const { col, row, w, h } = blockWorldRect(t.side, t.pos, t.st);
+        for (let k = 0; k < 4; k++) {
+          const p = view.worldToScreen(col + (k & 1) * w, row + (k >> 1) * h, true);
+          left = Math.min(left, p.x); right = Math.max(right, p.x);
+          top = Math.min(top, p.y); bottom = Math.max(bottom, p.y);
+        }
+        top -= (t.st.flying ? flyHeight(t.st.size, t.design.mobility === 'jet') : .68 * Math.max(t.st.fw, t.st.fh)) * view.cam.k;
+      }
       rings.forEach((rg, i) => {
         frame(rg.melee ? null : rg.mounts);
-        uh = (y1 - y0) / ay;
-        const R = rg.range * k;
+        const points = outline(rg.range), cur = ringPath(points);
+        const dead = rg.minRange > 0 ? ringPath(outline(rg.minRange)) : null;
         const hi = ringHi != null && rg.key === ringHi;
         const dim = ringHi != null && !hi ? 0.3 : 1;
         const sup = rg.kind === 'support';
@@ -341,18 +357,15 @@ export function createRangeRings(view: BattleView, canvas: HTMLCanvasElement, ri
         g.lineJoin = 'round';
         g.lineCap = 'round';
         if (t.strong) {
-          path(R);
           g.globalAlpha = (hi ? 0.2 : sup ? 0.04 : 0.07) * dim;
           g.fillStyle = rg.color;
           g.fill(cur);
-          if (rg.minRange > 0) { // dead zone: darken
-            path(rg.minRange * k);
+          if (dead) {
             g.globalAlpha = 0.22 * dim;
             g.fillStyle = '#000';
-            g.fill(cur);
+            g.fill(dead);
           }
           // dark under-stroke for contrast against any terrain
-          path(R);
           g.globalAlpha = 0.55 * dim;
           g.strokeStyle = '#06090c';
           g.lineWidth = (hi ? 6 : 4.5);
@@ -362,35 +375,41 @@ export function createRangeRings(view: BattleView, canvas: HTMLCanvasElement, ri
           g.strokeStyle = rg.color;
           g.lineWidth = hi ? 3.5 : 2.4;
           g.stroke(cur);
-          if (rg.minRange > 0) {
-            path(rg.minRange * k);
+          if (dead) {
             g.setLineDash([7, 6]);
             g.lineWidth = 2;
             g.globalAlpha = 0.95 * dim;
             g.strokeStyle = rg.color;
-            g.stroke(cur);
+            g.stroke(dead);
           }
         } else {
           g.globalAlpha = (t.side === viewer ? 0.62 : 0.55);
           g.strokeStyle = rg.color;
           g.lineWidth = 1.2;
           g.setLineDash(sup ? [1, 5] : t.side === viewer ? [] : [6, 4]);
-          path(R);
           g.stroke(cur);
-          if (rg.minRange > 0) { path(rg.minRange * k); g.setLineDash([3, 4]); g.stroke(cur); }
+          if (dead) { g.setLineDash([3, 4]); g.stroke(dead); }
         }
         g.restore();
         if (!t.strong && !hi) return;
         // label on the ring, nudged along the arc until it fits the viewport and misses other labels
         g.font = '700 14px "Barlow Condensed", "Barlow", system-ui, sans-serif';
         const tw = g.measureText(rg.label).width + 14, th = 20;
-        for (let a = 0; a < angles.length * 2; a++) {
-          const ang = angles[(i + a) % angles.length] + (a >= angles.length ? 0.12 : 0);
-          const pu = envelopePoint(x0, y0, x1, y0 + uh, R, ang);
-          const pt = { x: pu.x, y: y0 + (pu.y - y0) * ay };
-          const lx = pt.x - tw / 2, ly = pt.y - th / 2;
+        const center = view.worldToScreen((x0 + x1) / 2, (y0 + y1) / 2, true);
+        const angle = [-90, 32, 150, 76, -138][i % 5] * Math.PI / 180;
+        const dx = Math.cos(angle), dy = Math.sin(angle);
+        let best = -Infinity, pt: { x: number; y: number } | undefined;
+        for (const p of points) {
+          const lx = p.x - tw / 2, ly = p.y - th / 2;
           if (lx < 6 || ly < 6 || lx + tw > cw - 6 || ly + th > ch - 6) continue;
-          if (taken.some((q) => lx < q.x + q.w + 3 && q.x < lx + tw + 3 && ly < q.y + q.h + 3 && q.y < ly + th + 3)) continue;
+          const x = p.x - center.x, y = p.y - center.y;
+          const covers = lx < right && lx + tw > left && ly < bottom && ly + th > top;
+          const score = (x * dx + y * dy) / Math.hypot(x, y) - (covers ? 3 : 0);
+          if (score <= best || taken.some((q) => lx < q.x + q.w + 3 && q.x < lx + tw + 3 && ly < q.y + q.h + 3 && q.y < ly + th + 3)) continue;
+          best = score; pt = p;
+        }
+        if (pt) {
+          const lx = pt.x - tw / 2, ly = pt.y - th / 2;
           taken.push({ x: lx, y: ly, w: tw, h: th });
           g.save();
           g.globalAlpha = dim < 1 ? 0.5 : 1;
@@ -406,7 +425,6 @@ export function createRangeRings(view: BattleView, canvas: HTMLCanvasElement, ri
           g.textAlign = 'center';
           g.fillText(rg.label, pt.x, pt.y + 0.5);
           g.restore();
-          break;
         }
       });
     }

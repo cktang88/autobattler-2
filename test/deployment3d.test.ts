@@ -23,9 +23,11 @@ for (const side of [0, 1] as const) {
     hover.valid = false;
     preview.update([unit], { hover }, 2, 60);
     assert.equal(u.mode.value, 2);
+    assert.equal(marker.material.depthTest, false, 'blocked cells stay readable under a ghost');
     assert.equal(zone.visible, false);
     preview.update([{ ...unit, ghost: false }], { hover }, 3, 60);
     assert.equal(u.mode.value, 0);
+    assert.equal(marker.material.depthTest, true, 'inspection brackets stop at intervening armor');
     preview.update([], {}, 4, 60);
     assert.equal(marker.visible, false);
   });

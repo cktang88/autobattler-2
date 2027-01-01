@@ -37,7 +37,7 @@ export interface BattleView {
   frameDeploy(instant?: boolean): void;
   zoomBy(f: number, screenX?: number, screenY?: number): void;
   /** world cells <-> canvas CSS px (ground plane) */
-  worldToScreen(x: number, y: number): { x: number; y: number };
+  worldToScreen(x: number, y: number, clipNear?: boolean): { x: number; y: number };
   /** Intersect the ground by default, or a horizontal plane at the supplied height in cells. */
   screenToWorld(px: number, py: number, height?: number): { x: number; y: number };
   /** A visible aircraft, weapon or hull can project well outside its footprint. */

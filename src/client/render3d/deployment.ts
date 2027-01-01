@@ -163,6 +163,9 @@ export class Deployment {
     this.focus.set(h.col+w/2, h.row+d/2);
     this.span.set(w/2, d/2);
     const ghost = units.find(u => u.ghost && u.x >= h.col && u.x <= h.col+w && u.y >= h.row && u.y <= h.row+d);
+    // The ground footprint of a selected flight can sit behind a Titan.
+    // Only an active placement needs to mark blocked cells through armor.
+    this.target.material.depthTest = !ghost;
     this.direction.value = ghost?.side ? 1 : -1;
     this.mode.value = ghost ? (h.valid ? 1 : 2) : 0;
     this.color.set(h.valid ? ghost ? '#55ffd9' : '#7cd6ff' : '#ff5239').multiplyScalar(1.75);

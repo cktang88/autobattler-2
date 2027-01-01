@@ -1074,9 +1074,13 @@ export class FieldView3D implements BattleView {
 
   private get ox(): number { return this.cssW / 2 - this.cam.cx * this.cam.k; }
   private get oy(): number { return this.cssH / 2 - this.cam.cy * this.cam.k * this.ayNow; }
-  worldToScreen(x: number, y: number): { x: number; y: number } {
+  worldToScreen(x: number, y: number, clipNear = false): { x: number; y: number } {
     this.placeCamera();
-    const v = this.v3.set(x, this.surface?.height(x,y) ?? 0, y).project(this.camera);
+    const v = this.v3.set(x, this.surface?.height(x,y) ?? 0, y).applyMatrix4(this.camera.matrixWorldInverse);
+    // Keep the near edge of a large range contour below the screen as
+    // it crosses behind the deployment camera, instead of flipping it.
+    if (clipNear) v.z = Math.min(-this.camera.near, v.z);
+    v.applyMatrix4(this.camera.projectionMatrix);
     return { x: (v.x + 1) * 0.5 * this.cssW, y: (1 - v.y) * 0.5 * this.cssH };
   }
   private screenRay(px:number,py:number) {
@@ -1491,7 +1495,8 @@ export class FieldView3D implements BattleView {
       // can span a hundred pixels with whole squads still in the distance.
       this.layer.submit(rig, look, this.farRank(rig, u.x, rig.root.position.y, u.y, true));
       if (u.selected) {
-        this.selectionMatrix.makeScale((rig.W + .28) * 1.25, 1, (rig.L + .28) * 1.25).setPosition(u.x,.066,u.y);
+        const y = rig.flying ? rig.root.position.y + rig.midY : .066;
+        this.selectionMatrix.makeScale((rig.W + .28) * 1.25, 1, (rig.L + .28) * 1.25).setPosition(u.x,y,u.y);
         this.selectionMarks.setMatrixAt(nSel++, this.selectionMatrix);
       }
       if (u.level > 1 && !u.ghost) this.drawPips(u.x, u.y, rig, ang, u.level, 1);

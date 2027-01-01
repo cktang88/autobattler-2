@@ -1,19 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Group, PerspectiveCamera, Vector3 } from 'three';
+import { Group, PerspectiveCamera, Raycaster, Vector2, Vector3 } from 'three';
 import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 import { FOV } from '../src/client/render3d/view3d.ts';
 import { Deployment } from '../src/client/render3d/deployment.ts';
 import { flyHeight } from '../src/client/render/tilt.ts';
-import { blockInBox } from '../src/client/ui/fieldtools.ts';
-import { blockWorldRect, placementUnitCenters } from '../src/shared/grid.ts';
+import { blockInBox, rangeOutline } from '../src/client/ui/fieldtools.ts';
+import { FieldSurface } from '../src/client/render3d/fieldSurface.ts';
+import { blockWorldRect, placementUnitCenters, STANDARD_FIELD } from '../src/shared/grid.ts';
 import { STARTER_DESIGNS } from '../src/shared/starters.ts';
 import { computeStats } from '../src/shared/stats.ts';
 
 function board(viewerSide = 0, yaw = 0) {
   const camera = new PerspectiveCamera(FOV);
   const view = Object.assign(Object.create(FieldView3D.prototype), {
-    camera, viewerSide, cssW: 1152, cssH: 648, tiltOn: true, map: { id: 'bastion' },
+    camera, viewerSide, ndc: new Vector2(), ray: new Raycaster(), cssW: 1152, cssH: 648, tiltOn: true, map: { id: 'bastion' },
     cam: { cx: 48, cy: 69, k: 13.95, minK: 6.34, yaw }, camAt: [], v3: new Vector3(),
     lowTake: 0, minTakePitch: 0, lensHeight: 0, deployed: [], deployUsed: [],
   });
@@ -83,4 +84,36 @@ test('preserve footprint selection on the ground and before rendering, but never
   assert.ok(blockInBox(view, box, 0, 5, rect));
   view.deployed[0].ghost = true;
   assert.ok(!blockInBox(view, box, 0, 5, rect));
+});
+
+test('range contours stay at their real weapon distance on turned and sloped ground', () => {
+  for (const yaw of [0, Math.PI / 4, Math.PI / 2]) {
+    const view = board(0, yaw);
+    view.surface = new FieldSurface('plains', STANDARD_FIELD);
+    view.cam.cy = 48;
+    for (const [w, h, range] of [[0, 0, 16], [14, 2, 8], [14, 2, 3]]) {
+      const points = rangeOutline(view, 48 - w/2, 48 - h/2, 48 + w/2, 48 + h/2, range, true);
+      for (const [i, a] of points.entries()) {
+        const b = points[(i + 1) % points.length];
+        // Both vertices and the canvas chords between them should agree
+        // with a ground pick, including the flat flanks of a squad.
+        for (const f of [0, .5]) {
+          const p = view.screenToWorld(a.x + f*(b.x-a.x), a.y + f*(b.y-a.y));
+          const dx = Math.max(0, Math.abs(p.x - 48) - w/2);
+          const dy = Math.max(0, Math.abs(p.y - 48) - h/2);
+          assert.ok(Math.abs(Math.hypot(dx, dy) - range) < (f ? .07 : .001));
+        }
+      }
+    }
+    view.surface.texture.dispose();
+  }
+});
+
+test('a long-range ring passing behind the camera never wraps back across the board', () => {
+  const view = board();
+  view.cam.k = 100;
+  const points = rangeOutline(view, 48, 69, 48, 69, 28, true);
+  const rear = points[points.length / 4];
+  assert.ok(rear.y > view.cssH);
+  assert.ok(points.every(p => Number.isFinite(p.x + p.y)));
 });
