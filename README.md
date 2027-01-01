@@ -120,9 +120,11 @@ Select an [installed weapon](docs/screenshots/kronos-mounts.jpg) to compare comp
 
 ## At track height
 
-[![A shielded column advancing past a wreck on Sea Bastion](docs/concepts/ground/engagement.jpg)](docs/concepts/ground/README.md)
+[![Twelve views of one deployment in snow, grassland, desert dust and rain. The first two rows show the same strike against different terrain.](docs/screenshots/field-weather.jpg)](docs/screenshots/field-weather.jpg)
 
-[Compare all four ground surfaces and the film references](docs/concepts/ground/README.md) · [546 units on Sea Bastion at tactical zoom, close up and on Action Cam](docs/screenshots/action-cam-546.jpg)
+The rows show **Frost Steppe**, **Verdant Plains**, **Dust Basin** and **Sea Bastion**. Follow the ejected snow and soil behind moving tracks. On the wet deck, look for light from the gun reflecting between passing feet.
+
+[Field study and camera settings](docs/research/field-survey.md) · [Earlier surface comparisons](docs/concepts/ground/README.md) · [546 units on Sea Bastion at tactical zoom, close up and on Action Cam](docs/screenshots/action-cam-546.jpg)
 
 In matches and **Playground**, select the camera beside the zoom buttons to follow the fighting. In **Tug of War**, choose **Action Cam** in the upper left. Pan or zoom to take control again.
 
