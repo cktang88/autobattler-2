@@ -4008,6 +4008,7 @@ export class FieldView3D implements BattleView {
         if(crossings)this.railOrigin=undefined;
         const bs = beamStyle(e.moduleId);
         const rk = e.focus ?? 0;
+        const energy=e.energy;
         const rig = this.posedRig(e.unit);
         const m = rig && e.mount !== undefined ? rig.muzzleWorld(e.mount, new THREE.Vector3(), this.lastBarrel.get(e.unit! * 16 + e.mount) ?? 0) : null;
         const ay = m?.y ?? (e.unit===undefined ? GUN_H : this.unitHeight(e.unit,byId,GUN_H));
@@ -4156,7 +4157,7 @@ export class FieldView3D implements BattleView {
           const sourceRig=this.posedRig(unit);
           const iris=mount===undefined ? undefined : sourceRig?.turrets?.[mount]?.boreDiameter;
           const diameter=iris && sourceRig ? iris*sourceRig.root.scale.x : 0;
-          const {width,gain}=beamGauge(st.def,s,diameter,e.energy,rk);
+          const {width,gain}=beamGauge(st.def,s,diameter,energy,rk);
           fx.beam(x,y,z,hx,hy,hz,col,branch ? width*.73 : width,life,bs.wob,1.8,emitter,{
             target,contact,profile,blocked,occluded,heldFocus,twin,focus:rk,intercepted,
             openEnd:st.fam==='plasma' && target===undefined,
