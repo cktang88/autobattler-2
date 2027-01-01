@@ -4664,7 +4664,7 @@ export class FieldView3D implements BattleView {
           if (e.moduleId==='skyfortress') {
             const stock=styleOf(e.moduleId);
             flakCurtain(fx,at.x,at.y,at.z,burstRadius(e.radius,stock.blast)*payloadScale(st.energy,stock.energy));
-          } else if (e.moduleId==='missilebattery') salvoHit(fx,at.x,at.y,at.z,true,true,0,0,payloadScale(st.energy,st.def?.damage));
+          } else if (e.moduleId==='missilebattery') salvoHit(fx,at.x,at.y,at.z,true,true,payloadScale(st.energy,st.def?.damage),direct);
           else if (st.fam === 'flak') fx.flakBurst(at.x, at.y, at.z, r, (st.def?.caliber ?? 0.5) >= 0.8);
           else if (e.radius < 0.6) fx.pop(at.x, at.y, at.z, r * 0.8, RAMPS.fire, false);
           else fx.explosion(at.x, at.z, r * 0.8, st.fam === 'plasmaOrb' || st.fam === 'plasma' ? 'plasma' : st.fam === 'empOrb' || st.fam === 'chain' ? 'emp' : 'fire', at.y - 0.1 - r * 0.25, false, 0.7, undefined, true);
@@ -4683,7 +4683,11 @@ export class FieldView3D implements BattleView {
           break;
         }
         if (st.fam==='grenade') {
-          fragmentation(fx,imp?.x??e.x,imp?.y??0,imp?.z??e.y,e.radius,imp?.nx,imp?.nz,payloadScale(st.energy,st.def?.damage));
+          // Impact stores travel into the target. The fragment cone
+          // needs the reverse bearing on a side hit and up on a roof.
+          const face=imp && !imp.top ? imp : null;
+          fragmentation(fx,imp?.x??e.x,imp?.y??0,imp?.z??e.y,e.radius,
+            face ? -face.nx : 0,face ? -face.nz : 0,payloadScale(st.energy,st.def?.damage),imp?.top);
           break;
         }
         if (e.moduleId==='concussion') {
@@ -4709,7 +4713,7 @@ export class FieldView3D implements BattleView {
           if (cargo) splitCarrier(fx,x,y,z,r,load);
           else if (e.moduleId==='tactnuke') nuclearHit(fx,x,y,z,e.radius,load);
           else if (e.moduleId==='doomsday') incendiaryHit(fx,x,y,z,burstRadius(e.radius,styleOf(e.moduleId).blast),load);
-          else salvoHit(fx,x,y,z,e.moduleId==='missilebattery',y>Math.max(.62,r),at?.nx,at?.nz,load);
+          else salvoHit(fx,x,y,z,e.moduleId==='missilebattery',y>Math.max(.62,r),load,at);
           break;
         }
         if (imp) {

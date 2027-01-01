@@ -175,7 +175,8 @@ export function payloadScale(energy: number, nominal=0) {
 /** The two high-rate salvos have a single contact transient per warhead.
  * The 16-cell rack scatters metal over a wider angle. The smaller cluster
  * bomblets fire down and leave compact, nearly vertical dirt fans. */
-export function salvoHit(fx: Fx3D, x: number, y: number, z: number, missile: boolean, air: boolean, nx=0, nz=0, load=1) {
+export function salvoHit(fx: Fx3D, x: number, y: number, z: number, missile: boolean, air: boolean,
+  load=1, incoming?: { nx:number; nz:number; top:boolean } | null) {
   const { alpha, fire, add, heat, lights, spill, lodN, debris, windX, windZ }=fx.emitters;
   const h = fx.hdr/(1+.36*heat.at(x,z));
   heat.add(x,z,missile?.66:.53);
@@ -187,21 +188,26 @@ export function salvoHit(fx: Fx3D, x: number, y: number, z: number, missile: boo
     spill(x,cy,z,2.88*s,.32,RAMPS.blastSpill,h*.55);
     if (y<.36) fx.scorchMark(x,z,s*.51);
   }
-  const phase=random(0,TAU);
+  // Point the visible ejecta back out of the entry face. Preserve a
+  // full circle for a free burst or an upward fan on a horizontal deck.
+  const face=incoming && !incoming.top && Math.hypot(incoming.nx,incoming.nz)>.05 ? incoming : null;
+  const outward=face ? Math.atan2(-face.nz,-face.nx) : 0;
+  const phase=Math.random();
   const count=lodN(missile ? 3 : 2);
   for (let i=0;i<count;i++) {
-    const a=phase+TAU*i/count, u=Math.cos(a), v=Math.sin(a);
-    const sp=missile ? random(2.9,6.1) : random(1.4,2.85);
-    const vx=(u*sp+2.8*nx)*load, vz=(v*sp+2.8*nz)*load;
-    const vy=(air ? random(-3,5) : missile ? random(1,4.8) : random(3.5,6.6))*load;
+    const a=face ? outward+Math.PI*((i+.25+.5*phase)/count-.5) : TAU*(phase+i/count);
+    const sp=(missile ? random(2.9,6.1) : random(1.4,2.85))*load;
+    const vx=Math.cos(a)*sp, vz=Math.sin(a)*sp;
+    const vy=(air && !incoming?.top ? random(-3,5) : missile ? random(1,4.8) : random(3.5,6.6))*load;
     const spin=(i%2 ? 1 : -1);
     fire.emit(x,cy,z,vx,vy,vz,random(.29,.61),.31*s,1.28*s,spin*1.76,3.76,.69,1+(i&1),RAMPS.fireball,h);
     alpha.emit(x,cy,z,vx*.56+windX,.6+.51*vy,vz*.56+windZ,random(.7,1.52),.19*s,1.62*s,spin*.72,2.1,.94,1+(i&1),RAMPS.blastSmoke);
     if (i===0 || !missile) debris.add(x,cy,z,vx*1.56,vy*1.28,vz*1.56,random(.038,.09)*load,.16,.88);
-    if (!missile && y<.35) alpha.emit(x,cy,z,vx,vy*1.36,vz,.41,.11*load,.69*load,0,1.54,-10,7,front);
+    if (!missile && !incoming && y<.35) alpha.emit(x,cy,z,vx,vy*1.36,vz,.41,.11*load,.69*load,0,1.54,-10,7,front);
     for (let j=0;j<3;j++) {
-      const speed=random(1.5,3.3);
-      add.emit(x,cy,z,vx*speed+random(-1,1),vy*speed,vz*speed+random(-1,1),
+      const speed=random(1.5,3.3), side=random(-1,1);
+      const dx=face ? -face.nz*side : side, dz=face ? face.nx*side : random(-1,1);
+      add.emit(x,cy,z,vx*speed+dx,vy*speed,vz*speed+dz,
         random(.15,.49),s*.073,.016,0,1.63,-16,3,j===1?RAMPS.cinder:RAMPS.spark,h);
     }
   }

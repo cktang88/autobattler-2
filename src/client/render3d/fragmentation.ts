@@ -6,7 +6,7 @@ const jet = [.73,.59,.37,.46, .36,.32,.265,.35, .28,.25,.21,0];
 /** A 40 mm burst throws a cone of case fragments off the struck surface.
  * On dirt the cone opens upward and the short pressure pulse carries grit
  * sideways. On armor the same pattern deflects from the impact normal. */
-export function fragmentation(fx:Fx3D,x:number,y:number,z:number,radius:number,nx=0,nz=0,load=1) {
+export function fragmentation(fx:Fx3D,x:number,y:number,z:number,radius:number,nx=0,nz=0,load=1,roof=false) {
   const {lodN,lights,add,heat,spill,debris,alpha,fire,windX,windZ}=fx.emitters;
   const density=1/(1+.56*heat.at(x,z)), h=fx.hdr*density;
   heat.add(x,z,.56);
@@ -17,7 +17,7 @@ export function fragmentation(fx:Fx3D,x:number,y:number,z:number,radius:number,n
   spill(x,center,z,1.94*load,.145,RAMPS.blastSpill,.29*h);
   add.emit(x,center,z,0,0,0,.063,.88*load,.22*load,0,0,0,10,RAMPS.ignition,.69*h);
   fire.emit(x,center,z,.7*ax*load,1.51*load,.7*az*load,.213,.38*load,.86*load,2.9,3.6,.25,1,RAMPS.fireball,h*.81);
-  if (y<.2) fx.scorchMark(x,z,.34);
+  if (!roof && y<.2) fx.scorchMark(x,z,.34);
   const count=lodN(4+12*density);
   for(let i=0;i<count;i++){
     const angle=phase+2.39996*i;
@@ -32,8 +32,8 @@ export function fragmentation(fx:Fx3D,x:number,y:number,z:number,radius:number,n
       i%3===0 ? RAMPS.cinder : RAMPS.spark,h*.79);
     if (i%3===0) {
       const up=(plate ? vy*3 : dispersion(2.9,5.3))*load;
-      alpha.emit(x,center,z,vx*2.1+windX,up,vz*2.1+windZ,dispersion(.41,.88),.125*load,.71*k*load,1.9*c,3.1,-1.85,1+(i&1),plate?RAMPS.powder:jet);
-      if(!plate) alpha.emit(x,center,z,c*2.67,up*1.3,s*2.67,.45,.052*load,.32*load,.16,2.3,-8,7,jet);
+      alpha.emit(x,center,z,vx*2.1+windX,up,vz*2.1+windZ,dispersion(.41,.88),.125*load,.71*k*load,1.9*c,3.1,-1.85,1+(i&1),plate||roof?RAMPS.powder:jet);
+      if(!plate && !roof) alpha.emit(x,center,z,c*2.67,up*1.3,s*2.67,.45,.052*load,.32*load,.16,2.3,-8,7,jet);
     }
     if (i%5===0) debris.add(x,center,z,vx*v*.33,(2.3+vy*3)*load,vz*v*.33,dispersion(.026,.056)*load,.16,.75);
   }
