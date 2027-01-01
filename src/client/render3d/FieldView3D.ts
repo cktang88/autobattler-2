@@ -14,7 +14,7 @@ import { fitToolStroke, seatTool, toolPlate } from './toolReach.ts';
 import { flakCurtain, flakStandoff, graze, pressureWake, spall, ventGas } from './kinetic.ts';
 import { Booster } from './booster.ts';
 import { MotorApproach, TerminalRun, approachGap, motorStep, steerMotor } from './motorApproach.ts';
-import { batteryLane, breechBlast, incendiaryHit, lightMotor, nuclearHit, payloadWake, purgeLauncher, rocketMotor, salvoHit, splitCarrier, spreadSalvo } from './heavyPayload.ts';
+import { batteryLane, breechBlast, incendiaryHit, lightMotor, nuclearHit, payloadScale, payloadWake, purgeLauncher, rocketMotor, salvoHit, splitCarrier, spreadSalvo } from './heavyPayload.ts';
 import { GravityRelease, dispenserCell, dropSurface, dropSocket } from './gravity-release.ts';
 import { gravityRoll, STORE_FINISH, vaneDeployment } from './gravityBody.ts';
 import { DispenserWave, gravityImpact, gravityShock, type DropCue } from './gravityImpact.ts';
@@ -4625,8 +4625,10 @@ export class FieldView3D implements BattleView {
         // scorch, dust or shock ring under it
         if (e.air || (st.def?.targetsAir && !st.def.targetsGround)) {
           const at = direct ?? this.airBurstAt(e.x, e.y, e.radius, e.moduleId, byId);
-          if (e.moduleId==='skyfortress') flakCurtain(fx,at.x,at.y,at.z,r);
-          else if (e.moduleId==='missilebattery') salvoHit(fx,at.x,at.y,at.z,true,true);
+          if (e.moduleId==='skyfortress') {
+            const stock=styleOf(e.moduleId);
+            flakCurtain(fx,at.x,at.y,at.z,burstRadius(e.radius,stock.blast)*payloadScale(st.energy,stock.energy));
+          } else if (e.moduleId==='missilebattery') salvoHit(fx,at.x,at.y,at.z,true,true,0,0,payloadScale(st.energy,st.def?.damage));
           else if (st.fam === 'flak') fx.flakBurst(at.x, at.y, at.z, r, (st.def?.caliber ?? 0.5) >= 0.8);
           else if (e.radius < 0.6) fx.pop(at.x, at.y, at.z, r * 0.8, RAMPS.fire, false);
           else fx.explosion(at.x, at.z, r * 0.8, st.fam === 'plasmaOrb' || st.fam === 'plasma' ? 'plasma' : st.fam === 'empOrb' || st.fam === 'chain' ? 'emp' : 'fire', at.y - 0.1 - r * 0.25, false, 0.7, undefined, true);
@@ -4663,10 +4665,11 @@ export class FieldView3D implements BattleView {
           fx.aoeRing(e.x,0,e.y,e.radius);
           const at=cargo ? roof : imp;
           const x=at?.x ?? e.x, y=at?.y ?? 0, z=at?.z ?? e.y;
+          const load=st.fam==='cluster' ? 1 : payloadScale(st.energy,st.def?.damage);
           if (cargo) splitCarrier(fx,x,y,z,r);
-          else if (e.moduleId==='tactnuke') nuclearHit(fx,x,y,z,e.radius);
-          else if (e.moduleId==='doomsday') incendiaryHit(fx,x,y,z,r);
-          else salvoHit(fx,x,y,z,e.moduleId==='missilebattery',y>Math.max(.62,r),at?.nx,at?.nz);
+          else if (e.moduleId==='tactnuke') nuclearHit(fx,x,y,z,e.radius,load);
+          else if (e.moduleId==='doomsday') incendiaryHit(fx,x,y,z,burstRadius(e.radius,styleOf(e.moduleId).blast),load);
+          else salvoHit(fx,x,y,z,e.moduleId==='missilebattery',y>Math.max(.62,r),at?.nx,at?.nz,load);
           break;
         }
         if (imp) {

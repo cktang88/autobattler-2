@@ -164,14 +164,22 @@ export function breechBlast(fx: Fx3D, large: boolean, x: number, y: number, z: n
   }
 }
 
+/** These effects have authored dimensions for one stock round. Expand the
+ * volume, not the particle count, with its actual yield. Apply this once
+ * to the stock dimensions, never to an already powered burst radius. */
+export function payloadScale(energy: number, nominal=0) {
+  if (!(nominal>0) || !Number.isFinite(energy)) return 1;
+  return Math.max(.6,Math.min(1.28,Math.cbrt(energy/nominal)));
+}
+
 /** The two high-rate salvos have a single contact transient per warhead.
  * The 16-cell rack scatters metal over a wider angle. The smaller cluster
  * bomblets fire down and leave compact, nearly vertical dirt fans. */
-export function salvoHit(fx: Fx3D, x: number, y: number, z: number, missile: boolean, air: boolean, nx=0, nz=0) {
+export function salvoHit(fx: Fx3D, x: number, y: number, z: number, missile: boolean, air: boolean, nx=0, nz=0, load=1) {
   const { alpha, fire, add, heat, lights, spill, lodN, debris, windX, windZ }=fx.emitters;
   const h = fx.hdr/(1+.36*heat.at(x,z));
   heat.add(x,z,missile?.66:.53);
-  const s = missile ? 1.12 : .82;
+  const s = missile ? 1.12*load : .82;
   const cy = y+.065;
   lights.pulse(fx.eye,x,cy+.18,z,2.77*s,.18,missile ? 0xffb97c : 0xff871e,.84*h);
   add.emit(x,cy,z,0,0,0,.084,s*1.8,s*.49,0,0,0,10,hot,h);
@@ -184,11 +192,12 @@ export function salvoHit(fx: Fx3D, x: number, y: number, z: number, missile: boo
   for (let i=0;i<count;i++) {
     const a=phase+TAU*i/count, u=Math.cos(a), v=Math.sin(a);
     const sp=missile ? random(2.9,6.1) : random(1.4,2.85);
-    const vx=u*sp+2.8*nx, vy=air ? random(-3,5) : missile ? random(1,4.8) : random(3.5,6.6), vz=v*sp+2.8*nz;
+    const vx=(u*sp+2.8*nx)*load, vz=(v*sp+2.8*nz)*load;
+    const vy=(air ? random(-3,5) : missile ? random(1,4.8) : random(3.5,6.6))*load;
     const spin=(i%2 ? 1 : -1);
     fire.emit(x,cy,z,vx,vy,vz,random(.29,.61),.31*s,1.28*s,spin*1.76,3.76,.69,1+(i&1),RAMPS.fireball,h);
     alpha.emit(x,cy,z,vx*.56+windX,.6+.51*vy,vz*.56+windZ,random(.7,1.52),.19*s,1.62*s,spin*.72,2.1,.94,1+(i&1),RAMPS.blastSmoke);
-    if (i===0 || !missile) debris.add(x,cy,z,vx*1.56,vy*1.28,vz*1.56,random(.038,.09),.16,.88);
+    if (i===0 || !missile) debris.add(x,cy,z,vx*1.56,vy*1.28,vz*1.56,random(.038,.09)*load,.16,.88);
     if (!missile && y<.35) alpha.emit(x,cy,z,vx,vy*1.36,vz,.41,.11,.69,0,1.54,-10,7,front);
     for (let j=0;j<3;j++) {
       const speed=random(1.5,3.3);
@@ -239,20 +248,24 @@ function surge(fx: Fx3D, x: number, z: number, radius: number, nuclear: boolean)
 
 /** A 406 mm strike throws burning fuel and spall low and wide. The
  * simulation's persistent fire field takes over as the lances cool. */
-export function incendiaryHit(fx: Fx3D, x: number, y: number, z: number, r: number) {
+export function incendiaryHit(fx: Fx3D, x: number, y: number, z: number, stock: number, load=1) {
   const { alpha, add, fire, heat, lights, later, spill, lodN, windX, windZ }=fx.emitters;
+  const r=stock*load;
   const h = fx.hdr/(1+.29*heat.at(x,z));
-  fx.explosion(x,z,r*.345,'fire',y,true,.75);
-  fx.scorchMark(x,z,r*.81);
+  // The shared explosion adds extra jets as its radius grows. Thin the
+  // core slightly on boosted shots while retaining the burning fragments.
+  const density=Math.max(.7,.75/Math.sqrt(Math.max(1,load)));
+  fx.explosion(x,z,r*.345,'fire',y,true,density);
+  fx.scorchMark(x,z,stock*.81);
   surge(fx,x,z,r*.87,false);
   if (y<.2) fx.dirtGeyser(x,z,1.6);
   spill(x,y+.51,z,1.54*r,.54,afterburn,.42*h);
-  lights.pulse(fx.eye,x,y+.87,z,9,.34,0xff9823,h);
+  lights.pulse(fx.eye,x,y+.87,z,9*load,.34,0xff9823,h);
   const n = lodN(9), phase=random(0,TAU);
   for (let i=0; i<n; i++) {
     const a=phase+(i+Math.random()*.52)*TAU/n, u=Math.cos(a), v=Math.sin(a);
     const speed=r*random(1.91,3.12);
-    const vx=u*speed, vy=random(2.31,6.61), vz=v*speed;
+    const vx=u*speed, vy=random(2.31,6.61)*load, vz=v*speed;
     const scale=random(.43,.78)*r;
     const spin=i%2 ? 1 : -1;
     fire.emit(x,y+.22,z,vx,vy,vz,random(.56,1.14),.29*scale,scale,spin*1.77,2.85,.47,
@@ -261,16 +274,17 @@ export function incendiaryHit(fx: Fx3D, x: number, y: number, z: number, r: numb
       scale*.2,scale*1.45,spin*.76,2.25,1.18,1+(i&1),ash);
     for (let j=0; j<4; j++){
       const k=random(.7,1.35);
-      add.emit(x,y+.16,z,vx*k,vy*k+random(-1.3,1.3),vz*k,random(.28,.87),.126,.025,0,1.41,-11,3,RAMPS.cinder,h);
+      add.emit(x,y+.16,z,vx*k,vy*k+random(-1.3,1.3),vz*k,random(.28,.87),.126*load,.025,0,1.41,-11,3,RAMPS.cinder,h);
     }
   }
   later(.19,()=>{
-    lights.pulse(fx.eye,x,y+1.15,z,8,.68,0xff530c,.57*h);
+    lights.pulse(fx.eye,x,y+1.15,z,8*load,.68,0xff530c,.57*h);
     for (let i=0; i<n; i++) {
-      const a=phase+i*TAU/n, d=r*random(.24,.59);
+      // Keep the fuel pool fixed as the initial fireball expands.
+      const a=phase+i*TAU/n, d=stock*random(.24,.59);
       const ax=x+Math.cos(a)*d, az=z+Math.sin(a)*d;
-      fire.emit(ax,.14,az,windX,random(1.42,3.69),windZ,random(.59,1.09),
-        .53,random(1.27,2.3),.63,1.78,-.32,8,RAMPS.flame,.79*h);
+      fire.emit(ax,.14,az,windX,random(1.42,3.69)*load,windZ,random(.59,1.09),
+        .53*load,random(1.27,2.3)*load,.63,1.78,-.32,8,RAMPS.flame,.79*h);
     }
   });
 }
@@ -279,30 +293,31 @@ export function incendiaryHit(fx: Fx3D, x: number, y: number, z: number, r: numb
  * bubble rolling up into a torus. The buoyant stem feeds it from below.
  * Sizes and velocities are in scene units. The blast never moves the
  * gameplay marker, even if it strikes the side of tall armour. */
-export function nuclearHit(fx: Fx3D, x: number, y: number, z: number, radius: number) {
+export function nuclearHit(fx: Fx3D, x: number, y: number, z: number, splash: number, load=1) {
   const { add, alpha, fire, heat, lights, later, spill, lodN, windX, windZ }=fx.emitters;
+  const radius=splash*load;
   const h = fx.hdr/(1+.27*heat.at(x,z));
   const cy=y+.39;
   heat.add(x,z,1.6);
   fx.trauma = Math.min(1,fx.trauma+.52);
   fx.flashA = Math.min(1,fx.flashA+.27);
-  fx.scorchMark(x,z,radius);
+  fx.scorchMark(x,z,splash);
   surge(fx,x,z,radius,true);
-  lights.pulse(fx.eye,x,cy+.91,z,14,.59,0xffdda5,1.33*h);
+  lights.pulse(fx.eye,x,cy+.91,z,14*load,.59,0xffdda5,1.33*h);
   add.emit(x,cy,z,0,0,0,.13,radius*1.58,radius*.48,0,0,0,10,hot,h);
   add.emit(x,cy,z,0,2,0,.37,radius*2.36,radius*.8,0,0,0,0,hot,.6*h);
   spill(x,cy+.39,z,1.48*radius,.37,hot,.61*h);
   // Hot material below a roof strike is drawn up into the column before
   // the outer cap rolls over. Keep the foot narrow and fixed to the hit.
   later(.1,()=>{
-    fire.emit(x,.34,z,windX,.68,windZ,.88,1.88,3.44,.55,.67,.57,8,afterburn,.73*h);
-    alpha.emit(x,.38,z,windX,2.52,windZ,1.97,1.74,3.77,.85,.73,.85,2,ash);
+    fire.emit(x,.34,z,windX,.68*load,windZ,.88,1.88*load,3.44*load,.55,.67,.57,8,afterburn,.73*h);
+    alpha.emit(x,.38,z,windX,2.52*load,windZ,1.97,1.74*load,3.77*load,.85,.73,.85,2,ash);
   });
-  fire.emit(x,cy,z,windX,4.73,windZ,.91,radius*.69,radius*1.32,.5,.95,.5,1,hot,h);
+  fire.emit(x,cy,z,windX,4.73*load,windZ,.91,radius*.69,radius*1.32,.5,.95,.5,1,hot,h);
   const n=lodN(13), phase=random(0,TAU);
   for(let i=0;i<n;i++) {
     const a=phase+(i+.32*Math.random())*TAU/n, u=Math.cos(a), v=Math.sin(a);
-    const speed=random(4.58,5.94), climb=random(8.75,11.51);
+    const speed=random(4.58,5.94)*load, climb=random(8.75,11.51)*load;
     const vx=u*speed+windX, vz=v*speed+windZ;
     const spin=1.64*Math.sin(a);
     const b=random(.73,1.11)*radius;
@@ -313,23 +328,27 @@ export function nuclearHit(fx: Fx3D, x: number, y: number, z: number, radius: nu
       1+(i&1),ash);
     for(let j=0;j<3;j++) {
       const k=random(1.5,3.8);
-      add.emit(x,cy,z,u*k*speed,random(1.5,12),v*k*speed,random(.4,.94),.16,.047,0,1.36,-12,3,RAMPS.spark,h);
+      add.emit(x,cy,z,u*k*speed,random(1.5,12)*load,v*k*speed,random(.4,.94),.16*load,.047,0,1.36,-12,3,RAMPS.spark,h);
     }
   }
   // Tint the underside after the white flash has collapsed. Staggering
   // the draw-up keeps the outline narrow at its base even in silhouette.
+  const bridge=Math.min(1,Math.max(0,(y-.5)/2));
   for (let j=0;j<4;j++) later(.09+j*.34,()=>{
     const k=.96-.28*j;
-    lights.pulse(fx.eye,x,cy+2.7,z,10,.51,0xff791d,k*h);
+    lights.pulse(fx.eye,x,cy+2.7,z,10*load,.51,0xff791d,k*h);
     spill(x,cy+1.83,z,radius*1.42,.48,afterburn,.32*k*h);
     const count=lodN(5);
     for (let i=0;i<count;i++){
-      const a=phase+i*TAU/count+j, r=random(.18,.78);
+      // A burst on tall armour needs a continuous stem between the
+      // surface and the rising cap. Feed its foot more slowly than its top.
+      const f=(i+.5)/count, a=phase+i*TAU/count+j;
+      const r=random(.18,.78)*load*(1-.3*bridge);
       const ax=x+Math.cos(a)*r, az=z+Math.sin(a)*r;
-      const vy=random(5.35,8.42)-1.14*j;
-      const height=.26+(3-j)*cy*.45;
-      fire.emit(ax,height,az,windX,vy,windZ,.84,1.12,2.61,-1.76,1.39,.68,1+(i&1),afterburn,k*h);
-      alpha.emit(ax,height,az,windX,vy,windZ,2.68,1.5,3.31,-.85,1.39,.92,1+(i&1),ash);
+      const vy=(random(5.35,8.42)-1.14*j)*load*(1+.5*(f-.5)*bridge);
+      const height=.26+cy*((1-bridge)*(3-j)*.45+bridge*f*(1+.14*j));
+      fire.emit(ax,height,az,windX,vy,windZ,.84,1.12*load,2.61*load,-1.76,1.39,.68,1+(i&1),afterburn,k*h);
+      alpha.emit(ax,height,az,windX,vy,windZ,2.68,1.5*load,3.31*load,-.85,1.39,.92,1+(i&1),ash);
     }
   });
 }
