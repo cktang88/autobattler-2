@@ -17,7 +17,7 @@ const vertex=/* glsl */`
   uniform float uPxK;
   varying vec4 plume;
   varying vec4 params;
-  varying vec2 ends;
+  varying vec3 ends;
   varying float altitude;
   void main(){
     vec3 a=iFrom.xyz,b=iTo.xyz;
@@ -39,7 +39,9 @@ const vertex=/* glsl */`
     if(iFlow.w>1.5)p+=normalize(cross(view,lateral))*(t*2.-1.)*w;
     plume=vec4(t+offset,position.y,mix(iFlow.x,iFlow.y,t+offset),sqrt(radius/w));
     params=vec4(iFlow.zw,iEnds.zw);
-    ends=iEnds.xy;
+    // Roll a wide front back over roughly one local diameter. Leave
+    // the start of even a very short pulse seated against the lip.
+    ends=vec3(iEnds.xy,clamp(1.78*iTo.w/len,.36,.84));
     altitude=p.y;
     gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
   }`
@@ -48,7 +50,7 @@ const fragment=/* glsl */`
   uniform float uTime, uPower;
   varying vec4 plume;
   varying vec4 params;
-  varying vec2 ends;
+  varying vec3 ends;
   varying float altitude;
   void main(){
     float t=plume.x,y=plume.y,d=plume.z;
@@ -114,10 +116,16 @@ const fragment=/* glsl */`
       // longer trailing taper, so the jet visibly clears after shutoff.
       float root=params.z>.5?smoothstep(-.065,.053,t):smoothstep(.0,.33,t);
       alpha*=mix(root,smoothstep(-.078,.078,t),ends.x);
-      // A free parcel tapers to nothing. A jet still feeding a burning
-      // plate reaches it at full pressure, with a ragged outer edge.
-      alpha*=ends.y<0. ? 1.-smoothstep(.94,1.08,t+.11*abs(v)-.04*curl)
-                        : mix(1.-smoothstep(.64,1.,t),1.-smoothstep(.922,1.078,t),ends.y);
+      // Round only the leading free surface. The centre outruns the
+      // slower turbulent skirt. Internal joins and plate contacts keep
+      // their pressure, without a new taper on every packet.
+      if(ends.y<0.)alpha*=1.-smoothstep(.94,1.08,t+.11*abs(v)-.04*curl);
+      else if(ends.y>.5)alpha*=1.-smoothstep(.922,1.078,t);
+      else if(params.w>.5)alpha*=1.-smoothstep(.64,1.,t);
+      else{
+        float fold=.94*v*v+.12*abs(v)+jet*(.24*(grain-.5)+.15*curl+.13*(roll-.5));
+        alpha*=smoothstep(.015,.81,(1.-t)/ends.z-max(0.,fold));
+      }
       alpha*=1.-smoothstep(.71,1.,abs(y));
       // Feather the skirt of a low spray before the runway slices the
       // camera-facing ribbon. Retain its independent ground reflection.

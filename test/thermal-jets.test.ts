@@ -51,6 +51,34 @@ test('the light injector stays on its own aperture and narrows the full connecte
   jets.dispose()
 })
 
+test('only the free front of a wide Inferno jet tapers, even during ignition and first contact',()=>{
+  const jets=new ThermalJets(new T.Texture(),{value:.002})
+  const g=jets.mesh.geometry,tip=new T.Vector3(2,4,5)
+  const from=g.getAttribute('iFrom'),to=g.getAttribute('iTo'),ends=g.getAttribute('iEnds')
+  const fx={thermal:jets,emitters:{}} as Parameters<typeof fuelFlight>[0]
+  const push=(d:number)=>fuelFlight(fx,1,d/12,d,.157,tip.x+d,4,5,1,0,0,false,tip,'inferno')
+  // The first visible pulse is shorter than the diameter of the spray.
+  push(.18)
+  jets.flush(.015,1)
+  assert.equal(g.instanceCount,1)
+  assert.equal(from.getX(0),tip.x)
+  assert.ok(to.getX(0)-tip.x < 2*to.getW(0))
+  assert.equal(ends.getZ(0),1)
+  assert.equal(ends.getY(0),0)
+  for(const feeding of [false,true]){
+    if(feeding)jets.contact(1,5.1,4,5,1,0)
+    for(const d of [2.58,1.38,.18])push(d)
+    jets.flush(feeding?.29:.23,1)
+    assert.equal(g.instanceCount,feeding?4:3)
+    assert.equal(from.getX(0),tip.x)
+    for(let i=0;i<g.instanceCount;i++){
+      assert.equal(ends.getX(i),i===0?0:1)
+      assert.equal(ends.getY(i),i+1<g.instanceCount?1:feeding?-1:0)
+    }
+  }
+  jets.dispose()
+})
+
 test('the stream attaches to its live nozzle, connects adjacent packets in flight order, then breaks clear',()=>{
   const jets=new ThermalJets(new T.Texture(),{value:.002})
   const m=new T.Vector3(11,3,7)
