@@ -1589,8 +1589,8 @@ interface FuelPatch {
   acc: number; seed: number; k: number; age: number;
 }
 
-/** One instanced draw for all burning fuel. The footprint is visible from
- * overhead. Three strips anchored in it carry rising fire at low angles. */
+/** One instanced draw for all burning fuel. Small pockets of rising flame
+ * share the surface fuel pattern, so they stay anchored as the lens turns. */
 class GroundFire {
   readonly mesh: THREE.Mesh;
   private geo: THREE.InstancedBufferGeometry;
@@ -1602,10 +1602,10 @@ class GroundFire {
     this.cap = cap;
     const geo = new THREE.InstancedBufferGeometry();
     // Negative y marks the bed. For a strip, x spans its length, y is
-    // normalized height, z selects a chord across the burning area.
+    // normalized height, z places it on a spiral around the spill.
     const vertices = [-1,-1,-1, 1,-1,-1, 1,-1,1, -1,-1,1];
     const indices = [0,1,2, 0,2,3];
-    for (let i=0;i<3;i++) {
+    for (let i=0;i<7;i++) {
       const j=vertices.length/3;
       vertices.push(-1,0,i, 1,0,i, 1,1,i, -1,1,i);
       indices.push(j,j+1,j+2, j,j+2,j+3);
@@ -1622,16 +1622,28 @@ class GroundFire {
       vertexShader: /* glsl */ `
         attribute vec4 iA; attribute float iB;
         uniform vec2 uWind;
-        varying vec2 vUv; varying float vSeed; varying float vI; varying vec2 vStrip;
+        varying vec2 vUv; varying float vSeed; varying float vI; varying vec3 vStrip;
         void main() {
-          vSeed=iA.w; vI=iB; vStrip=position.xy;
+          vSeed=iA.w; vI=iB; vStrip=position;
           vUv=position.xz*1.25;
           float lift=0.;
           if(position.y>=0.){
-            float a=iA.w*6.283+position.z*2.094;
-            vec2 axis=vec2(cos(a),sin(a));
-            vUv=axis*position.x*.88+vec2(-axis.y,axis.x)*.31;
-            lift=position.y*min(1.22,iA.z*1.33)*smoothstep(0.,.62,iB);
+            // Stagger short tongues through the bed instead of spanning
+            // the spill with long intersecting walls of flame.
+            float r=sqrt(position.z/6.);
+            float a=iA.w*6.283+position.z*2.39996;
+            float j=sin(iA.w*23.7+position.z*7.29);
+            vec2 radial=vec2(cos(a),sin(a));
+            vec2 axis=normalize(vec2(-radial.y,radial.x)+radial*.56*j);
+            vec2 center=radial*r*(.65+.043*j);
+            vUv=center+axis*position.x*mix(.46,.32,r);
+            // A wind-bent sheet viewed edge-on would leave a hot needle.
+            // Test the eye ray at this particular tongue, even off-centre.
+            vec2 base=iA.xy+center*iA.z;
+            vec3 eye=normalize(cameraPosition-vec3(base.x,.028,base.y));
+            vec3 n=cross(vec3(axis.x,0.,axis.y),vec3(uWind.x,1.,uWind.y));
+            vI*=smoothstep(.075,.38,abs(dot(eye,n)));
+            lift=position.y*min(1.22,iA.z*1.33)*smoothstep(0.,.62,iB)*(1.16-.31*r+.18*j);
           }
           vec2 xz=iA.xy+vUv*iA.z+uWind*lift;
           vec3 p=vec3(xz.x,.028+lift,xz.y);
@@ -1639,18 +1651,21 @@ class GroundFire {
         }`,
       fragmentShader: /* glsl */ `
         uniform float uTime; uniform float uHdr;
-        varying vec2 vUv; varying float vSeed; varying float vI; varying vec2 vStrip;
+        varying vec2 vUv; varying float vSeed; varying float vI; varying vec3 vStrip;
         uniform sampler2D uNoise;
         void main() {
           // Fuel stays fixed on the pavement. Flow over the top makes the
           // hot front travel between connected pockets without moving the bed.
           vec2 p = vUv + vSeed * 17.0;
-          float fuel = texture2D(uNoise, p * 1.27).r;
           float h=max(0.,vStrip.y);
-          vec2 flow=p+vec2(.11*h,.62*h);
+          // Keep the two axes of the rising noise orthogonal on every
+          // bearing. World-space XZ can collapse to a line on a vertical face.
+          vec2 flow=vStrip.y<0. ? p :
+            vStrip.xy*vec2(.46,.58)+vStrip.z*vec2(.317,.513)+vSeed*17.;
           float ash = texture2D(uNoise, flow * 5.75).r;
           float roll = texture2D(uNoise, flow * 1.62 - uTime * vec2(0.34, 1.36)).r;
           float shear = texture2D(uNoise, flow * 3.9 + roll * 0.24 - uTime * vec2(0.55, 3.15)).r;
+          float fuel = texture2D(uNoise, p * 1.27 + h * (.45 * roll + .23 * shear - .34)).r;
           float d = length(vUv) + 0.33 * (0.5 - fuel) + 0.12 * (0.5 - ash);
           float body = 1.0 - smoothstep(0.72, 1.04, d);
           float heat = (0.5 * fuel + 0.34 * roll + 0.32 * shear) * body - h*.55;
@@ -1665,12 +1680,15 @@ class GroundFire {
           if(vStrip.y<0.){
             // Keep the glow low on the pavement. Conserve a little more
             // overhead, where the thin upright flames are edge-on.
-            col*=.19+.63*abs(viewMatrix[1].z);
+            col*=.29+.53*abs(viewMatrix[1].z);
           } else {
-            float edge=1.-smoothstep(.64,.99,abs(vStrip.x));
+            // Fade into the glowing fuel along a ragged line. At high
+            // pitch let the ground carry the heat and lose the thin edges.
+            float root=smoothstep(0.,.09+.15*ash,h);
+            float edge=1.-smoothstep(.50,.99,abs(vStrip.x));
             float lick=smoothstep(.24,.6,heat)*edge*(1.-smoothstep(.68,1.,h));
             col=vec3(1.34,.11,.014)*lick+vec3(1.96,.92,.11)*flame;
-            a*=lick;
+            a*=lick*root*(1.-.74*smoothstep(.62,.97,abs(viewMatrix[1].z)));
           }
           if (a < 0.004) discard;
           gl_FragColor = vec4(col * vI * uHdr * a, a);
