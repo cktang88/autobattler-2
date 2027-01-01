@@ -2,7 +2,7 @@ import { RepulsorWake } from './repulsorWake.ts';
 import { footfallDust } from './shoe-contact.ts';
 import { CutScar, PlateLight } from '../proto3d/foundry/cutScar.ts';
 import { ArmorSocket, StatusPatch } from './statusPatch.ts';
-import { penetrationScale, piercePlate, railCrossing, railRunout } from './railCrossing.ts';
+import { penetrationScale, piercePlate, railCrossing, railRunout, railSight } from './railCrossing.ts';
 import { artilleryPitch, BOMB_FALL, cruiseLoft } from '../../shared/sim/artillery.ts';
 import { eccentricBore, rocketPitch } from './fireControl.ts';
 import { beamSurface, obstacle } from './bore-clearance.ts';
@@ -497,6 +497,7 @@ const SELF_IMPACT = new Set<Fam>(['laser', 'focus', 'leech', 'prism', 'void', 'e
 
 const _v3 = new THREE.Vector3();
 const _pin = new THREE.Vector3();
+const _railFollower = [{unit:-1}];
 const _v3b = new THREE.Vector3();
 const CORNERS: [number, number][] = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 /** shake per blast radius by explosion family (others 1): small-arms pops barely, flak bursts in the air, HE hits hard */
@@ -716,7 +717,7 @@ export class FieldView3D implements BattleView {
   private withheld?: Set<number>;
   private muzzleQueue: { event: Extract<BattleEvent, { t: 'fire' }>; barrel: number; spin: number }[] = [];
   // A piercing shot reports one hit per hull before reporting the full path.
-  private railOrigin?: {shot:Extract<BattleEvent, { t:'fire' }>; hits:RailHit[]};
+  private railOrigin?: {shot:Extract<BattleEvent, { t:'fire' }>; hits:RailHit[]; receiver?:Rig};
   // The simulator emits each contact synchronously with its own fire
   // event. Retain the mount, including when two cutters hit one target.
   private toolOrigin?: Extract<BattleEvent, { t:'fire' }>;
@@ -1846,16 +1847,45 @@ export class FieldView3D implements BattleView {
           // A piercing rail continues beyond the first victim. A beam
           // stops on its near surface, measured from the moving muzzle.
           const dx=Math.cos(bearing), dz=Math.sin(bearing);
-          let d=Math.hypot(at.x-ox,at.y-oz);
-          if(rail){
+          const distance=Math.hypot(at.x-ox,at.y-oz);
+          let d=distance;
+          const receiver=rail && target.design?.mobility!=='titanlegs' && this.bu.get(id)?.rig;
+          if(rail && !receiver){
             // Battle measures the piercing ray from the exit, and clips
             // its *distance*, preserving the angle even in a corner.
             const reach=.5*approxTurretD(def.mount,CHASSIS_BY_ID.get(hull)!.size)*bodyScale(u.stats.size);
             d=railSpan(ox,oz,dx,dz,Math.min(reach,.85*d)+def.range!*u.stats.rangeMult*RANGE_KEEP);
           }
           track=point;
-          track.set(ox+dx*d, m.aimHeight ?? this.unitHeight(id,byId),oz+dz*d);
-          if (rail) track.y=this.railElevation(canSurvey?v:undefined,i,id,track.x,track.z,byId,u.side,m.aimHeight);
+          track.set(ox+dx*d,0,oz+dz*d);
+          track.y=rail && !receiver ?
+            this.railElevation(canSurvey?v:undefined,i,id,track.x,track.z,byId,u.side,m.aimHeight) :
+            m.aimHeight??this.unitHeight(id,byId);
+          if(receiver && canSurvey && m.aimHeight===undefined)
+            railSight(_pin.setFromMatrixPosition(drive.pitch.matrixWorld),track,receiver);
+          // A second broad torso near the range limit can cost an
+          // offset shoulder several degrees of yaw. Start that correction
+          // before release, using only the endpoint's existing spatial bin.
+          if(rail && !receiver && canSurvey && m.aimHeight===undefined && m.cooldown<.32 &&
+             target.design?.mobility==='titanlegs' && byId.size>2){
+            const body=this.posedRig(id), bin=body && this.aimCandidates(track.x,track.z,byId);
+            if(body && bin){
+              let far=distance;
+              for(const b of bin){
+                if(!b.alive || b.side!==target.side || b.id===id || b.cloaked || b.design.mobility!=='titanlegs')continue;
+                const x=b.x-ox,z=b.y-oz, along=x*dx+z*dz;
+                if(along<=far)continue;
+                const rear=this.posedRig(b.id);
+                if(!rear || along>d+rear.radius || Math.abs(x*dz-z*dx)>rear.radius)continue;
+                far=along;
+                _railFollower[0].unit=b.id;
+              }
+              if(far>distance){
+                track.set(at.x,this.baseHeight(target,body)+body.height*.64,at.y);
+                railSight(_pin.setFromMatrixPosition(drive.pitch.matrixWorld),track,body,_railFollower,this.bu);
+              }
+            }
+          }
           const victim=ray && this.bu.get(id)?.rig;
           // The Weaver can open up on the first visible tick. Before
           // a muzzle transform exists, use its resting station to find
@@ -4088,7 +4118,11 @@ export class FieldView3D implements BattleView {
         const v = this.bu.get(e.unit);
         const st = poweredStyle(e.moduleId,e.energy);
         this.toolOrigin = st.fam === 'melee' ? e : undefined;
-        if (st.def?.projectile==='rail') this.railOrigin={shot:e,hits:[]};
+        // A lethal crossing can remove its victim before the matching
+        // beam event in this batch. Keep the dimensions for the sight,
+        // never a live attachment to the wreck.
+        if (st.def?.projectile==='rail')
+          this.railOrigin={shot:e,hits:[],receiver:e.target===undefined?undefined:this.bu.get(e.target)?.rig};
         // rotary guns track their spin even off screen (the tracers and barrel glow read it)
         const k = st.fam === 'gatling' ? this.spinShot(e.unit, e.mount) : 1;
         if (!v) break;
@@ -4167,9 +4201,9 @@ export class FieldView3D implements BattleView {
       }
       case 'beam': {
         const st = poweredStyle(e.moduleId,e.energy);
-        const shot=this.railOrigin?.shot;
+        const origin=this.railOrigin, shot=origin?.shot;
         const crossings=shot && e.unit===shot.unit && e.mount===shot.mount && e.moduleId===shot.moduleId ?
-          this.railOrigin!.hits : undefined;
+          origin?.hits : undefined;
         if(crossings)this.railOrigin=undefined;
         const bs = beamStyle(e.moduleId);
         const rk = e.focus ?? 0;
@@ -4185,7 +4219,13 @@ export class FieldView3D implements BattleView {
         // not shorten it if another vehicle happens to be near its end.
         const end = crossings ? {x:e.x2,y:e.y2,target:undefined} :
           this.shotEnd(sx, sz, e.x2, e.y2, byId, e.target, st.fam==='heal',e.shieldHit,e.moduleId);
-        const by = crossings && shot ? this.railElevation(rig?this.bu.get(shot.unit):undefined,shot.mount,shot.target,end.x,end.y,byId,e.side,e.aimHeight)
+        const primary=shot?.target!==undefined && crossings?.some(h=>h.unit===shot.target) ? byId.get(shot.target) : undefined;
+        // One tall walker already has a clear trunk lane on the original
+        // bearing. Leave that range endpoint free from any moving socket.
+        const tall=primary?.design.mobility==='titanlegs';
+        const receiver=primary && (!tall || crossings!.length>1) ? origin?.receiver : undefined;
+        const by = primary && receiver ? e.aimHeight??this.baseHeight(primary,receiver)+(tall?receiver.height*.64:aimHeight(receiver))
+          : crossings && shot ? this.railElevation(rig?this.bu.get(shot.unit):undefined,shot.mount,shot.target,end.x,end.y,byId,e.side,e.aimHeight)
           : e.aimHeight??(end.target === undefined ? this.aimHeightAt(e.x2, e.y2, byId, e.side) : this.unitHeight(end.target, byId));
         const last=crossings?.at(-1);
         const col = _col.set(bs.color).clone();
@@ -4202,9 +4242,8 @@ export class FieldView3D implements BattleView {
         const shooter = unit===undefined ? undefined : this.bu.get(unit);
         let terminal=shooter && mount!==undefined && end.target!==undefined && e.splitFrom===undefined &&
           st.fam!=='rail' && st.fam!=='heal' ? this.nearPlate(shooter,mount,byId.get(end.target),shooter.posed,e.aimHeight) : undefined;
-        if(crossings?.length===1 && e.aimHeight!==undefined && shooter && mount!==undefined &&
-           last && last.unit===shot?.target) {
-          terminal=this.nearPlate(shooter,mount,byId.get(last.unit),shooter.posed,e.aimHeight);
+        if(primary && e.aimHeight!==undefined && shooter && mount!==undefined) {
+          terminal=this.nearPlate(shooter,mount,primary,shooter.posed,e.aimHeight);
         }
         if(end.target!==undefined && !e.shieldHit && st.fam!=='rail' && !byId.get(end.target)?.alive){
           // The victim can be recycled before afterPose. Freeze the last
@@ -4224,8 +4263,15 @@ export class FieldView3D implements BattleView {
           : st.fam === 'prism' ? BeamProfile.Prism : st.fam === 'laser' ? BeamProfile.Pulse
           : st.fam === 'plasma' ? BeamProfile.Plasma : BeamProfile.Field;
         const sight=terminal?.point.clone()??new THREE.Vector3(end.x,by,end.y);
-        const through=!!(crossings && terminal);
-        const sightTarget=through?last?.unit:end.target;
+        if(receiver && primary && !terminal){
+          const at=this.drawnAt(primary);
+          sight.set(at.x,by,at.y);
+          const drive=mount===undefined ? undefined : rig?.turrets[mount];
+          if(drive && e.aimHeight===undefined)
+            railSight(_pin.setFromMatrixPosition(drive.pitch.matrixWorld),sight,receiver,crossings,this.bu);
+        }
+        const through=!!(crossings && (terminal || receiver));
+        const sightTarget=through?shot?.target:end.target;
         const finish=crossings ? new THREE.Vector3() : undefined;
         const span=Math.hypot(end.x-sx,end.y-sz);
         const runout=finish ? (from:THREE.Vector3)=>{
@@ -4237,8 +4283,7 @@ export class FieldView3D implements BattleView {
         // A lance carries on through the receiver. Its range endpoint
         // stays free in space, but successive damage ticks on the same
         // live target belong to one ignition. Never bridge a miss.
-        const lock=profile===BeamProfile.Plasma && shooter && shot?.target!==undefined &&
-          crossings?.some(hit=>hit.unit===shot.target) && byId.get(shot.target)?.alive ? shot.target : undefined;
+        const lock=profile===BeamProfile.Plasma && shooter && primary?.alive ? primary.id : undefined;
         const target=lock??end.target;
         const sustained = (profile===BeamProfile.Focus || profile===BeamProfile.Thermal || profile===BeamProfile.Drain ||
           profile===BeamProfile.Frost || profile===BeamProfile.Corrosion || lock!==undefined)
@@ -4259,9 +4304,9 @@ export class FieldView3D implements BattleView {
           const lines=shooter.fireLines??=[];
           const victim=sightTarget===undefined ? undefined : byId.get(sightTarget);
           const c=victim ? this.drawnAt(victim) : undefined;
-          lines[mount]={point:sight,terminal,tube,arc:false,cutting:st.fam==='focus',piercing:through && lock!==undefined,height:e.aimHeight,
+          lines[mount]={point:sight,terminal,tube,arc:false,cutting:st.fam==='focus',piercing:through && lock!==undefined,height:through?sight.y:e.aimHeight,
             until:this.time+(st.fam==='rail'?.055:beamDuration(life,sustained?interval:undefined)), target:sightTarget,
-            dx:c ? end.x-c.x : 0, dz:c ? end.y-c.y : 0};
+            dx:c ? (through?sight.x:end.x)-c.x : 0, dz:c ? (through?sight.z:end.y)-c.y : 0};
         }
         if (st.fam === 'rail') {
           // Freeze this channel at the actual release. Subsequent recoil
@@ -4469,10 +4514,12 @@ export class FieldView3D implements BattleView {
         let yh = this.unitHeight(e.unit, byId);
         const su = byId.get(e.unit);
         if (this.railOrigin?.shot.moduleId === e.moduleId) {
-          if(v && su?.alive && !su.cloaked){
-            v.dmgT=this.time;
+          if(v && su && !su.cloaked){
             this.railOrigin.hits.push(e);
-            break;
+            if(su.alive){
+              v.dmgT=this.time;
+              break;
+            }
           }
           // The last damaging round can turn its victim into a wreck
           // before the pose pass. Use its final live transform now.

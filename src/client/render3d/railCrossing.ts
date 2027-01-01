@@ -18,9 +18,55 @@ export function penetrationScale(energy:number, nominal:number){
   return extra<=0 ? size : 1+extra/(1+3*extra);
 }
 
-/** A single target can present a shin off the centre of its footprint.
- * Sight through the moving plate, preserving the available horizontal
- * travel and field edge. A multi-hit ray retains the original line. */
+/** Aim through the primary hull. A relatively level gun can carry on
+ * through several decks. A high shoulder over a low tank must depress
+ * to that tank even when the next vehicle is out of line. Intersect
+ * angular intervals at the bearing, without querying any triangles.
+ * The same preferred pitch applies during tracking and on release. */
+export function railSight(from:Vector3, point:Vector3, primary:Rig,
+  hits?:readonly {unit:number}[], views?:ReadonlyMap<number,{rig:Rig;posed:boolean}>) {
+  const x=point.x-from.x,z=point.z-from.z,d=Math.hypot(x,z);
+  if(d<.1)return;
+  const ux=x/d,uz=z/d;
+  const h=primary.height;
+  const low=primary.flying ? point.y-.5*h : primary.root.position.y;
+  const depth=primary.tpl.walks ? 0 : Math.min(.2*primary.L,.34*primary.W,d*.45);
+  const radius=.29*Math.min(primary.L,primary.W);
+  let left=-radius, right=radius;
+  // Use the trailing half of a deck for a descending round, the
+  // leading half for an ascending one. Keep out of the tread gap.
+  let bottom=low+(primary.tpl.walks?.48:.1)*h-from.y, top=low+.96*h-from.y;
+  bottom*=d/(bottom<0?d-depth:d+depth);
+  top*=d/(top<0?d+depth:d-depth);
+  const rise=point.y-from.y;
+  // Favour the top of a low deck only for a shallow, descending shot.
+  // Preserve the normal centre of an aircraft or an elevated torso.
+  const level=rise<0 && !primary.tpl.walks && !primary.flying ? Math.max(0,Math.min(.69,1.36+rise/h)) : 0;
+  const preferred=rise*(1-level);
+  if(hits && views)for(const hit of hits){
+    const actor=views.get(hit.unit);
+    if(!actor?.posed || actor.rig===primary)continue;
+    const other=actor.rig, p=other.root.position;
+    const dx=p.x-from.x,dz=p.z-from.z;
+    const at=ux*dx+uz*dz;
+    if(at<.1)continue;
+    // The stance is much wider than the load-bearing trunk. A ray
+    // through that gap can pass between an arm and a walker's ribs.
+    const cross=ux*dz-uz*dx, w=(other.tpl.walks?.2:.34)*Math.min(other.L,other.W);
+    const l=Math.max(left,(cross-w)*d/at), r=Math.min(right,(cross+w)*d/at);
+    if(l>r)continue;
+    const floor=p.y+(other.flying ? other.midY-.5*other.height : 0);
+    const lo=Math.max(bottom,(floor+(other.tpl.walks?.48:.1)*other.height-from.y)*d/at);
+    const hi=Math.min(top,(floor+.88*other.height-from.y)*d/at);
+    if(lo>hi)continue;
+    left=l; right=r; bottom=lo; top=hi;
+  }
+  const side=Math.max(left,Math.min(right,0));
+  point.set(point.x-uz*side, from.y+Math.max(bottom,Math.min(top,preferred)),point.z+ux*side);
+}
+
+/** Sight through the moving plate, preserving the available horizontal
+ * travel and field edge. The projectile never turns after release. */
 export function piercePlate(from:Vector3,plate:Vector3,range:number,out:Vector3,rig?:Rig) {
   const dx=plate.x-from.x,dz=plate.z-from.z;
   const d=Math.hypot(dx,dz);

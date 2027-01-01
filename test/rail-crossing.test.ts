@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {BoxGeometry,Color,Matrix4,Mesh,Vector3} from 'three';
-import {penetrationScale,piercePlate,railCrossing,railRunout} from '../src/client/render3d/railCrossing.ts';
+import {penetrationScale,piercePlate,railCrossing,railRunout,railSight} from '../src/client/render3d/railCrossing.ts';
 import {PlateTarget} from '../src/client/render3d/plateTarget.ts';
 import {BeamChannels,BeamProfile} from '../src/client/render3d/beamChannels.ts';
 import type {Rig} from '../src/client/render3d/units-adapter.ts';
@@ -78,6 +78,75 @@ test('a penetrating shot crosses both armor faces and the scars ride separate jo
   const reverse=railCrossing(body,to,from,false,110);
   assert.equal(reverse?.front?.mesh,1);
   assert.equal(reverse?.back?.mesh,0);
+});
+
+test('rail sights carry through aligned decks but a steep shot strikes the first and stops at ground',()=>{
+  const tanks=Array.from({length:5},(_,i)=>{
+    const x=5+4.3*i, height=.96, L=3.32, W=2.22;
+    const meshes=[new Mesh(new BoxGeometry(L,height,W))];
+    return {height,L,W,root:{position:new Vector3(x,0,0)},
+      tpl:{solids:{meshes,owner:[-1]}},
+      meshMatrix:(_i:number,to:Matrix4)=>to.makeTranslation(x,height/2,0),
+    } as unknown as Rig;
+  });
+  const views=new Map(tanks.map((rig,i)=>[i,{rig,posed:true}]));
+  const hits=tanks.map((_,unit)=>({unit}));
+  for(const high of [false,true]){
+    const pin=high?new Vector3(-3,7.18,-1.5):new Vector3(.65,1.14,0);
+    const sight=new Vector3(5,.576,0), dry=sight.clone();
+    railSight(pin,dry,tanks[0]);
+    railSight(pin,sight,tanks[0],hits,views);
+    const end=piercePlate(pin,sight,28,new Vector3(),tanks.at(-1));
+    assert.ok(end.y>0);
+    assert.ok(dry.sub(pin).angleTo(end.clone().sub(pin))<.01);
+    const cut=tanks.map(tank=>railCrossing(tank,pin,end,false,180));
+    assert.ok(cut[0]?.front && !cut[0].graze);
+    if(high){
+      assert.ok(end.x<7 && end.y<.02);
+      assert.ok(cut.slice(1).every(c=>!c));
+    }else assert.ok(cut.every(c=>c?.front && !c.graze));
+  }
+});
+
+test('a low rifle sights the torso or flying body and never dives for an unreachable second hull',()=>{
+  const pin=new Vector3(1,1,0), {body}=rig();
+  const walker={...body,tpl:{...body.tpl,walks:true}} as Rig;
+  const aircraft={...body,flying:true,root:{position:new Vector3(5,7,0)}} as Rig;
+  const views=new Map([[2,{rig:body,posed:true}]]);
+  body.root.position.x=13;
+  for(const [target,y] of [[walker,body.height*.64],[aircraft,7+body.midY]] as const){
+    const p=new Vector3(5,y,0);
+    railSight(pin,p,target,[{unit:2}],views);
+    assert.deepEqual(p.toArray(),[5,y,0]);
+  }
+});
+
+test('a lethal plasma hit uses the primary sight captured before its victim became a wreck',()=>{
+  const {body}=rig(), pin=new Vector3(0,7,0);
+  const shooter={posed:true,rig:{blocked:()=>false,muzzleWorld:()=>pin.clone(),
+    turrets:[{pitch:{matrixWorld:new Matrix4().setPosition(pin)}}]}};
+  const victim={id:1,x:5,y:0,alive:true,leap:0,design:{mobility:'treads'}};
+  const units=new Map([[1,victim]]);
+  let end:Vector3|undefined;
+  const view=Object.assign(Object.create(FieldView3D.prototype),{
+    bu:new Map<number,unknown>([[0,shooter],[1,{rig:body,posed:true}]]),
+    time:1,curU:new Map(),prevU:new Map(),lastBarrel:new Map(),afterPose:[],
+    fx:{beam:(_x:number,_y:number,_z:number,x:number,y:number,z:number)=>{end=new Vector3(x,y,z)}},
+    crossArmor:()=>{},
+  });
+  const gun={unit:0,mount:0,moduleId:'plasma',side:0};
+  view.handleEvent({...gun,t:'fire',target:1},units);
+  view.handleEvent({t:'hit',unit:1,moduleId:'plasma'},units);
+  victim.alive=false;
+  view.bu.delete(1);
+  view.handleEvent({...gun,t:'beam',x1:0,y1:0,x2:14,y2:3},units);
+  const line=view.bu.get(0).fireLines[0];
+  assert.equal(line.target,1);
+  assert.equal(line.point.x,5);
+  assert.equal(line.point.z,0);
+  for(const callback of view.afterPose)callback();
+  assert.ok(end && end.y>0 && end.y<.02 && end.x<8);
+  assert.ok(end.sub(pin).angleTo(line.point.clone().sub(pin))<1e-6);
 });
 
 test('a change of elevation lane drops the old lock and carries through the exposed leg',()=>{
