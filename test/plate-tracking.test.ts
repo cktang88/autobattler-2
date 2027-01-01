@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {BoxGeometry, Group, Matrix4, Mesh, Vector3} from 'three';
+import {installation,rangeTarget} from '../scripts/3d/arsenal.ts';
+import {foundryEnabled,setFoundryEnabled} from '../src/client/foundry-mode.ts';
+import {FieldView3D} from '../src/client/render3d/FieldView3D.ts';
+import {PlateTarget} from '../src/client/render3d/plateTarget.ts';
+import {UnitLayer,type Rig} from '../src/client/render3d/units-adapter.ts';
+import {MODULE_BY_ID} from '../src/shared/parts.ts';
+import {Battle} from '../src/shared/sim/battle.ts';
+import {DT} from '../src/shared/sim/types.ts';
+
+test('a short burst stays on the near leg while a Titan shifts its weight',ctx=>{
+  const globals=globalThis as {document?:unknown}, old=globals.document, previous=foundryEnabled();
+  const canvas=new Proxy({},{get:()=>()=>({addColorStop(){}})});
+  globals.document??={createElement:()=>({getContext:()=>canvas})};
+  setFoundryEnabled(true);
+  const layer=new UnitLayer();
+  ctx.after(()=>{
+    layer.dispose();
+    setFoundryEnabled(previous);
+    if(old===undefined)delete globals.document;
+  });
+  const noop=()=>{};
+  for(const id of ['inferno','napalm','twin30','minigun','ac40']){
+    const design=installation(id), slot=design.mounts.indexOf(id);
+    const battle=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+    battle.spawnBlock(0,1,design,1,[{x:48,y:52}]);
+    battle.spawnBlock(1,2,rangeTarget(false),1,[{x:48,y:47-MODULE_BY_ID.get(id)!.range!}]);
+    const byId=new Map(battle.units.map(u=>[u.id,u]));
+    const view=Object.assign(Object.create(FieldView3D.prototype),{
+      battle,viewerSide:0,time:0,cam:{k:50},alpha:1,prevU:new Map(),curU:new Map(),bu:new Map(),
+      layer:{acquire:layer.acquire.bind(layer),submit:noop},ruts:{stamp:noop},spin:new Map(),
+      fx:{lod:0,burning:noop,primeProjector:noop,trackDust:noop},offscreen:()=>false,
+      trackVis:noop,heat:noop,drawShield:noop,drawBars:noop,farRank:noop,
+      lastBarrel:new Map(),shotFrom:new Map(),shotBarrels:new Map(),afterPose:[],muzzleQueue:[],closeJets:[],
+    });
+    for(const u of battle.units)view.bu.set(u.id,view.acquireActor(u));
+    const actor=view.bu.get(0),rig=actor.rig as Rig;
+    // Present the walking receiver first, as the renderer does for
+    // large targets. Follow every 60 Hz pose up to first contact.
+    const sequence=[...battle.units].reverse();
+    let first=-1, prior:Vector3|undefined, count=0, peak=0;
+    for(let frame=0;frame<200 && (first<0||frame-first<=28);frame++){
+      if(frame%3===0){
+        battle.step();
+        view.curTick=battle.tick;
+        for(const e of battle.events)if(e.t==='fire' && e.unit===0){
+          view.handleEvent(e,byId);
+          if(first<0)first=frame;
+          count++;
+        }
+      }
+      for(const u of sequence)view.poseUnit(u,view.bu.get(u.id),DT/3,byId);
+      if(first>=0){
+        const tube=view.lastBarrel.get(slot)??0;
+        const axis=rig.muzzleDir(slot,new Vector3(),tube)!;
+        if(prior)peak=Math.max(peak,prior.angleTo(axis));
+        prior=axis;
+        const order=actor.fireLines?.[slot];
+        if(frame%3===0 && battle.events.some(e=>e.t==='fire')){
+          const tip=rig.muzzleWorld(slot,new Vector3(),tube)!;
+          assert.ok(order?.release,id+' lost plate on tick '+battle.tick);
+          assert.equal(rig.blocked(slot),false,id);
+          assert.ok(axis.angleTo(order.point.clone().sub(tip))<1e-5,id+' pointed away from the chosen plate');
+        }
+      }
+      view.time+=DT/3;
+      view.muzzleQueue.length=0;
+    }
+    assert.ok(peak<.06,id+' aperture jumped '+peak*180/Math.PI+' degrees');
+    assert.ok(count>=2,id);
+    for(const v of view.bu.values())layer.release(v.rig);
+  }
+});
+
+test('a sight rechecks the nearest visible armor after a flank, obstruction or loss of reach',()=>{
+  const root=new Group();
+  const limb=(x:number,y:number,z:number)=>{
+    const m=new Mesh(new BoxGeometry(.5,2,.5));
+    m.position.set(x,y,z);
+    root.add(m);
+    return m;
+  };
+  const meshes=[limb(0,1,2),limb(0,1,-2),limb(2,3.2,1.6)];
+  const body={root,tpl:{solids:{meshes,owner:[-1,-1,0]}},
+    meshMatrix(i:number,m:Matrix4){return m.copy(meshes[i].matrixWorld);}
+  } as unknown as Rig;
+  // Two knees and a gun that can swing in front of the first one.
+  // The second knee comes forward under its own power. The old hit
+  // must stay attached to its original mesh even when the sight moves.
+  const first=new Vector3(10,1,.2);
+  for(const mode of ['burst','feed','flank','turn','crossing','range','ceiling','nearer']){
+    meshes[1].position.x=0;
+    meshes[2].position.y=3.2;
+    root.rotation.y=0;
+    root.updateMatrixWorld(true);
+    const lock=new PlateTarget();
+    const start=lock.track(7,body,first,1,undefined,11)!;
+    assert.equal(start.mesh,0);
+    meshes[1].position.x=mode==='nearer'?2:mode==='feed'?1.65:.8;
+    if(mode==='crossing')meshes[2].position.y=1;
+    if(mode==='turn')root.rotation.y=-.55;
+    root.updateMatrixWorld(true);
+    const from=mode==='flank'?new Vector3(10,1,-2):first;
+    const next=lock.track(7,body,from,mode==='flank'||mode==='turn'?2:7,
+      mode==='ceiling'?.7:undefined,mode==='range'?9.6:11,mode==='feed'?1.8:0);
+    if(mode==='burst'||mode==='feed')assert.equal(next,start);
+    else if(mode==='ceiling')assert.ok(!next||next.point.y<=.7);
+    else assert.equal(next?.mesh,1,mode);
+    assert.equal(start.mesh,0);
+  }
+});

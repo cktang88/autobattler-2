@@ -46,7 +46,8 @@ import { approxTurretD, bodyScale } from '../../shared/mountgeo.ts';
 import { railSpan } from '../../shared/sim/rail.ts';
 import type { Battle } from '../../shared/sim/battle.ts';
 import { stationOffsets } from '../../shared/sim/stations.ts';
-import { groundAimHeight } from '../../shared/sim/lanes.ts';
+import { laneOpen, stationLanes, type FireLanes } from '../../shared/sim/fireControl.ts';
+import { groundAimHeight, laneHeights, laneLayer } from '../../shared/sim/lanes.ts';
 import { DT, RANGE_KEEP, type BattleEvent, type DeathKind, type SimProjectile, type SimUnit, type WreckLevel } from '../../shared/sim/types.ts';
 import type { ModuleDef, Side } from '../../shared/types.ts';
 import { Camera, CameraControls } from '../render/camera.ts';
@@ -130,6 +131,7 @@ interface UView {
     dx?:number; dz?:number; height?:number; terminal?:ArmorSocket; release?:Release;
   }|undefined)[];
   locks?: PlateTarget[];
+  jetLanes?: (FireLanes | undefined)[];
   /** A moving torso or banking wing carries each trunnion with it. */
   bearings?: {pin:Readonly<{x:number;y:number}>; point:THREE.Vector3}[];
   lx: number; ly: number; seen: boolean;
@@ -278,6 +280,9 @@ const airShot = (p: SimProjectile) => (p.kind === 'bullet' || p.kind === 'shell'
 function aimHeight(rig: Rig): number {
   return rig.flying ? rig.midY : groundAimHeight(rig.height);
 }
+
+// Physical armor sits inside a broad walker's simulation footprint.
+const fuelInset=(rig:Rig)=>Math.min(2.15,.22*Math.max(rig.L,rig.W));
 
 // A zoomed-in biped can fill more of the frame than a distant Titan.
 // The gap between its legs is just as real. Survey optical targets by
@@ -1676,7 +1681,7 @@ export class FieldView3D implements BattleView {
   /** A heavy target can be wider than a whole attacking squad. Each
    * bearing surveys the armor it can reach. Keep the simulation's clear
    * firing lane for masked plates, indirect fire and distant silhouettes. */
-  private nearPlate(shooter:UView,slot:number,victim:SimUnit|undefined,posed=shooter.posed,ceiling?:number,optical=false) {
+  private nearPlate(shooter:UView,slot:number,victim:SimUnit|undefined,posed=shooter.posed,ceiling?:number,optical=false,source?:SimUnit) {
     if(!posed || !victim?.alive || (!optical && !(victim.stats?.size>=4)) || victim.cloaked)return;
     const target=this.posedRig(victim.id);
     if(!target || target.inFormation)return;
@@ -1691,7 +1696,34 @@ export class FieldView3D implements BattleView {
        (ceiling===undefined || line.terminal.point.y<=ceiling))return line.terminal;
     if(!surveyPlate(target,this.cam.k,optical))return;
     const lock=(shooter.locks??=[])[slot]??=new PlateTarget();
-    const site=lock.track(victim.id,target,_pin,this.curTick,ceiling);
+    let reach=0,feed=0;
+    if(!optical && source && !source.flying && target.tpl.walks){
+      const id=source.mounts[slot]?.moduleId, def=id && MODULE_BY_ID.get(id);
+      if(def && def.range && def.projectile && DIRECT_FLIGHT.has(def.projectile)){
+        const range=def.range*source.stats.rangeMult;
+        if(def.projectile==='flame' && this.fedPlate(source.id*16+slot,victim))
+          feed=fuelInset(target);
+        reach=Math.max(range*RANGE_KEEP,range+feed)+_v3.setFromMatrixPosition(gun.muzzles[0].matrixWorld).distanceTo(_pin);
+        // The low projector can briefly see a high knee at the edge
+        // of its range. Choose a lane it can still feed when the head
+        // of the jet gets there, before the rig crosses the next stop.
+        if(gun.elevation && def.projectile==='flame' && def.projectileSpeed && !victim.leap){
+          const lanes=(shooter.jetLanes??=stationLanes(source.design))[slot];
+          const x=victim.x-source.x,z=victim.y-source.y;
+          const bearing=Math.atan2(z,x)-source.angle;
+          const speed=(source.moving?source.stats.speed:0)+(victim.moving?victim.stats.speed:0);
+          const travel=speed*range/def.projectileSpeed;
+          const distance=(Math.hypot(x,z)-travel)*(source.stats.size>=4?.86:1);
+          for(let i=laneLayer(ceiling??aimHeight(target));i>=laneLayer(1.56);i--){
+            if(!laneOpen(lanes,i,bearing,distance))continue;
+            // Leave room for the spray and for the plate to rise.
+            ceiling=Math.min(ceiling??Infinity,laneHeights[i])-2*roundDiameter(shooter.rig,slot);
+            break;
+          }
+        }
+      }
+    }
+    const site=lock.track(victim.id,target,_pin,this.curTick,ceiling,reach,feed);
     if(site && withinStops(shooter.rig,slot,_pin,site.point,target.root.position))return site;
   }
 
@@ -1862,7 +1894,7 @@ export class FieldView3D implements BattleView {
         const arm=load && (i===load.lead||drive.shoulderArc);
         const nearby=target?.alive && (DIRECT_FLIGHT.has(def.projectile) || def.projectile==='beam' ||
           def.projectile==='lightning' || (def.projectile==='rail' && m.aimHeight!==undefined)) &&
-          this.nearPlate(v,i,target,canSurvey,m.aimHeight,def.projectile==='beam'||def.projectile==='lightning');
+          this.nearPlate(v,i,target,canSurvey,m.aimHeight,def.projectile==='beam'||def.projectile==='lightning',u);
         if(nearby && target){
           const at=this.drawnAt(target);
           const ax=at.x, az=at.y;
@@ -3997,7 +4029,7 @@ export class FieldView3D implements BattleView {
       // earlier burst must not pull a retargeted gun back to its victim.
       const source=this.bu.get(round.src), gun=byId.get(round.src)?.mounts[round.mount!];
       if(source && gun?.target===unit)
-        plate=this.nearPlate(source,round.mount!,u,source.posed,gun.aimHeight)??plate;
+        plate=this.nearPlate(source,round.mount!,u,source.posed,gun.aimHeight,false,byId.get(round.src))??plate;
     }
     if(plate && rec && !fuel && rec.kind!=='flame')plate=arrivingPlate(rig,plate,rec);
     let top=false;
@@ -4514,7 +4546,7 @@ export class FieldView3D implements BattleView {
           const groundArc=ventralGrenade(e.moduleId,v.rig.flying,target);
           const h=groundArc ? .12 : e.aimHeight ?? (e.target===undefined ? GUN_H : this.unitHeight(e.target,byId));
           const socket=target && DIRECT_FLIGHT.has(st.def?.projectile??'bullet') ?
-            this.nearPlate(v,e.mount,target,v.posed,e.aimHeight) : undefined;
+            this.nearPlate(v,e.mount,target,v.posed,e.aimHeight,false,byId.get(e.unit)) : undefined;
           const point=new THREE.Vector3(e.aimX,h,e.aimY);
           let release:Release|undefined;
           if(socket && target){
@@ -4985,7 +5017,7 @@ export class FieldView3D implements BattleView {
           this.afterPose.push(() => {
             const patch = v.burns?.feed(key,this.curTick) ?? (v.burn?.fuelKey === key ? v.burn : undefined);
             const p = patch?.point ?? imp;
-            const inset = patch ? Math.min(2.15,.22*Math.max(v.rig.L,v.rig.W)) : 0;
+            const inset = patch ? fuelInset(v.rig) : 0;
             fx.thermal.contact(key,p.x,p.y,p.z,tdx,tdz,inset,patch?.point,this.frameDt());
             if (patch && this.hitBudget>0 && !su?.flying) fx.fuelRunoff(patch.point,spillX,spillZ);
             if (splash) fuelImpact(fx,p.x,p.y,p.z,-tdx,-tdz,id === 'napalm');

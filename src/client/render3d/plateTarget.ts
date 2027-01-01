@@ -51,10 +51,11 @@ export class PlateTarget {
   private side=new Vector3();
   private last=-1;
   private heading=0;
+  private bearing=0;
   private ceiling?:number;
 
-  track(id:number,rig:Rig,from:Vector3,tick:number,ceiling?:number) {
-    const same=this.target===id && tick>=this.last && ceiling===this.ceiling;
+  track(id:number,rig:Rig,from:Vector3,tick:number,ceiling?:number,reach=0,feed=0) {
+    const same=this.target===id && tick>=this.last && (ceiling===this.ceiling || feed>0);
     const old=same ? this.socket : undefined;
     old?.pose(rig);
     const root=rig.root;
@@ -69,14 +70,27 @@ export class PlateTarget {
     this.heading=root.rotation.y;
     this.last=tick;
     this.next=tick+6;
+    const bearing=reach ? Math.atan2(offset.z,offset.x)+this.heading : 0;
     const fresh=exposedPlate(rig,from,ceiling);
-    if(fresh && reachable && old.point.distanceTo(from)<fresh.point.distanceTo(from)+.24){
+    if(fresh && reachable){
+      // Trading knees costs a whole traverse. Let a walker transfer
+      // its weight under a direct burst without dragging the muzzle
+      // across the gap for a fraction of a cell of range advantage.
+      const d=old.point.distanceTo(from), best=fresh.point.distanceTo(from);
+      const hold=reach && d<=reach;
+      const span=hold ? Math.max(feed,Math.min(1.2,.28*old.point.distanceTo(fresh.point))) : 0;
+      // Preserve normal pre-aim hysteresis while closing. A reachable
+      // alternative wins immediately on a flank or at the range limit.
+      const moved=reach && (Math.cos(bearing-this.bearing)<.995 || (!hold && best<=reach));
       // Stay on this panel through small suspension movements, unless
       // another part has crossed the line of sight.
-      stop.copy(old.point);
-      const mesh=surfaceStop(rig.tpl.solids,rig,from,stop,false);
-      if(mesh<0 || stop.distanceToSquared(old.point)<.01)return old;
+      if(!moved && d<best+Math.max(.24,span)){
+        stop.copy(old.point);
+        const mesh=surfaceStop(rig.tpl.solids,rig,from,stop,false);
+        if(mesh<0 || stop.distanceToSquared(old.point)<.01)return old;
+      }
     }
+    this.bearing=bearing;
     return this.socket=fresh;
   }
 }
