@@ -47,6 +47,8 @@ export interface MountState {
   angle: number;
   /** Tuned ground-artillery velocity used to lay the physical tube. */
   arcSpeed?: number;
+  /** A lower plate selected while tracking a tall target at close range. */
+  aimHeight?: number;
   /** Continuous cutting channel on target. Absent while the beam is off. */
   focus?: number;
   /** seconds until it can fire again */
@@ -140,7 +142,7 @@ export interface SimProjectile {
   /** Render metadata. Pellets share one discharge. Secondary fragments originate at the split. */
   shot?: number;
   aimUnit?: number;
-  /** A lower armor contact when the wing masks the normal torso aim. */
+  /** A lower armor contact when the normal torso aim is obstructed. */
   aimHeight?: number;
   bomblet?: boolean;
   /** arc shells: launch point, aim point (cells) and apex height above the straight line between them (the sim flies

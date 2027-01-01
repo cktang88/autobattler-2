@@ -1595,7 +1595,7 @@ export class FieldView3D implements BattleView {
           // stops on its near surface, measured from the moving muzzle.
           const d=rail ? def.range!*u.stats.rangeMult*RANGE_KEEP : Math.hypot(dx,dz);
           track=point;
-          track.set(ox+Math.cos(bearing)*d,rail ? GUN_H : this.unitHeight(id,byId),oz+Math.sin(bearing)*d);
+          track.set(ox+Math.cos(bearing)*d,rail ? GUN_H : m.aimHeight ?? this.unitHeight(id,byId),oz+Math.sin(bearing)*d);
           // The rail endpoint, unlike the selected unit, can be beyond
           // the field. Match Battle.rail before handing over to the shot.
           if (rail) {
@@ -1642,7 +1642,7 @@ export class FieldView3D implements BattleView {
             const correction = normAng(Math.atan2(dz, dx) - bearing);
             bearing += correction * clamp((.65 - Math.abs(correction)) / .32, 0, 1);
           }
-          const pitch = Math.atan2(this.unitHeight(id, byId) - pivot.y, range);
+          const pitch = Math.atan2((m.aimHeight ?? this.unitHeight(id, byId)) - pivot.y, range);
           rig.elevate(i, clamp(pitch, -1.4, 1.4), dt, ready ? 22 : 13);
         } else {
           rig.elevate(i, 0, dt, 5);

@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import { Battle } from '../src/shared/sim/battle.ts';
 import { DT } from '../src/shared/sim/types.ts';
 import { STARTER_DESIGNS } from '../src/shared/starters.ts';
+import { laneHeights } from '../src/shared/sim/lanes.ts';
+import { stationLanes, laneOpen } from '../src/shared/sim/fireControl.ts';
 
 const torch = STARTER_DESIGNS.find(d => d.id === 'starter-torchbug')!;
 const titan = STARTER_DESIGNS.find(d => d.id === 'starter-warlord')!;
@@ -95,4 +97,40 @@ test('the flash stays local when a replay skips past the actual burn pulse',()=>
     return;
   }
   assert.fail('no burn pulse');
+});
+
+test('a Warhulk can spray a closing Titan below the torso, only through a clear lane',()=>{
+  const projector={id:'flame',name:'Warhulk',chassis:'goliath',mobility:'megatracks',mounts:['inferno',null,null,null]};
+  const walker={...titan,mounts:[null,null,null,'reactive',null]};
+  const lanes=stationLanes(projector)[0];
+  assert.ok(lanes);
+  for(const gap of [4,7,9,12,15]){
+    const b=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+    b.spawnBlock(0,1,projector,1,[{x:46,y:46+gap/2}]);
+    b.spawnBlock(1,2,walker,2,[{x:49,y:46-gap/2}]);
+    const [gun,target]=b.units;
+    let fired=false;
+    while(!target.burning && b.tick<20){
+      const {x,y,angle}=gun;
+      b.step();
+      for(const e of b.events)if(e.t==='fire' && e.unit===gun.id){
+        assert.ok(e.aimX!==undefined && e.aimY!==undefined);
+        const range=.86*Math.hypot(e.aimX-x,e.aimY-y);
+        const bearing=Math.atan2(e.aimY-y,e.aimX-x)-angle;
+        const open:number[]=laneHeights.filter((h,i)=>h>=1.56 && laneOpen(lanes,i,bearing,range));
+        assert.ok(open.length>0,'no safe firing lane');
+        assert.equal(e.aimHeight??4.2,open.at(-1));
+        assert.equal(gun.mounts[0].aimHeight,e.aimHeight);
+        if(!fired && gap>=7){
+          const p=b.projectiles.find(p=>p.shot===e.shot);
+          assert.ok(p);
+          assert.equal(p.aimHeight,e.aimHeight);
+          assert.equal(e.aimHeight!==undefined,gap<15);
+        }
+        fired=true;
+      }
+      if(gap===4 && b.tick<=5)assert.ok(!fired,'hold fire at point blank until clear');
+    }
+    assert.ok(fired && target.burning>0,'missed the moving target at gap '+gap);
+  }
 });

@@ -8,7 +8,7 @@ import { aboveStop, clearBearing, insideOrbit, laneOpen, raceBearing, slewRace, 
 import { artilleryRise } from './artillery.ts';
 import { prismFan, prismFraction } from './prism.ts';
 import { advanceBank, flightBank, type FlightBank } from './flightBank.ts';
-import { laneLayer, type BoreOrbit, type Elevation, type MountStops, type Sweep } from './lanes.ts';
+import { laneHeights, laneLayer, type BoreOrbit, type Elevation, type MountStops, type Sweep } from './lanes.ts';
 import { CHASSIS, CHASSIS_BY_ID, MOBILITY_BY_ID, MODULE_BY_ID } from '../parts.ts';
 import { stationOffsets, stationStops } from './stations.ts';
 import { approxTurretD, bodyScale, hullK } from '../mountgeo.ts';
@@ -1838,7 +1838,7 @@ export class Battle {
     return aboveStop(w.up,lower,x-mx,y-my,u.angle,!!w.masked,jet,undefined,bank,side) ? -1 : lower;
   }
 
-  private masked(u:SimUnit,w:Wpn,t:SimUnit|null,x:number,y:number) {
+  private masked(u:SimUnit,w:Wpn,t:SimUnit|null,x:number,y:number,tracking?:MountState) {
     if (this.airships.length && u.design.mobility === 'jet') {
       // Hold the trigger if a crossing ship still covers the firing wing.
       const wing = wingReach(this.ints[u.id]);
@@ -1877,7 +1877,18 @@ export class Battle {
     // When an aircraft has selected a lower plate on a tall walker,
     // test the route to that same plate, not the masked upper contact.
     const layer=strike>0 ? laneLayer(strike) : t ? this.ints[t.id].aimLayer : laneLayer(.42);
-    return !laneOpen(w.lanes,layer,bearing-u.angle,range);
+    if (laneOpen(w.lanes,layer,bearing-u.angle,range)) return false;
+    // A close walker can tower above a projector's elevation stop.
+    // Spray its lower armor only through a measured clear lane. Keep
+    // the same recoil margin, traverse limits and minimum standoff.
+    if (w.def.projectile==='flame' && t && !u.flying && !t.flying && !t.leap) {
+      for (let lower=layer-1; lower>=laneLayer(1.56); lower--) {
+        if (!laneOpen(w.lanes,lower,bearing-u.angle,range)) continue;
+        if (tracking) tracking.aimHeight=laneHeights[lower];
+        return false;
+      }
+    }
+    return true;
   }
 
   private updateWeapons(I: Internal): void {
@@ -1994,7 +2005,8 @@ export class Battle {
       else m.angle = slewTurret(w, m.angle, want, w.traverse * DT);
       // Keep tracking a masked target so the drive can open the lane.
       // Do not consume a round, reset a reload or apply hitscan damage.
-      w.masked = !!t && this.masked(u,w,t,ax,ay);
+      if (m.aimHeight !== undefined) m.aimHeight=undefined;
+      w.masked = !!t && this.masked(u,w,t,ax,ay,m);
       if (w.masked) {
         w.blockedBearing=Math.atan2(ay-u.y,ax-u.x);
         w.blockedRange=Math.hypot(ax-u.x,ay-u.y)*(u.stats.size>=4 ? .86 : 1);
@@ -2340,7 +2352,7 @@ export class Battle {
     let mx = px + Math.cos(aim) * reach;
     let my = py + Math.sin(aim) * reach;
     const fire: Extract<BattleEvent, { t: 'fire' }> | undefined = salvoK === 0 ? { t: 'fire', unit: u.id, mount: mi, moduleId: def.id, x: mx, y: my, angle: aim, aimX: ax, aimY: ay, target:t?.id } : undefined;
-    const strike=w.up && u.flying && t && !t.flying ? this.strikeHeight(u,w,t,px,py,ax,ay) : 0;
+    const strike=w.up && u.flying && t && !t.flying ? this.strikeHeight(u,w,t,px,py,ax,ay) : m.aimHeight ?? 0;
     if (fire) {
       if (strike>0) fire.aimHeight=strike;
       this.events.push(fire);
