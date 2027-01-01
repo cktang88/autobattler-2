@@ -1,5 +1,5 @@
 import { RepulsorWake } from './repulsorWake.ts';
-import { crushSole, footfallDust } from './shoe-contact.ts';
+import { crushSole, footfallDust, shoeLead } from './shoe-contact.ts';
 import { CutScar, PlateLight } from '../proto3d/foundry/cutScar.ts';
 import { ArmorSocket, StatusPatch } from './statusPatch.ts';
 import { penetrationScale, piercePlate, railCrossing, railRunout, railSight } from './railCrossing.ts';
@@ -1946,11 +1946,14 @@ export class FieldView3D implements BattleView {
           // Only add the lead, never the full centre-to-edge distance
           // twice. Preserve the encoder's slew when switching enemies.
           const p=nearby.point;
-          const diff=normAng(Math.atan2(p.z+at.y-az-_pin.z,p.x+at.x-ax-_pin.x)-bearing);
+          const lead=def.projectile==='bullet'||def.projectile==='shell'
+            ? shoeLead(this.bu.get(id)?.rig,nearby.mesh,_pin,p,at.x-ax,at.y-az) : 1;
+          const tx=p.x+(at.x-ax)*lead,tz=p.z+(at.y-az)*lead;
+          const diff=normAng(Math.atan2(tz-_pin.z,tx-_pin.x)-bearing);
           const aligned=Math.abs(diff)<.66;
           if(aligned || (arm && hull==='titan')){
             const entry=(v.bearings??=[])[i]??={pin:stationOffsets(u.design,u.stats.size)[i],point:new THREE.Vector3()};
-            if(aligned)track=entry.point.set(p.x+at.x-ax,p.y,p.z+at.y-az);
+            if(aligned)track=entry.point.set(tx,p.y,tz);
             else {
               // Match elevation as the torso turns. Lead bearings are
               // measured at the waist, secondary bearings at the wrist.
@@ -2699,8 +2702,16 @@ export class FieldView3D implements BattleView {
     }
     // A piercing slug still travelling, a receding target behind the
     // muzzle and a shot intercepted to one side cannot leave this streak.
-    const gap=Math.hypot(x-ox,y-oy,z-oz);
+    let gap=Math.hypot(x-ox,y-oy,z-oz);
     if(gap<.04 || along<gap*(record ? .72 : .96))return;
+    // A moving plate can carry the impact away from the released line.
+    // End the exposure on that line. If the two no longer touch, let
+    // the impact speak for itself instead of drawing a sideways tracer.
+    if(record?.release){
+      if(gap*gap-along*along>Math.max(.0036,diameter*diameter))return;
+      x=ox+along*record.dx; y=oy+along*record.dy; z=oz+along*record.dz;
+      gap=along;
+    }
     // Preserve the original payload and tracer selection through the
     // last exposure. In particular, seven pellets must stay unlit.
     st=record?.st ?? st;
@@ -4604,9 +4615,19 @@ export class FieldView3D implements BattleView {
           const point=new THREE.Vector3(e.aimX,h,e.aimY);
           let release:Release|undefined;
           if(socket && target){
-            // Retain dispersion and the fire-control lead. Freeze a straight
-            // shot at release, unlike a beam which can follow the joint.
-            const dx=socket.point.x-target.x,dz=socket.point.z-target.y;
+            // Apply the same step prediction as the tracking gun. Remove
+            // only the excess hull lead so each shot keeps its dispersion.
+            let dx=socket.point.x-target.x,dz=socket.point.z-target.y;
+            if(st.def?.projectile==='bullet'||st.def?.projectile==='shell'){
+              const body=this.bu.get(target.id)?.rig;
+              if(body?.tpl?.soles && this.battle){
+                _v3.set(0,0,0);
+                this.battle.trackingLead(e.unit,e.mount,target.id,e.x,e.y,_v3);
+                const correction=shoeLead(body,socket.mesh,_pin,socket.point,_v3.x,_v3.y)-1;
+                dx+=correction*_v3.x;
+                dz+=correction*_v3.y;
+              }
+            }
             point.set(e.aimX+dx,socket.point.y,e.aimY+dz);
             release={shot:e.shot,target:target.id,plate:socket,dx,dz,height:point.y};
             if(target.shield>0 || target.auraShield>0)

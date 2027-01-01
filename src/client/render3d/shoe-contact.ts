@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { contactPhase } from '../proto3d/foundry/giantGait.ts';
 import type { Fx3D } from './fx3d.ts';
 import type { Rig } from './units-adapter.ts';
 
@@ -33,6 +34,32 @@ export function shoeContacts(meshes: THREE.Mesh[], size: number, density: number
 }
 
 const pose = new THREE.Matrix4();
+
+/** A heavy biped sets one sole down while the other overtakes the hull.
+ * Advance the same gait clock as the rig, only as far as a straight
+ * round travels to the near plate. Return the fraction of hull lead. */
+export function shoeLead(rig:Rig|undefined, mesh:number, pin:THREE.Vector3, plate:THREE.Vector3,
+    dx:number, dz:number): number {
+  const soles=rig?.tpl?.soles;
+  if(!rig || !soles || soles.length!==2 || rig.S<3 || rig.root.position.y>.05)return 1;
+  for(const shoe of soles){
+    if(shoe.mesh!==mesh)continue;
+    const center=rig.root.position;
+    const range=Math.hypot(center.x-pin.x,center.z-pin.z);
+    const fraction=Math.min(1,Math.hypot(plate.x-pin.x,plate.z-pin.z)/Math.max(.03,range));
+    const step=rig.tpl.phaseK*rig.wsign*Math.hypot(dx,dz)*fraction;
+    if(Math.abs(step)<.001)return 1;
+    // Opposite feet share a half-cycle clock. Read the raised sole
+    // from its current mesh so mirrored rigs and reverse travel work.
+    rig.meshMatrix(mesh,pose);
+    const raised=pose.multiply(shoe.local).elements[13]>center.y+1e-5;
+    const clock=rig.wodo*rig.tpl.phaseK;
+    const phase=clock-.5*Math.floor(2*clock)+(raised ? .5 : 0);
+    const slide=contactPhase(phase+step)-contactPhase(phase);
+    return Math.max(0,fraction*(1+rig.mv*slide/step));
+  }
+  return 1;
+}
 
 /** A crush on an outstretched tool transfers its load to the supporting
  * foot. Find the closest planted shoe on the victim, even in a turn. */
