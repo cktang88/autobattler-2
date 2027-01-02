@@ -10,6 +10,9 @@
 // break. Set FRAMES=150, AFT=1 for a close rear view or TOP=1 for a
 // stationary overhead reference. TICK=185 follows the return pass.
 // --status gunship-shift checks a handoff between opposite flanks.
+// --status advance-line follows three one-shot contacts with a loaded
+// Jackal. WIDTH=960 HEIGHT=360 FRAMES=262 SUBFRAMES=2 covers all
+// three shots and the next one after reloading. Compare stats.drive.
 // --status tracks-pass or wheels-pass follows a moving shooter. Each
 // saved sample records the guns' world positions and bore directions.
 // --status suppress, burn-line, rotary-line, focus-line or ramp-line

@@ -125,7 +125,17 @@ function frame(zoom,sample=0) {
     // aircraft climbing over tall obstacles. This runs before the next step.
     const prev=sample<0 && view.prevU.get(subject.id);
     const at=k=>(subject[k]??0)+ (prev ? sample*((subject[k]??0)-(prev[k]??0)) : 0);
-    const [x,y]=status.center??[at('x'),at('y')-(status.range??0)*.45];
+    let [x,y]=status.center??[at('x'),at('y')-(status.range??0)*.45];
+    // A fixed camera path keeps changes to the driver's pace visible
+    // and lets both runs use exactly the same framing.
+    if(status.panTo){
+      const [tx,ty,duration,brake]=status.panTo;
+      // Ease the dolly to rest through the last trigger.
+      const t=Math.min(duration,Math.max(0,battle.tick-status.start+sample));
+      const fraction=(t-Math.max(0,t-duration+brake)**2/(2*brake))/(duration-brake/2);
+      x+=(tx-x)*fraction;
+      y+=(ty-y)*fraction;
+    }
     view.focusOn(x,y,status.zoom,true);
     view.lensHeight=status.center ? status.height : status.top ? 0 : status.height+at('flightLift');
     view.lowTake=status.top ? 0 : status.low??0;
@@ -238,7 +248,7 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1, save = true) => {
     const v=view.bu.get(subject.id);
     if(v?.posed && subject.alive){
       const rig=v.rig;
-      if(status.name==='tracks-pass' || status.name==='wheels-pass'){
+      if(status.name==='tracks-pass' || status.name==='wheels-pass' || status.name==='advance-line'){
         const {x,y,angle,moving}=subject;
         const guns=subject.mounts.map((m,i)=>{
           if(!m.moduleId || !rig.turrets[i])return null;
@@ -247,6 +257,11 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1, save = true) => {
         });
         stats.tracking={x,y,angle,moving,guns,
           shots:sample ? [] : battle.events.filter(e=>e.t==='fire' && e.unit===subject.id)};
+        if(status.name==='advance-line'){
+          const {lvx,lvy,speed}=battle.ints[subject.id];
+          const {ammo,reloading,cooldown}=subject.mounts[0];
+          stats.drive={speed:Math.hypot(lvx,lvy),topSpeed:speed,ammo,reloading,cooldown};
+        }
       }
       if(rig.tr!==1 || rig.tg!==1 || rig.tb!==1)throw Error('Full-body status tint on '+subject.design.chassis);
       stats.contacts={};

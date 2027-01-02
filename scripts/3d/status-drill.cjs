@@ -22,6 +22,13 @@ function converging(chassis){
   ]};
 }
 const cases = {
+  // A level-two Jackal has three rounds and each can finish one intact
+  // scout. The Bulwark behind them needs a proper firing position.
+  'advance-line':{start:18,target:0,zoom:10.15,center:[48,70],panTo:[48,40.5,250,28],height:.72,yaw:[-1.5,-1.5],low:.75,groups:[
+    {side:0,chassis:'jackal',mounts:['cannon75'],level:2,x:48,y:81},
+    ...[0,1,2].map(i=>({side:1,chassis:'scout',mounts:['mg'],x:i===1?49.5:48,y:66.5-i*12,stance:'holdPos'})),
+    {side:1,chassis:'warden',mounts:['hmg','plateL'],x:49.5,y:30.5,stance:'holdPos'},
+  ]},
   // A loaded twin turntable and a wheeled gun run the same crossing.
   // Keep the third unit at its post to pull the target across the nose.
   ...Object.fromEntries([
