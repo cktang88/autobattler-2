@@ -2078,6 +2078,10 @@ export class Battle {
     const focus = I.focus, candJ = this.candJ, candS = this.candS, candD = this.candD;
     // closest / farthest with a slow turret or a hull-fixed gun: near-ties go to the one quickest to swing onto
     const hot = mult===1 && this.inStream(w);
+    // A cold gun or a melee tool must also have an open line to its
+    // first victim. Keep explicit orders and the driver's course separate.
+    const checkLane = (hot || (mult===1 && prio==='closest')) &&
+      (w.lanes || w.sweep || w.up || w.orbit || w.melee);
     let imminent = false;
     const turnAware = (prio === 'closest' || prio === 'farthest') && (hot || this.turnAware(w));
     const keep = focus || turnAware;
@@ -2120,7 +2124,7 @@ export class Battle {
       // The barrel may clear the current vehicle but foul the deck
       // on the lead for its neighbour. Check that exact line. Retain
       // an obstructed contact as a fallback so the driver can open it.
-      if (hot && (w.lanes || w.sweep || w.up || w.orbit)) {
+      if (checkLane) {
         const at=this.aimPoint(I,w,o,mx,my);
         if (this.masked(u,w,o,at.x,at.y)) {
           if (d<highD || (d===highD && j<highBest)) { highBest=j; highD=d; }

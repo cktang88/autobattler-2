@@ -5,6 +5,41 @@ import { STARTER_DESIGNS } from '../src/shared/starters.ts';
 
 const fit = (name: string) => STARTER_DESIGNS.find(d => d.id === 'starter-' + name)!;
 
+for (const [me, foe, back, front] of [
+  ['medic','ripper',5,7], ['riot','ripper',5,7], ['dynamo','ripper',5,7], ['ripper','buzzsaw',1.2,1.35],
+] as const) {
+  test(`${me} engages the clear contact ahead before turning for a nearer enemy behind`, () => {
+    for (const delay of [0,10]) {
+      const b = new Battle({ seed:5, sides:[{designs:[],units:[]},{designs:[],units:[]}] });
+      b.spawnBlock(0,1,fit(me),1,[{x:48,y:50}],delay);
+      b.spawnBlock(1,2,fit(foe),1,[{x:48,y:50+back}],10);
+      b.spawnBlock(1,3,fit(foe),1,[{x:48,y:50-front}],10);
+      let first: number | undefined;
+      while (!b.done && b.tick<12 && first===undefined) {
+        b.step();
+        for (const e of b.events) if (e.t==='fire' && e.unit===0) first ??= e.target;
+      }
+      assert.equal(first,2,`opening shot with a ${delay}s movement delay`);
+    }
+  });
+}
+
+test('after a kill the next barrel covers the open sector during reload',()=>{
+  for (const me of ['riot','dynamo']) {
+    const b = new Battle({seed:5,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+    b.spawnBlock(0,1,fit(me),1,[{x:48,y:50}],10);
+    for (const y of [47,55,43]) b.spawnBlock(1,b.units.length+1,fit('ripper'),1,[{x:48,y}],10);
+    b.units[1].hp=1;
+    const victims=new Set<number>();
+    while (!b.done && b.tick<60 && victims.size<2) {
+      b.step();
+      for (const e of b.events) if (e.t==='fire' && e.unit===0 && e.target!==undefined) victims.add(e.target);
+    }
+    assert.ok(!b.units[1].alive);
+    assert.deepEqual([...victims],[1,3],me);
+  }
+});
+
 // A stationary opposing hull at the edge of a traverse or elevation stop.
 // Use the production mounts, trigger, clearance tables and transmission.
 function encounter(me: string, other: string, range: number, degrees: number) {
