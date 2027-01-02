@@ -12,6 +12,9 @@ function range(id:string,distance:number) {
   b.spawnBlock(0,1,installation(id),1,[{x:48,y:52}]);
   const target=distance<4 ? rangeRig('warden',[null,'sensor']) : rangeTarget(false);
   b.spawnBlock(1,2,target,1,[{x:48,y:52-distance}]);
+  // These point-blank cases require a fixed muzzle-to-target distance at
+  // discharge. Don't let the shotgun back up during its initial windup.
+  if(distance<4)for(const unit of b['ints'])unit.stance='holdPos';
   return b;
 }
 

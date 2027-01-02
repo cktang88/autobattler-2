@@ -263,6 +263,9 @@ interface Wpn {
   belt?: number;
   lanes?: FireLanes;
   sweep?: Sweep;
+  /** A pair of eccentric guns rides one turntable, with a toe-in
+   * on the follower. The bearing drives both trunnion positions. */
+  race?: MountState;
   up?: Elevation;
   orbit?: BoreOrbit;
   masked?: boolean;
@@ -392,6 +395,9 @@ interface Internal {
   pivot: boolean;
   /** Signed drive speed in cells/s. Separation and impacts never drive the tracks. */
   trackSpeed: number;
+  /** Seconds from rest to cruise and from cruise to rest. */
+  runUp: number;
+  braking: number;
   arc: boolean;
   hover: boolean;
   isStatic: boolean;
@@ -509,6 +515,8 @@ interface Internal {
   kite: boolean;
   kiteBand?: readonly [number, number];
   kiteGround?: KitePlan;
+  /** Enemy we are opening a gap from, while still inside the kite band. */
+  backingFrom: number;
   kiteAir?: KitePlan;
   focus: boolean;
   stance: Stance;
@@ -559,7 +567,11 @@ interface Internal {
   mainW: Wpn | null;
   avoidSide: number;
   avoidBias: number;
+  /** Previous steering increment in radians. */
+  turnStep: number;
   lastSteer: number;
+  /** Last tick of following a station on the inside of the escort leash. */
+  lastIntercept: number;
   avoidT: number;
   stuckT: number;
   /** [mount origins] cos/sin of the hull angle, recomputed only when u.angle changes (see mountAt) */
@@ -1042,6 +1054,10 @@ export class Battle {
       } else hasHeal = true;
       wpns.push(w);
     }
+    for(let i=0;i<wpns.length;i++){
+      const w=wpns[i];
+      if(w?.sweep?.[4])w.race=mounts[stops?.pairs?.find(p=>p[1]===i)?.[0]??i];
+    }
     if (!Number.isFinite(minWeaponRange)) minWeaponRange = 3;
     let cloak: 'stealth' | 'phantom' | null = null, detect = 0, domeR = 0, domeAmt = 0, regen = 0, fireRate = 1, reloadBonus = 0;
     let uplinkR = 0, uplinkBonus = 0, pdRange = 0, pdCooldown = 0, pdModule = '', jammer = 0, smokeR = 0, smokeDur = 0;
@@ -1093,6 +1109,11 @@ export class Battle {
     this.tallies.push({ dealt: 0, dealtAir: 0, taken: 0, shieldTaken: 0, healed: 0, kills: [], killedBy: -1, deathTick: -1, byWeapon: {} });
     const kiteBand = hullRole(design.chassis).kite;
     const meleeOnly = isMeleeOnly(design);
+    const tracked=traits.includes('pivot'), wheels=design.mobility==='wheels';
+    // A running mech plants its feet faster than an armoured vehicle can
+    // stop. Preserve the long run-up and braking distance of siege tracks.
+    const runUp=meleeOnly ? .22 : tracked ? Math.min(1.05,.43+.155*stats.size)
+      : wheels || design.mobility==='halftrack' ? .34+.12*stats.size : .16+.06*stats.size;
     this.ints.push({
       aimLayer: laneLayer(stops?.height ?? (stats.flying ? 2.3 : .7)),
       u, wpns, stops, radius: hk * Math.sqrt(stats.fw * stats.fh), elong: stats.fw !== stats.fh,
@@ -1103,7 +1124,7 @@ export class Battle {
       strafe: traits.includes('strafe'), evasive: traits.includes('evasive'),
       canLeap: traits.includes('leap'), crush: traits.includes('crush'), aura: traits.includes('repairAura'),
       reverse: stats.reverse ?? 1, standoff: 0, omni: traits.includes('omni'), pivot: traits.includes('pivot'), trackSpeed: 0, arc: !stats.flying && !!MOBILITY_BY_ID.get(design.mobility)?.arc,
-      hover: traits.includes('hover'),
+      hover: traits.includes('hover'),runUp,braking:runUp*(meleeOnly ? .45 : .60),
       isStatic: stats.isStatic, hasWeapon, hasHeal, canHitG, canHitA, maxRange, minWeaponRange,
       goal: -1, goalTimer: (id * 0.053) % GOAL_EVERY, goalX: c.x, goalY: c.y, goalA: 0, px: c.x, py: c.y, vx: 0, vy: 0, lvx: 0, lvy: 0, sinceDamage: 99,
       leapCd: 1 + this.rng() * 2, leapT: -1, lx0: 0, ly0: 0, lx1: 0, ly1: 0, strafeT: 0, loopDir: id % 2 ? 1 : -1, rearming: false, crushCd: 0,
@@ -1117,9 +1138,9 @@ export class Battle {
       dodge: dodge > 0 ? dodgeChance(dodge, stats.size, stats.speed) : 0, dodgeB: dodge > 0 ? dodgeChance(dodge, stats.size, stats.speed) * dodgeBullets : 0,
       deflect, packPer, packCap, packR, blastStun, blastSlow,
       meleeOnly, toolTravel: meleeOnly ? toolTravel(design) : 0,
-      avoidSide: 0, avoidBias: 0, lastSteer: -1, avoidT: 0, stuckT: 0, trigA: NaN, cosA: 1, sinA: 0,
+      avoidSide: 0, avoidBias: 0, turnStep: 0, lastSteer: -1, lastIntercept: -2, avoidT: 0, stuckT: 0, trigA: NaN, cosA: 1, sinA: 0,
       prio: cfg.prio, hold: cfg.hold, kite: cfg.kite && !stats.isStatic, kiteBand,
-      kiteGround: kitePlan(wpns, cfg.kiteMount, false, kiteBand),
+      backingFrom: -1, kiteGround: kitePlan(wpns, cfg.kiteMount, false, kiteBand),
       kiteAir: kitePlan(wpns, cfg.kiteMount, true, kiteBand),
       focus: cfg.focus, stance: cfg.stance,
       delayTicks: Math.round(cfg.delay * TICK_RATE), retreatOn: cfg.retreat && !stats.isStatic, retreating: false, flankDone: false,
@@ -1780,6 +1801,13 @@ export class Battle {
       return;
     }
     if (I.trigA !== u.angle) { I.trigA = u.angle; I.cosA = Math.cos(u.angle); I.sinA = Math.sin(u.angle); }
+    if(w.race && w.sweep){
+      const x=w.sweep[2],z=w.sweep[3],fore=w.ox-x,side=w.oy-z;
+      const c=Math.cos(w.race.angle),s=Math.sin(w.race.angle);
+      this.mpx=u.x+I.cosA*x-I.sinA*z+c*fore-s*side;
+      this.mpy=u.y+I.sinA*x+I.cosA*z+s*fore+c*side;
+      return;
+    }
     const side=this.mountSide(I,w),fore=this.mountFore(I,w);
     this.mpx = u.x + I.cosA * fore - I.sinA * side;
     this.mpy = u.y + I.sinA * fore + I.cosA * side;
@@ -4171,24 +4199,48 @@ export class Battle {
       if (I.strafe) this.strafeMove(I, null, true); // a jet waiting out its start delay circles over its spot
       return;
     }
-    if (u.flying && !I.strafe) return this.rotorMove(I);
-    if (!I.pivot || u.stats.size < 4 || I.meleeOnly) return this.drive(I);
-    // A tall ring can ask the driver to back out of a blind spot for
-    // just one tick as an aircraft passes overhead. Apply every movement
-    // order through the same transmission, including a request to stop.
-    // Keep the independent pivot. Don't turn an impact into engine power.
+    if (u.flying) return I.strafe ? this.drive(I) : this.rotorMove(I);
+    // Apply every order through the same transmission, including a
+    // request to stop. Keep the independent pivot. The starting position
+    // here already includes any external impulse.
     const x = u.x, y = u.y;
     this.drive(I);
     const dx = u.x - x, dy = u.y - y;
+    if(I.leapT>=0)return;
+    if(I.hover){
+      // steer already integrates thrust. On a stop request keep the
+      // same drag until the hull settles, even if there is no waypoint.
+      if(!dx && !dy && I.lvx*I.lvx+I.lvy*I.lvy>.04**2){
+        u.x+=I.lvx*DT*(1-HOVER_GRIP*DT);
+        u.y+=I.lvy*DT*(1-HOVER_GRIP*DT);
+      }
+      return;
+    }
+    if(I.omni){
+      // A spider can translate across its heading. Don't project a
+      // sideways stride onto the nose of a turning body.
+      const ax=dx/DT-I.lvx,ay=dy/DT-I.lvy;
+      const rate=I.speed*DT/(I.lvx*ax+I.lvy*ay<0 ? I.braking : I.runUp);
+      if(ax*ax+ay*ay>rate*rate){
+        const k=rate/Math.hypot(ax,ay);
+        u.x=x+(I.lvx+k*ax)*DT;
+        u.y=y+(I.lvy+k*ay)*DT;
+      }
+      return;
+    }
     if (!dx && !dy && !I.trackSpeed) return;
     const c = Math.cos(u.angle), s = Math.sin(u.angle);
     const request = (dx*c + dy*s) / DT;
     const v = I.trackSpeed;
     const gear = v * request < 0 ? 0 : request;
     const brake = Math.abs(gear) < Math.abs(v);
-    const rate = I.speed * DT / (brake ? .63 : 1.05);
+    const rate = I.speed * DT / (brake ? I.braking : I.runUp);
     const delta = gear - v;
     I.trackSpeed = Math.abs(delta) <= rate ? gear : v + Math.sign(delta) * rate;
+    // A mechanical stop on the ram limits the last stroke. Carrying
+    // unused sprint speed into the planted tool clips the vehicle inside
+    // the target and makes separation kick it backwards on the next tick.
+    if (I.meleeOnly && brake && I.toolTravel && I.trackSpeed>gear) I.trackSpeed=gear;
     if (I.trackSpeed !== request) {
       u.x = x + c * I.trackSpeed * DT;
       u.y = y + s * I.trackSpeed * DT;
@@ -4257,6 +4309,8 @@ export class Battle {
   }
 
   private drive(I: Internal): void {
+    const backing = I.backingFrom;
+    I.backingFrom = -1;
     const u = I.u;
     if (!I.strafe && !I.retreating && this.openLane(I)) return;
     let goal = this.movementGoal(I, I.goal);
@@ -4296,11 +4350,14 @@ export class Battle {
         const dE = Math.hypot(lead.px - u.x, lead.py - u.y);
         const thr = this.movementGoal(I, I.escThreat);
         const mine = this.myTarget(I);
+        // A nudge over the leash during an intercept shouldn't recall the
+        // guard to its marching slot. Its destination is already inside.
+        const leash = ESCORT_LEASH + (I.lastIntercept === this.tick - 1 ? 1.25 : 0);
         if (this.outrun(I, E, dE)) {
           // the charge is faster and has left us far behind (a jet, a gunship over the enemy lines): chasing it across
           // the map helps no one, so fight our own fight until it comes back within reach
-        } else if (thr && dE <= ESCORT_LEASH) { goal = thr; escorting = true; }
-        else if (mine && dE <= ESCORT_LEASH) { goal = mine; escorting = true; } // shot at / in reach of something: answer it, don't turn our back on it
+        } else if (thr && dE <= leash) { goal = thr; escorting = true; }
+        else if (mine && dE <= leash) { goal = mine; escorting = true; } // shot at / in reach of something: answer it, don't turn our back on it
         else {
           const room = this.followRoom(I, lead);
           if (I.hold && !u.flying && !E.flying && lead.stance !== 'holdPos' && !lead.isStatic) {
@@ -4352,9 +4409,14 @@ export class Battle {
       // weapon's range counts: an enemy that outranges us is closed on until we can shoot it, never run from.
       const plan = kiteOn && !I.meleeOnly ? (goal.flying ? I.kiteAir : I.kiteGround) : undefined;
       const kiteMi = plan?.mount ?? -1;
-      let kiteR = Infinity;
+      let kiteR = Infinity, backUntil = 0;
       if (plan) {
         const w = I.wpns[kiteMi]!, c = dx / Math.max(d, 1e-6), s = dy / Math.max(d, 1e-6);
+        // Avoid starting and stopping every other tick as a squad presses
+        // forward. Finish a short withdrawal inside the existing band.
+        backUntil = plan.inner;
+        if (u.stats.size <= 2 && backing === goal.id)
+          backUntil += Math.min(.07, ((I.kiteBand?.[1] ?? .9) - plan.inner) * .5);
         kiteR = goalEdge(u.x + c * w.ox - s * w.oy, u.y + s * w.ox + c * w.oy) / w.range;
       }
       if (I.blocker) {
@@ -4369,7 +4431,8 @@ export class Battle {
         const ally = this.ints[goal.id];
         this.follow(I, ally, 0, -fwd * Math.max(1.6 + ally.radius, this.followRoom(I, ally)), 0.6);
         return;
-      } else if (plan && kiteR < plan.inner) {
+      } else if (plan && kiteR < backUntil) {
+        I.backingFrom = goal.id;
         // kiting: an enemy crossed the inner edge of the engagement band, back away (every unit fires on the move: no pause to shoot)
         gx = clamp(u.x - (dx / Math.max(d, 1e-6)) * 3, I.radius, FIELD_W - I.radius);
         gy = clamp(u.y - (dy / Math.max(d, 1e-6)) * 3, I.radius, FIELD_H - I.radius);
@@ -4408,6 +4471,7 @@ export class Battle {
               const sweep = Math.acos(room / Math.max(room, Math.hypot(dx, dy))) + Math.acos(room / radius);
               angle = from + clamp(angDiff(from, angle), -sweep, sweep);
             }
+            I.lastIntercept = this.tick;
             this.follow(I, lead, Math.cos(angle) * radius, Math.sin(angle) * radius, 0.12);
             return;
           }
@@ -4599,9 +4663,10 @@ export class Battle {
     // A rotor slides along its command vector and has vertical clearance.
     // Turning its nose around obstacles on a path it never takes looks
     // like a target swap. Ease ground steering onto and off the detour.
-    if (I.lastSteer < this.tick-1) I.avoidBias=0;
+    if (I.lastSteer < this.tick-1) I.avoidBias=I.turnStep=0;
     I.lastSteer=this.tick;
-    if (!u.flying) I.avoidBias+=(this.avoid(I,dx/d,dy/d,goalId)-I.avoidBias)*.25;
+    if (sprint > 1 && u.mounts.some(m => m.target===goalId)) I.avoidBias = 0;
+    else if (!u.flying) I.avoidBias+=(this.avoid(I,dx/d,dy/d,goalId)-I.avoidBias)*.25;
     const want=Math.atan2(dy,dx)+I.avoidBias;
     const vmax = Math.min(pace, I.speed * sprint * (1 - u.slow));
     let left = d - stopDist * 0.5;
@@ -4615,6 +4680,7 @@ export class Battle {
         const stop = Math.min(.32, I.minWeaponRange * .68);
         left = Math.min(left, Math.max(0, gap - stop));
         if (left < .005) {
+          I.turnStep = 0;
           const contact = Math.atan2(other.u.y - u.y, other.u.x - u.x);
           u.angle = turnToward(u.angle, contact, I.turn * DT);
           return;
@@ -4649,7 +4715,13 @@ export class Battle {
       // short move behind us: back up (nose kept where it is pointing); long move: turn round and drive
       const back = !long && !(I.meleeOnly && sprint > 1) && (preferReverse || Math.abs(angDiff(u.angle, want)) > REVERSE_ANGLE);
       const head = back ? want + (want > 0 ? -Math.PI : Math.PI) : want;
-      u.angle = turnToward(u.angle, head, I.turn * DT);
+      // A moving file may enter and leave the avoidance window in one
+      // tick. Brake the steering through zero before swapping sides.
+      if (u.stats.size <= 2 || I.arc || I.pivot) {
+        const delta = angDiff(u.angle, head), top = I.turn * DT;
+        I.turnStep = slewStep(delta, I.turnStep, top, Math.min(.08, top * .45));
+        u.angle += I.turnStep;
+      } else u.angle = turnToward(u.angle, head, I.turn * DT);
       const diff = Math.abs(angDiff(u.angle, head));
       const c = Math.cos(diff);
       let f: number;
@@ -4722,7 +4794,7 @@ export class Battle {
       if (O.leapT >= 0) continue;
       // The rank's own spacing is handled by separation. Steering around
       // an adjacent file over and over breaks both approach and escort.
-      if (O.block===I.block && !O.isStatic && (I.hold || (goalId>=0 && goalId===I.escUnit))) continue;
+      if (O.block===I.block && !O.isStatic) continue;
       // enemies are only obstacles when they can't be pushed (emplacements)
       if (o.side !== u.side && !O.isStatic) continue;
       // The screen follows this block. Steering the leader around its own

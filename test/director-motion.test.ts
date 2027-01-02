@@ -75,7 +75,7 @@ test('the dolly leaves the battery and brakes into the impact without a speed st
   const b={units:[source,target],projectiles:[round],tick:0} as unknown as Battle;
   const follow=new AttackTrack({source,target,mount:0,eta:0,kind:'artillery',round},b,0,undefined,1);
   let last=follow.shot(b,0,3)!;
-  const speed=[];
+  const speed:number[]=[];
   for(let frame=1;frame<=180;frame++){
     round.progress=frame/180;
     const s=follow.shot(b,frame/60,3)!;
