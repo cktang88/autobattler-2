@@ -186,6 +186,7 @@ const FLANK_EDGE = 4; // cells from the field edge a flanker swings out to
 const FLANK_TURN_IN = 1.3; // flankers turn in once the goal is within this many weapon ranges
 const ESCORT_NEAR = 3; // cells: escorts try to stay this close to the escorted block
 const ESCORT_LEASH = 7; // cells: how far from the escorted unit an escort will chase a threat
+const ESCORT_GRACE = Math.ceil(GOAL_EVERY / DT); // keep the intercept through one scan
 const ESCORT_ORBIT = 2.5; // cells: radius escorting jets circle their charge at (wider if they can't turn that tight)
 const ESCORT_THREAT = 12; // cells: threats this close to the escorted unit are engaged
 const CHARGE_GUN_FRAC = 0.4; // guns on a charge keep closing until within this fraction of their range
@@ -581,6 +582,8 @@ interface Internal {
   /** Last tick of following a station on the inside of the escort leash. */
   lastIntercept: number;
   interceptAngle: number;
+  /** Consecutive forward-march requests while matching an escort. */
+  marchTicks: number;
   avoidT: number;
   stuckT: number;
   /** [mount origins] cos/sin of the hull angle, recomputed only when u.angle changes (see mountAt) */
@@ -1156,7 +1159,7 @@ export class Battle {
       dodge: dodge > 0 ? dodgeChance(dodge, stats.size, stats.speed) : 0, dodgeB: dodge > 0 ? dodgeChance(dodge, stats.size, stats.speed) * dodgeBullets : 0,
       deflect, packPer, packCap, packR, blastStun, blastSlow,
       meleeOnly, toolTravel: meleeOnly ? toolTravel(design) : 0,
-      avoidSide: 0, avoidBias: 0, turnStep: 0, lastSteer: -1, lastIntercept: -Infinity, interceptAngle: 0, avoidT: 0, stuckT: 0, trigA: NaN, cosA: 1, sinA: 0,
+      avoidSide: 0, avoidBias: 0, turnStep: 0, lastSteer: -1, lastIntercept: -Infinity, interceptAngle: 0, marchTicks: 0, avoidT: 0, stuckT: 0, trigA: NaN, cosA: 1, sinA: 0,
       prio: cfg.prio, hold: cfg.hold, kite: cfg.kite && !stats.isStatic, kiteBand,
       backingFrom: -1, kiteGround: kitePlan(wpns, cfg.kiteMount, false, kiteBand),
       kiteAir: kitePlan(wpns, cfg.kiteMount, true, kiteBand),
@@ -4623,7 +4626,7 @@ export class Battle {
         }
         // A wing already on station may answer a threat. Its intercept
         // still leads *inward* to the normal leash, never further afield.
-        const recent = this.tick - I.lastIntercept <= Math.ceil(.4 / DT);
+        const recent = this.tick - I.lastIntercept <= ESCORT_GRACE;
         const leash = Math.max(ESCORT_LEASH, Math.hypot(sx,sy) + .8) + (recent ? 1.25 : 0);
         if (this.outrun(I, E, dE)) {
           // the charge is faster and has left us far behind (a jet, a gunship over the enemy lines): chasing it across
@@ -4741,7 +4744,7 @@ export class Battle {
               const from = Math.atan2(dy, dx);
               const sweep = Math.acos(room / Math.max(room, Math.hypot(dx, dy))) + Math.acos(room / radius);
               let turn = angDiff(from, angle);
-              if (this.tick - I.lastIntercept <= Math.ceil(.4 / DT) && Math.abs(turn) > Math.PI - .65) {
+              if (this.tick - I.lastIntercept <= ESCORT_GRACE && Math.abs(turn) > Math.PI - .65) {
                 // When the threat is across the leader, small changes in
                 // bearing mustn't alternate the left and right tangents.
                 const previous = angDiff(from, I.interceptAngle);
@@ -4997,7 +5000,12 @@ export class Battle {
       u.y += (dy / d) * sp;
       return;
     }
-    const long = (remaining ?? d - stopDist) > REVERSE_DIST;
+    // A rear guard reforming after an intercept can face the enemy
+    // while backing one leash length. Turning around for this short
+    // withdrawal often meant turning back again on the next contact.
+    const regroup = remaining !== undefined && goalId === I.escUnit &&
+      this.tick > I.lastIntercept && this.tick - I.lastIntercept < 3.5 / DT;
+    const long = (remaining ?? d - stopDist) > (regroup ? ESCORT_LEASH + 1 : REVERSE_DIST);
     let mx: number, my: number;
     if (I.omni) {
       // walks the wanted way at full speed; the hull faces the enemy it is moving against, else (on a long move) the way
@@ -5016,7 +5024,11 @@ export class Battle {
       // a request to turn around and pursue them in forward gear.
       const marching = escort && escort.paceX * dx + escort.paceY * dy > .35 * d &&
         Math.cos(escort.pa) * dx + Math.sin(escort.pa) * dy > .5 * d;
-      const back = !long && !marching && !(I.meleeOnly && sprint > 1) &&
+      // A leader can start rolling again in the middle of a guard's
+      // backstep. Don't swap the nose and tail on one velocity sample.
+      I.marchTicks = marching ? (I.lastSteer === this.tick - 1 ? I.marchTicks : 0) + 1 : 0;
+      const forward = marching && (I.trackSpeed >= 0 || I.marchTicks * DT >= .65);
+      const back = !long && !forward && !(I.meleeOnly && sprint > 1) &&
         (preferReverse || Math.abs(angDiff(u.angle, want)) > REVERSE_ANGLE);
       const head = back ? want + (want > 0 ? -Math.PI : Math.PI) : want;
       // Keep the turning circle of a creeping correction proportional

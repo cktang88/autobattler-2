@@ -122,3 +122,37 @@ test('a wide escort screen marches on its wheels and its outer files can still e
   }
   assert.ok(responded,'outer guard stayed out of the fight');
 });
+
+test('a reversing guard waits for a sustained forward march before making a half turn', () => {
+  const {b,anchor,squad:[u]}=convoy('Lancer',true);
+  const driver=b['ints'][u.id], lead=b['ints'][anchor.id];
+  driver.escUnit=anchor.id;
+  u.x=40; u.y=40; u.angle=Math.PI/2;
+  lead.px=45; lead.py=40; lead.pa=-Math.PI/2;
+  lead.paceY=-1;
+  driver.trackSpeed=-1;
+  // Replay the same local command while the leader briefly changes
+  // direction. The translation is correct in either gear.
+  for(let k=0;k<38;k++){
+    b.tick++;
+    u.x=40; u.y=40;
+    b['follow'](driver,lead,-5,0,.42);
+    if(k<10){
+      assert.ok(u.y<40,'kept pace in reverse');
+      assert.equal(u.angle,Math.PI/2);
+    }
+  }
+  assert.ok(Math.sin(u.angle)<-.99,'turned to drive forward on a long march');
+});
+
+test('a guard can back into its rear station after an intercept without showing its back',()=>{
+  const {b,anchor,squad:[u]}=convoy('Lancer',true);
+  const driver=b['ints'][u.id],lead=b['ints'][anchor.id];
+  driver.escUnit=anchor.id;
+  lead.px=45; lead.py=40;
+  u.x=40; u.y=37; u.angle=-Math.PI/2;
+  b.tick=40; driver.lastIntercept=30;
+  b['follow'](driver,lead,-5,3,.42);
+  assert.equal(u.angle,-Math.PI/2);
+  assert.ok(u.y>37);
+});
