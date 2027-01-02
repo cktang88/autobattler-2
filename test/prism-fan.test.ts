@@ -11,13 +11,15 @@ import { FieldView3D } from '../src/client/render3d/FieldView3D.ts';
 function surround(pair:boolean, bearing:number, forward:boolean) {
   const b=new Battle({seed:3,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
   b.spawnBlock(0,1,{id:'p',name:'p',chassis:'saucer',mobility:'hover',
-    mounts:['prism',pair?'prism':null,null]},1,[{x:43,y:41}]);
+    mounts:['prism',pair?'prism':null,null]},1,[{x:43,y:41}],1.2);
   const contacts=[[3.5,0],[5,173],[5.5,122],[5.6,87],[6.2,-160]];
   if(forward) contacts.push([6.7,22],[7.3,-21],[7.9,9]);
   for(const [i,[r,a]] of contacts.entries()) {
     const theta=(a+bearing)*Math.PI/180;
+    // Keep the angular fixture intact for the entire 180-degree
+    // traverse. A moving scout can drive through the split point.
     b.spawnBlock(1,i+2,{id:'s',name:'s',chassis:'scout',mobility:'wheels',mounts:['mg']},
-      1,[{x:43+Math.sin(theta)*r,y:41-Math.cos(theta)*r}]);
+      1,[{x:43+Math.sin(theta)*r,y:41-Math.cos(theta)*r}],1.2);
   }
   return b;
 }

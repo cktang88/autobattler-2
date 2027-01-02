@@ -70,7 +70,9 @@ test('a kill hands the Slow Beam to the exposed rank without bouncing back to an
 });
 
 test('one mounted Slow Beam walks a tight formation between pulses, without hitting in transit',()=>{
-  const b=lineup('slowbeam');
+  // The outside scout must already be inside range by the third pulse,
+  // even while its wheels are accelerating from rest.
+  const b=lineup('slowbeam',7.3);
   const gun=b.units[0].mounts[0];
   let last=gun.angle, steps=0;
   const hits=new Set<number>(), shots=[];

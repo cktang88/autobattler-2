@@ -140,7 +140,9 @@ test('a Warhulk can spray a closing Titan below the torso, only through a clear 
     b.spawnBlock(1,2,walker,2,[{x:49,y:46-gap/2}]);
     const [gun,target]=b.units;
     let fired=false;
-    while(!target.burning && b.tick<20){
+    // Allow the heavy tracks to run up before the 15-cell approach
+    // reaches the nozzle's range. The point-blank hold is checked below.
+    while(!target.burning && b.tick<2/DT){
       const {x,y,angle}=gun;
       b.step();
       for(const e of b.events)if(e.t==='fire' && e.unit===gun.id){

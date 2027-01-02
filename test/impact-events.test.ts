@@ -92,7 +92,10 @@ for (const kind of ['prism','tesla']) test(kind+' records interception independe
 
 test('two cannon bursts on one Titan identify their own direct projectile and only the first hits the field',()=>{
   const {b,add}=setup();
-  add(0,'mastiff',['cannon'],49,55,2,10);
+  // Give both crews a loaded breech in range. A staggered start would
+  // let the test replenish the shield between impacts.
+  add(0,'mastiff',['cannon'],49,51,2,10);
+  for(const u of b.units)u.mounts[0].cooldown=0;
   const t=add(1,'titan',[null,null,null,'shieldH'],49,40);
   for (let i=0;i<60;i++) {
     t.shield=1;
