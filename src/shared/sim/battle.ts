@@ -1531,9 +1531,16 @@ export class Battle {
   private keepCourse(I:Internal,prior:number):boolean {
     const old=this.units[prior], next=this.units[I.goal], u=I.u;
     if(!next || !old.alive || I.blocker || I.meleeOnly || I.airRole==='bomber' ||
-       (old.side!==u.side && (!this.visible(u,old) || this.doomed(prior))) ||
+       (old.side!==u.side && !this.visible(u,old)) ||
        I.goal===this.cores[next.side] || prior===this.cores[old.side])return false;
     if(old.flying!==next.flying && (I.strafe || I.prio!=='closest' || !I.mainW?.hitA || !I.mainW.hitG))return false;
+    if(old.side!==u.side && this.doomed(prior)){
+      // An entire advancing line can switch back and forth as shots
+      // are booked against the last two defenders. If both are already
+      // covered, keep the present approach until a better target opens.
+      return I.prio==='closest' && !u.flying && this.doomed(next.id) && !!I.mainW &&
+        this.canHit(I.mainW,old) && this.inRange(u,I.mainW,old,PREAIM_MULT)>=0;
+    }
     if(I.prio==='threat'){
       if(this.recentAttacker(I,prior))return true;
       if(this.recentAttacker(I,I.goal))return false;

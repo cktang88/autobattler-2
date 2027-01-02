@@ -85,6 +85,26 @@ test('a dual-purpose gun holds its approach when a flyer and ground vehicle trad
   }
 });
 
+test('a line keeps course when both defenders have lethal shots inbound and releases on a new opening',()=>{
+  const {b,park}=range();
+  const u=park(vehicle('mg'),40,45,0);
+  const left=park(vehicle('mg'),35,39),right=park(vehicle('mg'),43,41);
+  const driver=b['ints'][u.id];
+  driver.stance='advance';
+  driver.goal=right.id;
+  b['incoming'][left.id]=left.hp;
+  b['incoming'][right.id]=right.hp;
+  assert.ok(b['keepCourse'](driver,left.id));
+  b['incoming'][right.id]=0;
+  assert.ok(!b['keepCourse'](driver,left.id),'a still dangerous defender takes priority');
+  b['incoming'][right.id]=right.hp;
+  left.x=9;
+  assert.ok(!b['keepCourse'](driver,left.id),'do not chase a departing contact');
+  left.x=35;
+  left.alive=false;
+  assert.ok(!b['keepCourse'](driver,left.id));
+});
+
 test('a ready gun leads the incoming runner while a closer scout stays outside range',()=>{
   const {b}=range();
   const kit=(name:string)=>STARTER_DESIGNS.find(d=>d.id==='starter-'+name)!;
