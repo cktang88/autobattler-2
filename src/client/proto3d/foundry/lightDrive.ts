@@ -146,35 +146,92 @@ export function drive(id:keyof typeof stance,gear:T.Group,base:T.Group,bake:Bake
   }
   // Rig.locomote supplies an odometer in frame-size units. Set the rate
   // from the physical sole travel so the stance pad rests on the ground.
-  const rate=3.2*(.2+.2*size)/(travel*base.scale.y*bodyScale(size))
+  const scale=base.scale.y*bodyScale(size)
+  const rate=3.2*(.2+.2*size)/(travel*scale)
   // The close-assault runner brakes at arbitrary points in its step.
   // Begin with the two feet staggered at the ends of a step. Distance alone
   // sets the horizontal offset so settling never pulls a sole sideways.
   const runner=id==='mantis'
+  function place(leg:typeof legs[number],x:number,z:number,yaw:number,phase:number,speed:number,brace:number){
+    const {s,upper,lower,boot}=leg
+    const up=Math.max(0,-Math.sin(2*Math.PI*phase))**2
+    // Settle onto the contact plane under load. Keep the stride's
+    // horizontal travel and solve both links to the lowered ankle.
+    const raised=lift*speed*up*(1+.85*(1-up))*(1-brace)
+    boot.position.set(x,-reach+raised,z)
+    boot.rotation.y=yaw-s*toe
+    delta.subVectors(boot.position,upper.position)
+    const half=delta.length()*.5
+    delta.normalize()
+    forward.set(1,0,s*splay)
+    forward.addScaledVector(delta,-delta.dot(forward)).normalize()
+    axle.crossVectors(delta,forward)
+    lower.position.copy(upper.position).addScaledVector(delta,half).addScaledVector(forward,Math.sqrt(Math.max(0,link*link-half*half)))
+    align(upper,lower.position)
+    align(lower,boot.position)
+  }
   function pose(time:number,speed:number,dir:number,brace=0){
-    for(const {s,upper,lower,boot} of legs){
+    for(const leg of legs){
+      const s=leg.s
       const cycle=rate*time+(s<0?.5:0),phase=cycle-Math.floor(cycle)
       // Lift before advancing and finish the return before landing. The
       // quintic horizontal recovery starts and ends at zero acceleration.
       // Broadening the top of the lift clears the tread past the other leg.
       const step=travel*(runner?1:speed)*(.25-phase+T.MathUtils.smootherstep(phase,.535,.965))
-      const up=Math.max(0,-Math.sin(2*Math.PI*phase))**2
-      // Settle onto the contact plane under load. Keep the stride's
-      // horizontal travel and solve both links to the lowered ankle.
-      const raised=lift*speed*up*(1+.85*(1-up))*(1-brace)
-      boot.position.set(lead+s*.036+step*Math.cos(dir),-reach+raised,s*span+step*Math.sin(dir))
-      boot.rotation.y=-s*toe
-      delta.subVectors(boot.position,upper.position)
-      const half=delta.length()*.5
-      delta.normalize()
-      forward.set(1,0,s*splay)
-      forward.addScaledVector(delta,-delta.dot(forward)).normalize()
-      axle.crossVectors(delta,forward)
-      lower.position.copy(upper.position).addScaledVector(delta,half).addScaledVector(forward,Math.sqrt(Math.max(0,link*link-half*half)))
-      align(upper,lower.position)
-      align(lower,boot.position)
+      place(leg,lead+s*.036+step*Math.cos(dir),s*span+step*Math.sin(dir),0,phase,speed,brace)
+    }
+  }
+  // Keep each sole in the last hull frame. Template joints are shared
+  // across the squad, so contact history belongs to the individual rig.
+  function footsteps(){
+    const feet=legs.map(({s})=>({
+      x:lead+s*.036+(runner?s*travel*.25:0), z:s*span, yaw:0,
+      // Start a staggered runner on the rear pad so the outside hip
+      // cannot overextend the leading leg on the first pivot.
+      phase:runner?(s<0?.3:.8):(s<0?.7:.2),
+    }))
+    const limit=.98*Math.sqrt(4*link*link-reach*reach)
+    return (fwd:number,lat:number,turn:number,speed:number,brace:number)=>{
+      fwd/=scale
+      lat/=scale
+      // A pivot steps on a shorter arc than a straight march. The
+      // outside ankle sets the pace even if the pelvis scarcely moves.
+      const travelStep=Math.hypot(fwd,lat),arc=Math.abs(turn)*span
+      const distance=travelStep+arc*1.35
+      const advance=distance/travel, c=Math.cos(turn),sn=Math.sin(turn)
+      for(let i=0;i<legs.length;i++){
+        const leg=legs[i],s=leg.s,p=feet[i]
+        const from=p.phase, end=from+advance, phase=end-Math.floor(end)
+        // Inverse of the hull step. A planted pad holds both its
+        // position and its bearing as the hip turns over it.
+        let x=c*p.x+sn*p.z-fwd,z=c*p.z-sn*p.x-lat,yaw=p.yaw+turn
+        if(end>.535 && advance>0){
+          // Use the fraction of the remaining swing crossed this frame.
+          // Aim for a neutral hip halfway through the next stance.
+          const before=T.MathUtils.smootherstep(from,.535,.965)
+          const after=T.MathUtils.smootherstep(end,.535,.965)
+          const k=before<1?(after-before)/(1-before):0
+          const ahead=((phase>.5?1.25:.25)-phase)/advance
+          const a=turn*ahead,cos=Math.cos(a),sin=Math.sin(a)
+          const dx=(lead+s*.036)*cos-s*span*sin+fwd*ahead-x
+          const dz=(lead+s*.036)*sin+s*span*cos+lat*ahead-z
+          // A new order can arrive just before touchdown. Bound the
+          // correction while the shoe still has clearance.
+          const blend=Math.min(k,4*(travelStep+arc)/Math.max(.001,Math.hypot(dx,dz),span*Math.abs(yaw+a)))
+          x+=blend*dx
+          z+=blend*dz
+          yaw-=blend*(yaw+a)
+        }
+        // A shove or skipped frame can exceed the reach of both links.
+        // Slide at the mechanical stop, never lengthen the lower leg.
+        z=s*Math.max(.8*hip,s*z)
+        const r=Math.hypot(x,z-s*hip)
+        if(r>limit){x*=limit/r;z=s*hip+(z-s*hip)*limit/r}
+        p.x=x;p.z=z;p.yaw=T.MathUtils.clamp(yaw,-.72,.72);p.phase=phase
+        place(leg,p.x,p.z,p.yaw,phase,speed,brace)
+      }
     }
   }
   pose(0,0,0)
-  return {height:reach+.1,pose}
+  return {height:reach+.1,pose,footsteps}
 }

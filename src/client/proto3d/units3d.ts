@@ -44,6 +44,8 @@ export interface Unit3D {
   flying: boolean;
   /** per-frame idle/locomotion animation (t = seconds, moving 0..1, dir = travel direction in the hull frame, rad) */
   animate(t: number, dt: number, moving: number, dir?: number, brace?: number, fanTime?: number): void;
+  /** Per-instance foot contacts for articulated bipeds. Travel is in the new hull frame, in cells. */
+  footsteps?: () => (fwd:number, lat:number, turn:number, moving:number, brace:number) => void;
   radius: number;
   /** static triangle count of this unit */
   tris: number;

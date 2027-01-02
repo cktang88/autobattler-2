@@ -518,6 +518,7 @@ export class Rig {
   wodo = 0;
   wsign = 1;
   walkHold = 0;
+  private footsteps?: ReturnType<NonNullable<Unit3D['footsteps']>>;
   private braceUntil = 0;
   private braceTravel = 0;
   /** set once anything moved off the template's rest pose (gear animated, a turret aimed or kicked) */
@@ -546,7 +547,7 @@ export class Rig {
     this.tpl = tpl;
     const u = tpl.unit;
     // New rigs can be allocated just after the template solved a turn.
-    if(tpl.design.chassis==='centipede' && tpl.animates)u.animate(0,0,0);
+    if(tpl.animates && (tpl.design.chassis==='centipede' || u.footsteps))u.animate(0,0,0);
     // battlefield body scale (shared/mountgeo bodyScale): the whole rig shrinks about its origin, sizes follow
     const bs = visualScale(u);
     this.root.scale.setScalar(bs);
@@ -608,9 +609,13 @@ export class Rig {
 
   /** Advance gear animation (legs / wheels / rotors). t is the unit's own phase clock, moving 0..1. */
   animate(t: number, dt: number, moving: number, way = 0, brace = 0): void {
+    this.tpl.unit.animate(t, dt, moving, way, brace, this.ductPhase);
+    this.copyAnimation();
+  }
+
+  private copyAnimation(): void {
     const tpl = this.tpl;
     this.dirty = true;
-    tpl.unit.animate(t, dt, moving, way, brace, this.ductPhase);
     for (const k of tpl.animated) {
       const s = tpl.nodes[k], d = this.objs[k]!;
       // The offset race follows its car. Fire control owns the gun's
@@ -722,7 +727,8 @@ export class Rig {
     let sign = 1;
     if (tpl.walks) {
       const sp = dt > 0 ? dist / dt : 0;
-      if (dist < 1e-4 && dt > 0 && Math.abs(turn) / dt > 0.4) { dist = Math.abs(turn) * this.radius * 0.5; moving = true; } // stepping round on the spot
+      if (tpl.unit.footsteps && dt > 0 && Math.abs(turn) > .4 * dt) moving = true;
+      else if (dist < 1e-4 && dt > 0 && Math.abs(turn) / dt > 0.4) { dist = Math.abs(turn) * this.radius * 0.5; moving = true; } // stepping round on the spot
       else if (sp > 0.3) moving = true; // shoved / knocked back / nudged at a real pace: the feet step, they don't skate
       // stop-start ticks (the sim halting and going again) keep the walk going a moment instead of snapping the stride
       if (moving) this.walkHold = 0.3;
@@ -773,14 +779,17 @@ export class Rig {
     if (tpl.design.chassis==='petrel') { this.animate(t,dt,this.mv,this.way); return; }
     if (this.flying || tpl.design.mobility==='hover') { this.animate(t, dt, 1); return; }
     const clock = (tpl.walks ? this.wodo : this.sodo) * tpl.phaseK, way = tpl.walks ? this.way : 0;
-    if (this.mv > 0) {
-      this.settle = 2;
+    if (this.mv > 0 || this.settle > 0) {
+      this.settle = this.mv > 0 ? 2 : this.settle - 1;
       // The Mantis can land its wrist strike a full step before braking.
       // Only lower the free foot once travel has actually stopped.
       const brace = !moving && tpl.design.chassis==='mantis' ? 1-THREE.MathUtils.smoothstep(this.mv,.28,.95) : 0;
-      this.animate(clock, dt, this.mv, way, brace);
+      if (tpl.unit.footsteps && (this.footsteps || moving)) {
+        const step = this.footsteps ??= tpl.unit.footsteps();
+        step(dist ? fwd : 0, dist ? lat : 0, turn, this.mv, brace);
+        this.copyAnimation();
+      } else this.animate(clock, dt, this.mv, way, brace);
     }
-    else if (this.settle > 0) { this.settle--; this.animate(clock, dt, 0, way); }
   }
 
   /** Point turret i at a direction in the unit's local frame (angle 0 = forward, +ve toward +z/right) */
@@ -972,6 +981,7 @@ export class Rig {
    *  and the pool hands them out in the opposite order each time, so same-design units swapped those stale poses
    *  frame to frame: their turrets and legs flickered between two poses while standing still. */
   restPose(): void {
+    this.footsteps=undefined;
     this.braceUntil=this.braceTravel=0;
     this.blockedMask=0; this.lays.clear(); this.guided=false; this.joints=undefined;
     const tpl = this.tpl;
