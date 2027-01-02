@@ -241,6 +241,9 @@ function slewTurret(w: Wpn, a: number, b: number, max: number): number {
 }
 /** pre-aim reach: turrets with nothing in range track the nearest enemy out to this multiple of their range */
 const PREAIM_MULT = 1.5;
+// Lead an approaching contact by half a second. Require a further
+// quarter second of separation to break a gunner's existing approach.
+const PREAIM_TIME = .5, PREAIM_HOLD = .75;
 function turnToward(a: number, b: number, max: number): number {
   const d = angDiff(a, b);
   if (d > max) return a + max;
@@ -1874,7 +1877,7 @@ export class Battle {
        !m.guide && I.prio==='closest'){
       this.mountAt(I,w);
       const time=this.nextShot(I,m);
-      if(this.willLeave(I,w,this.units[m.target],this.mpx,this.mpy,time))horizon=time;
+      if(this.outsideRangeAt(I,w,this.units[m.target],this.mpx,this.mpy,time))horizon=time;
     }
     return this.pickTarget(I,w,1,horizon);
   }
@@ -1906,11 +1909,18 @@ export class Battle {
   /** Project the mount relative to the target, using their recent travel
    * without separation impulses. This only informs a change of aim. Actual
    * range, clearance and visibility are still checked on the current tick. */
-  private willLeave(I:Internal,w:Wpn,t:SimUnit,mx:number,my:number,time:number){
+  private outsideRangeAt(I:Internal,w:Wpn,t:SimUnit,mx:number,my:number,time:number,range=w.range*RANGE_KEEP){
     const T=this.ints[t.id];
     const x=mx+(I.paceX-T.paceX)*time, y=my+(I.paceY-T.paceY)*time;
-    return this.edgeC(T,x,y)>w.range*RANGE_KEEP ||
+    return this.edgeC(T,x,y)>range ||
       (w.minRange>0 && (t.x-x)**2+(t.y-y)**2<w.minRange*w.minRange);
+  }
+
+  /** Only independent ground guns watching the nearest approach.
+   * Flight paths, shared joints and minimum ranges need their own lines. */
+  private forecastApproach(I:Internal,w:Wpn) {
+    return I.prio==='closest' && !I.u.flying && !w.drive && !w.bomb && !w.melee &&
+      w.def.spinal==null && !w.minRange;
   }
 
   /** Decide only between two live contacts. Losing sight, range or a
@@ -1945,6 +1955,10 @@ export class Battle {
       if(this.recentAttacker(I,held))return held;
       if(this.recentAttacker(I,cand))return cand;
     }
+    if(preaim && this.forecastApproach(I,w)){
+      if(!this.outsideRangeAt(I,w,next,mx,my,PREAIM_TIME,w.range) && this.outsideRangeAt(I,w,t,mx,my,PREAIM_HOLD,w.range))return cand;
+      if(!this.outsideRangeAt(I,w,t,mx,my,PREAIM_TIME,w.range) && this.outsideRangeAt(I,w,next,mx,my,PREAIM_HOLD,w.range))return held;
+    }
     const d=Math.hypot(t.x-mx,t.y-my), dc=Math.hypot(next.x-mx,next.y-my);
     const a=this.priority(I,this.ints[held],d), b=this.priority(I,this.ints[cand],dc);
     const closest=I.prio==='closest'||I.prio==='threat';
@@ -1957,8 +1971,8 @@ export class Battle {
     }else{
       if(!preaim && !w.melee && m.cooldown>DT){
         const time=this.nextShot(I,m);
-        const leaving=this.willLeave(I,w,t,mx,my,time);
-        if(leaving!==this.willLeave(I,w,next,mx,my,time))return leaving ? cand : held;
+        const leaving=this.outsideRangeAt(I,w,t,mx,my,time);
+        if(leaving!==this.outsideRangeAt(I,w,next,mx,my,time))return leaving ? cand : held;
       }
       const gain=closest || I.prio==='farthest' ? a-b : d-dc;
       const margin=I.prio==='farthest' ? .06 : preaim ? .12 : .18;
@@ -2042,7 +2056,7 @@ export class Battle {
   }
 
   /** Choose among valid targets (right layer, visible, within w.range * mult) by the unit's priority. */
-  private pickTarget(I: Internal, w: Wpn, mult: number, horizon=0): number {
+  private pickTarget(I: Internal, w: Wpn, mult: number, horizon=0, forecast=false): number {
     const u = I.u;
     const units = this.units;
     const prio = I.prio;
@@ -2064,6 +2078,7 @@ export class Battle {
     const focus = I.focus, candJ = this.candJ, candS = this.candS, candD = this.candD;
     // closest / farthest with a slow turret or a hull-fixed gun: near-ties go to the one quickest to swing onto
     const hot = mult===1 && this.inStream(w);
+    let imminent = false;
     const turnAware = (prio === 'closest' || prio === 'farthest') && (hot || this.turnAware(w));
     const keep = focus || turnAware;
     let nc = 0;
@@ -2093,7 +2108,7 @@ export class Battle {
       if (!o.alive || o.side === u.side || !this.canHit(w, o)) continue;
       const d = this.inRangeFrom(mx, my, u, w, o, mult);
       if (d < 0 || !this.visible(u, o)) continue;
-      if (horizon && this.willLeave(I,w,o,mx,my,horizon)) continue;
+      if (horizon && this.outsideRangeAt(I,w,o,mx,my,horizon)) continue;
       // already doomed by rounds in flight: only a fallback when nothing else is in reach
       if (this.doomed(j)) { if (doomedBest < 0 || d < doomedD) { doomedBest = j; doomedD = d; } continue; }
       // Keep tracking a high contact if it is the only one. A reachable
@@ -2110,6 +2125,17 @@ export class Battle {
         if (this.masked(u,w,o,at.x,at.y)) {
           if (d<highD || (d===highD && j<highBest)) { highBest=j; highD=d; }
           continue;
+        }
+      }
+      // Keep focus and turn-time ties within the group that can reach
+      // the actual trigger line soon. Keep the usual scan if none can.
+      if (forecast) {
+        const enters = !this.outsideRangeAt(I,w,o,mx,my,PREAIM_TIME,w.range);
+        if (imminent && !enters) continue;
+        if (enters && !imminent) {
+          imminent = true;
+          bestS = bestD = Infinity;
+          nc = 0;
         }
       }
       const sc=this.priority(I,this.ints[j],d);
@@ -2537,7 +2563,10 @@ export class Battle {
         want = w.sweep ? u.angle + raceBearing(w.sweep,ax-u.x,ay-u.y,u.angle) : Math.atan2(ay - my, ax - mx);
       } else {
         // nothing in range: swing toward whatever is closing in (aim only, never fires)
-        if (refreshed) w.preaim = this.handoff(I,w,m,w.preaim,this.pickTarget(I,w,PREAIM_MULT),true);
+        if (refreshed) {
+          const approaching=this.pickTarget(I,w,PREAIM_MULT,0,this.forecastApproach(I,w));
+          w.preaim=this.handoff(I,w,m,w.preaim,approaching,true);
+        }
         const pa = w.preaim >= 0 ? units[w.preaim] : null;
         if (pa && pa.alive && this.visible(u, pa)) {
           // Pre-lay on the same intercept we use in range. Switching

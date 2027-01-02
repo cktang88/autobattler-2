@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { Battle } from '../src/shared/sim/battle.ts';
 import type { Design } from '../src/shared/types.ts';
 import { DT } from '../src/shared/sim/types.ts';
+import { STARTER_DESIGNS } from '../src/shared/starters.ts';
 
 const vehicle=(gun:string,chassis='warden',extra:string|null=null):Design=>({
   id:gun,name:gun,chassis,mobility:'halftrack',mounts:[gun,extra],
@@ -82,6 +83,32 @@ test('a dual-purpose gun holds its approach when a flyer and ground vehicle trad
     b.step();
     assert.equal(driver.goal,air.id,'an actual loss releases the course immediately');
   }
+});
+
+test('a ready gun leads the incoming runner while a closer scout stays outside range',()=>{
+  const {b}=range();
+  const kit=(name:string)=>STARTER_DESIGNS.find(d=>d.id==='starter-'+name)!;
+  b.spawnBlock(0,1,kit('medic'),1,[{x:48,y:50}],10);
+  b.spawnBlock(1,2,kit('buzzsaw'),1,[{x:41,y:45}],10);
+  b.spawnBlock(1,3,kit('ripper'),1,[{x:56,y:43}]);
+  const gun=b.units[0].mounts[0];
+  let scout=0,runner=0,acquired=0,shot=0;
+  while (!b.done && !shot && b.tick<40) {
+    b.step();
+    if (gun.target<0) {
+      if (b.preaimTarget(0,0)===1) scout++;
+      if (b.preaimTarget(0,0)===2) runner++;
+    } else {
+      assert.equal(gun.target,2);
+      if (!acquired) acquired=b.tick;
+    }
+    if (b.events.some(e=>e.t==='fire' && e.unit===0)) {
+      assert.ok(acquired,'pre-aim cannot authorize a shot');
+      shot=b.tick;
+    }
+  }
+  assert.ok(scout>0 && runner>=5,'turn to the runner before it reaches the trigger line');
+  assert.ok(acquired && shot && shot-acquired<=10,'finish laying within half a second');
 });
 
 test('a reloading gun can start laying on a clear rival if its current target will leave before the next shot',()=>{
