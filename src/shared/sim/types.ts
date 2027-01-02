@@ -151,6 +151,9 @@ export interface SimUnit {
   leap: number;
   /** Clearance above nominal flight height, including low-mounted ordnance. */
   flightLift?: number;
+  /** Radians at the end of the fixed movement step, including off-screen flight. */
+  flightRoll?: number;
+  flightPitch?: number;
   mounts: MountState[];
   /** recent damage taken, 0..1 decaying (hit flash) */
   hitFlash: number;

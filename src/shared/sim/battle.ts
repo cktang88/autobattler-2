@@ -558,6 +558,8 @@ interface Internal {
   dpsVal: number;
   mainW: Wpn | null;
   avoidSide: number;
+  avoidBias: number;
+  lastSteer: number;
   avoidT: number;
   stuckT: number;
   /** [mount origins] cos/sin of the hull angle, recomputed only when u.angle changes (see mountAt) */
@@ -1097,7 +1099,7 @@ export class Battle {
       hl: hk * stats.fh, hw: hk * stats.fw, capR: hk * Math.min(stats.fw, stats.fh), capS: hk * Math.abs(stats.fh - stats.fw),
       capAcross: stats.fw > stats.fh, bound: boundOf(stats.fw, stats.fh, stats.size), mass: stats.isStatic ? 1e6 : stats.size * stats.size * (cfg.stance === 'holdPos' ? HOLDPOS_MASS : 1), dmgMult: lm,
       speed: stats.speed, turn: stats.turn,
-      bank: stats.flying && (stops?.up || stops?.bay) ? flightBank(heading,stops.height??2.3,design.mobility==='jet') : undefined,
+      bank: stats.flying ? flightBank(heading,stops?.height??2.3,design.mobility==='jet',stats.size) : undefined,
       strafe: traits.includes('strafe'), evasive: traits.includes('evasive'),
       canLeap: traits.includes('leap'), crush: traits.includes('crush'), aura: traits.includes('repairAura'),
       reverse: stats.reverse ?? 1, standoff: 0, omni: traits.includes('omni'), pivot: traits.includes('pivot'), trackSpeed: 0, arc: !stats.flying && !!MOBILITY_BY_ID.get(design.mobility)?.arc,
@@ -1115,7 +1117,7 @@ export class Battle {
       dodge: dodge > 0 ? dodgeChance(dodge, stats.size, stats.speed) : 0, dodgeB: dodge > 0 ? dodgeChance(dodge, stats.size, stats.speed) * dodgeBullets : 0,
       deflect, packPer, packCap, packR, blastStun, blastSlow,
       meleeOnly, toolTravel: meleeOnly ? toolTravel(design) : 0,
-      avoidSide: 0, avoidT: 0, stuckT: 0, trigA: NaN, cosA: 1, sinA: 0,
+      avoidSide: 0, avoidBias: 0, lastSteer: -1, avoidT: 0, stuckT: 0, trigA: NaN, cosA: 1, sinA: 0,
       prio: cfg.prio, hold: cfg.hold, kite: cfg.kite && !stats.isStatic, kiteBand,
       kiteGround: kitePlan(wpns, cfg.kiteMount, false, kiteBand),
       kiteAir: kitePlan(wpns, cfg.kiteMount, true, kiteBand),
@@ -1289,7 +1291,12 @@ export class Battle {
       if (!u.alive) { u.moving = false; continue; }
       const dx = u.x - I.px, dy = u.y - I.py;
       const d = Math.sqrt(dx * dx + dy * dy);
-      if(I.bank)advanceBank(I.bank,u.angle,dx,dy);
+      if(I.bank){
+        // React to thrust, not a spacing correction from a neighbour.
+        advanceBank(I.bank,u.angle,I.lvx*DT,I.lvy*DT,u.flightLift);
+        u.flightRoll=I.bank.angle;
+        u.flightPitch=I.bank.pitch;
+      }
       I.vx = dx / DT;
       I.vy = dy / DT;
       // walking / rolling (drives the gear animation) is the unit's own locomotion; a parked unit nudged by separation
@@ -1625,7 +1632,8 @@ export class Battle {
       const cooldown=w.burstLeft ? w.burstTimer : m.cooldown;
       const ready=Math.max(0,I.bombGate-this.tick,Math.ceil(cooldown/(DT*rate)-1e-9)-1);
       if (ready>=first) continue;
-      const offset=this.mountSide(I,w), mx=u.x+c*w.ox-s*offset, my=u.y+s*w.ox+c*offset;
+      const offset=this.mountSide(I,w), fore=this.mountFore(I,w);
+      const mx=u.x+c*fore-s*offset, my=u.y+s*fore+c*offset;
       const lead=this.dropLead(w);
       for (let k=0;k<this.liveN[side];k++) {
         const T=this.ints[this.liveIdx[side][k]], t=T.u;
@@ -1750,9 +1758,14 @@ export class Battle {
     return w.bomb && I.bank ? w.oy*I.bank.cos + (w.bomb[0]-I.bank.level)*I.bank.sin : w.oy;
   }
 
+  private mountFore(I:Internal,w:Wpn) {
+    const b=I.bank;
+    return w.bomb && b ? w.ox*b.cp+((w.bomb[0]-b.level)*b.cos-w.oy*b.sin)*b.sp : w.ox;
+  }
+
   private mountAt(I: Internal, w: Wpn): void {
     const u = I.u;
-    if (w.ox === 0 && w.oy === 0) { this.mpx = u.x; this.mpy = u.y; return; }
+    if (w.ox === 0 && w.oy === 0 && !w.bomb) { this.mpx = u.x; this.mpy = u.y; return; }
     if (w.drive) {
       // Even the independent AA bearing rides the turning shoulders.
       // A wrist carries its trunnion a little ahead of the swivel.
@@ -1767,9 +1780,9 @@ export class Battle {
       return;
     }
     if (I.trigA !== u.angle) { I.trigA = u.angle; I.cosA = Math.cos(u.angle); I.sinA = Math.sin(u.angle); }
-    const side=this.mountSide(I,w);
-    this.mpx = u.x + I.cosA * w.ox - I.sinA * side;
-    this.mpy = u.y + I.sinA * w.ox + I.cosA * side;
+    const side=this.mountSide(I,w),fore=this.mountFore(I,w);
+    this.mpx = u.x + I.cosA * fore - I.sinA * side;
+    this.mpy = u.y + I.sinA * fore + I.cosA * side;
   }
 
   private inRange(u: SimUnit, w: Wpn, t: SimUnit, mult: number): number {
@@ -2216,10 +2229,10 @@ export class Battle {
     const side=u.flying ? w.oy : 0;
     if (!bank && !side && !w.up[3] && base+height-lift<=w.up[0]-.1) return 0;
     const ray=w.def.projectile==='beam' || w.def.projectile==='lightning' ? t : undefined;
-    if (!aboveStop(w.up,base+height-lift,x-mx,y-my,u.angle,!!w.masked,jet,ray,bank,side)) return 0;
+    if (!aboveStop(w.up,base+height-lift,x-mx,y-my,u.angle,!!w.masked,jet,ray,bank,side,w.ox)) return 0;
     if (t.flying || ray) return -1;
     const lower=base+height*.55;
-    return aboveStop(w.up,lower-lift,x-mx,y-my,u.angle,!!w.masked,jet,undefined,bank,side) ? -1 : lower;
+    return aboveStop(w.up,lower-lift,x-mx,y-my,u.angle,!!w.masked,jet,undefined,bank,side,w.ox) ? -1 : lower;
   }
 
   private masked(u:SimUnit,w:Wpn,t:SimUnit|null,x:number,y:number,tracking?:MountState) {
@@ -2792,7 +2805,7 @@ export class Battle {
 
   private bayHeight(I:Internal,w:Wpn) {
     const h=w.bomb![0], b=I.bank;
-    return (I.u.flightLift??0)+(b ? b.level+(h-b.level)*b.cos-w.oy*b.sin : h);
+    return (I.u.flightLift??0)+(b ? b.level+((h-b.level)*b.cos-w.oy*b.sin)*b.cp-w.ox*b.sp : h);
   }
 
   private dropTime(I:Internal,w:Wpn,T:Internal) {
@@ -3162,9 +3175,11 @@ export class Battle {
       if(bomb && t){
         const time=this.dropTime(I,w,this.ints[t.id]);
         const rail=bomb[1]*(k<pellets/2 ? -.5 : .5);
-        ox-=s*rail*(I.bank?.cos??1);
-        oy+=c*rail*(I.bank?.cos??1);
-        const height=this.bayHeight(I,w)-rail*(I.bank?.sin??0);
+        const bank=I.bank, across=rail*(bank?.cos??1),rise=-rail*(bank?.sin??0);
+        const forward=rise*(bank?.sp??0);
+        ox+=c*forward-s*across;
+        oy+=s*forward+c*across;
+        const height=this.bayHeight(I,w)+rise*(bank?.cp??1);
         const vx=I.lvx,vy=I.lvy;
         drop={height,time,vx,vy,heading:u.angle};
         // When a fast pursuer is following the fuselage, hold course
@@ -4156,6 +4171,7 @@ export class Battle {
       if (I.strafe) this.strafeMove(I, null, true); // a jet waiting out its start delay circles over its spot
       return;
     }
+    if (u.flying && !I.strafe) return this.rotorMove(I);
     if (!I.pivot || u.stats.size < 4 || I.meleeOnly) return this.drive(I);
     // A tall ring can ask the driver to back out of a blind spot for
     // just one tick as an aircraft passes overhead. Apply every movement
@@ -4177,6 +4193,67 @@ export class Battle {
       u.x = x + c * I.trackSpeed * DT;
       u.y = y + s * I.trackSpeed * DT;
     }
+  }
+
+  /** Bank into the turn and start rolling out before reaching the
+   * requested heading. Commit to one side when crossing dead astern. */
+  private flightTurn(I:Internal,from:number,want:number) {
+    const b=I.bank!, top=I.turn*DT;
+    let delta=angDiff(from,want);
+    if(Math.abs(delta)>Math.PI-.38 && b.step*delta<0)delta+=Math.sign(b.step)*TAU;
+    const ramp=(b.jet ? .18 : .12)+.035*I.u.stats.size;
+    b.step=slewStep(delta,b.step,top,top*DT/ramp);
+    return from+b.step;
+  }
+
+  /** A rotorcraft can point at the threat while it backs away or moves
+   * sideways. Use one thrust budget for both axes, including the last
+   * few metres of a follow order and braking on target acquisition. */
+  private rotorMove(I:Internal) {
+    const u=I.u, x=u.x,y=u.y,heading=u.angle;
+    this.drive(I);
+    u.angle=this.flightTurn(I,heading,u.angle);
+    const dx=(u.x-x)/DT-I.lvx, dy=(u.y-y)/DT-I.lvy;
+    const braking=dx*I.lvx+dy*I.lvy<0;
+    const ramp=(braking ? .18 : .24)+.16*u.stats.size;
+    const delta=Math.hypot(dx,dy), step=I.speed*DT/ramp;
+    if(delta>step){
+      u.x=x+(I.lvx+dx*step/delta)*DT;
+      u.y=y+(I.lvy+dy*step/delta)*DT;
+    }
+  }
+
+  /** Slide off the approach line to a firing position. Commit to the
+   * point through short interruptions and target swaps within a group.
+   * The airframe settles there until a genuine new approach is needed. */
+  private hoverStation(I:Internal,canSlide:boolean) {
+    const u=I.u, b=I.bank!, t=this.myTarget(I);
+    if(!t)return;
+    const dx=t.x-u.x,dy=t.y-u.y,d=Math.hypot(dx,dy);
+    if(d<.1)return;
+    u.angle=Math.atan2(dy,dx);
+    if(!canSlide || u.design.mobility!=='rotor')return;
+    if(this.tick-b.stationTick>10){
+      const c=dx/d,s=dy/d;
+      const offset=Math.min(d*.22,u.stats.size===1 ? .8 : 2.7);
+      // The outer file opens outward. A single ship continues the
+      // lateral component it already had on the approach, if any.
+      const slip=I.lvy*c-I.lvx*s;
+      let side=Math.abs(I.offx)>.35 ? Math.sign(I.offx)*(u.side===0 ? 1 : -1) :
+        Math.abs(slip)>.2 ? Math.sign(slip) : I.loopDir;
+      const r=I.radius+.3;
+      if(u.x-s*offset*side<r || u.x-s*offset*side>FIELD_W-r ||
+         u.y+c*offset*side<r || u.y+c*offset*side>FIELD_H-r)side=-side;
+      const advance=offset*offset/(2*d)+.15;
+      b.stationX=clamp(u.x+c*advance-s*offset*side,r,FIELD_W-r);
+      b.stationY=clamp(u.y+s*advance+c*offset*side,r,FIELD_H-r);
+    }
+    b.stationTick=this.tick;
+    const ex=b.stationX-u.x,ey=b.stationY-u.y,left=Math.hypot(ex,ey);
+    if(left<.03)return;
+    const pace=I.speed*(1-u.slow)*(u.stats.size===1 ? .26 : .42);
+    const k=DT*Math.min(1.75,pace/left);
+    u.x+=ex*k;u.y+=ey*k;
   }
 
   private drive(I: Internal): void {
@@ -4409,6 +4486,7 @@ export class Battle {
         else if (engaged && !I.meleeOnly) wantMove = false; // every gun that can hit the goal is in range: hold, don't bum-rush
         else wantMove = true; // close in (every unit fires while moving); brawlers charge all the way into contact
         if (!wantMove) {
+          if(I.airRole==='gunship')return this.hoverStation(I,!escorting && !charge);
           // holding: turrets do the aiming; only a spinal (fixed-arc) gun swings the hull toward the fight
           this.faceTarget(I);
           return;
@@ -4441,6 +4519,7 @@ export class Battle {
    *  time. Ground units only; the hull only otherwise turns to steer while moving. */
   private faceTarget(I: Internal): void {
     const u = I.u;
+    if(I.airRole==='gunship' && u.stun<=0)return this.hoverStation(I,false);
     if (u.flying || u.stun > 0) return;
     let best = -1, bestDps = -1;
     for (let mi = 0; mi < I.wpns.length; mi++) {
@@ -4517,7 +4596,13 @@ export class Battle {
         dy = Math.sin(heading) * d;
       }
     }
-    const want = Math.atan2(dy, dx) + this.avoid(I, dx / d, dy / d, goalId);
+    // A rotor slides along its command vector and has vertical clearance.
+    // Turning its nose around obstacles on a path it never takes looks
+    // like a target swap. Ease ground steering onto and off the detour.
+    if (I.lastSteer < this.tick-1) I.avoidBias=0;
+    I.lastSteer=this.tick;
+    if (!u.flying) I.avoidBias+=(this.avoid(I,dx/d,dy/d,goalId)-I.avoidBias)*.25;
+    const want=Math.atan2(dy,dx)+I.avoidBias;
     const vmax = Math.min(pace, I.speed * sprint * (1 - u.slow));
     let left = d - stopDist * 0.5;
     if (sprint > 1 && footBearing === undefined) {
@@ -4537,10 +4622,13 @@ export class Battle {
       }
     }
     if (u.flying) {
-      u.angle = turnToward(u.angle, want, I.turn * DT);
-      const diff = Math.abs(angDiff(u.angle, want));
-      // rotors can drift sideways
-      const sp = Math.min(vmax * Math.max(diff >= Math.PI / 2 ? 0 : Math.cos(diff), 0.3) * DT, left);
+      const enemy=I.airRole==='gunship' && this.myTarget(I);
+      const facing=enemy && !I.retreating ? Math.atan2(enemy.y-u.y,enemy.x-u.x) : want;
+      // Facing is an order for rotorMove. Never yaw through 180 degrees
+      // to open a blocked chin gun's lane by backing up one metre.
+      const diff = Math.abs(angDiff(u.angle,want));
+      u.angle=facing;
+      const sp = Math.min(vmax * Math.max(Math.cos(diff),enemy ? .6 : .3) * DT, left);
       if (sp <= 0) return;
       // rotors slide toward the goal directly; body heading follows
       u.x += (dx / d) * sp;
@@ -4632,9 +4720,9 @@ export class Battle {
       if (!o.alive || o.flying !== u.flying) continue;
       const O = this.ints[j];
       if (O.leapT >= 0) continue;
-      // A screen travelling at the leader's pace is often much slower than
-      // its top speed. Avoidance must not weave around the adjacent files.
-      if (goalId === I.escUnit && goalId >= 0 && O.block === I.block) continue;
+      // The rank's own spacing is handled by separation. Steering around
+      // an adjacent file over and over breaks both approach and escort.
+      if (O.block===I.block && !O.isStatic && (I.hold || (goalId>=0 && goalId===I.escUnit))) continue;
       // enemies are only obstacles when they can't be pushed (emplacements)
       if (o.side !== u.side && !O.isStatic) continue;
       // The screen follows this block. Steering the leader around its own
@@ -4928,7 +5016,8 @@ export class Battle {
       airspeed*=next;
     }
     // a stunned jet can't steer but keeps gliding
-    if (u.stun <= 0) u.angle = turnToward(u.angle, want, I.turn * DT);
+    if (u.stun <= 0) u.angle=this.flightTurn(I,u.angle,want);
+    else I.bank!.step=0;
     const sp = airspeed * DT;
     u.x += Math.cos(u.angle) * sp;
     u.y += Math.sin(u.angle) * sp;

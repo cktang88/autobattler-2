@@ -115,7 +115,10 @@ const R2 = (a: number, b: number) => a + Math.random() * (b - a);
 const normAng = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const lerpAngle = (a: number, b: number, t: number) => a + normAng(b - a) * t;
 
-interface Snap { x: number; y: number; angle: number; mounts: number[]; flightLift?:number }
+interface Snap {
+  x:number; y:number; angle:number; mounts:number[];
+  flightLift?:number; flightPitch?:number; flightRoll?:number;
+}
 interface PSnap {
   x: number; y: number; z: number; angle: number; progress: number;
   /** A live trigger arrived with later ticks. Preserve its sub-tick phase on redraw. */
@@ -1639,7 +1642,10 @@ export class FieldView3D implements BattleView {
       this.curTick = battle.tick;
       if (snapJump) this.rt = battle.tick;
       this.prevU = this.curU; this.curU = new Map();
-      for (const u of battle.units) if (u.alive) this.curU.set(u.id, { x: u.x, y: u.y, angle: u.angle, mounts: u.mounts.map((m) => m.angle), flightLift:u.flightLift });
+      for (const u of battle.units) if (u.alive) this.curU.set(u.id, {
+        x:u.x,y:u.y,angle:u.angle,mounts:u.mounts.map(m=>m.angle),
+        flightLift:u.flightLift,flightRoll:u.flightRoll,flightPitch:u.flightPitch,
+      });
       if (snapJump) this.prevU = new Map(this.curU);
       this.prevP = this.curP; this.curP = new Map();
       for (const p of battle.projectiles) this.curP.set(p.id, { x: p.x, y: p.y, z: p.z, angle: p.angle, progress: p.progress });
@@ -2055,6 +2061,8 @@ export class FieldView3D implements BattleView {
       rig.locomote(dist, u.moving, this.time + u.id * 0.37, dt, mdx * ca0 + mdy * sa0, -mdx * sa0 + mdy * ca0,
         Math.abs(turn) < 0.5 ? turn : 0,velocity);
     }
+    if(u.flying && c && pr && c.flightRoll!==undefined)rig.flightPose(
+      lerp(pr.flightPitch??0,c.flightPitch??0,a),lerp(pr.flightRoll??0,c.flightRoll,a));
     if (!gunOnly && !enemyCloak && u.design.mobility==='hover' && !u.leap) {
       const thrust=dt>1e-4 ? clamp(dist/dt/3,0,1) : 0;
       this.lift?.submit(rig,thrust,this.fx,dt);

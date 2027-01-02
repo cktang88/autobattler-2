@@ -532,6 +532,8 @@ export class Rig {
   private speed: number | null = 0;
   private lean = 0;
   private bank = 0;
+  private flightPitch = 0;
+  private flightRoll = 0;
   /** per template node: seconds until a fired launcher's ammunition (Turret.ammo) shows again */
   private ammoT = new Map<number, number>();
   private cassetteNodes?: number[];
@@ -665,6 +667,18 @@ export class Rig {
     if(s.rolling && braking)this.rk[7]=Math.max(-.42,this.rk[7]-Math.abs(impulse)*.027);
     this.idle=false;
     this.dirty=true;
+  }
+
+  /** The flight controller has already damped these angles in simulation
+   * time. Leave the local springs free for weapon kick and impact loads. */
+  flightPose(pitch:number,roll:number):void {
+    this.lean=this.bank=0;
+    if(this.flightPitch!==pitch || this.flightRoll!==roll){
+      this.flightPitch=pitch;
+      this.flightRoll=roll;
+      this.dirty=true;
+      this.idle=false;
+    }
   }
 
   /** locomotion: call once per frame with the distance travelled this frame, whether the sim says it's moving, and
@@ -980,6 +994,7 @@ export class Rig {
     this.ductPhase = undefined;
     this.speed = 0;
     this.lean = this.bank = this.heave = 0;
+    this.flightPitch=this.flightRoll=0;
     this.idle = true;
     this.barrel.length = 0; this.rk.fill(0); this.ammoT.clear();
     this.settle = 2;
@@ -1036,7 +1051,7 @@ export class Rig {
     // contact points, unit root and the sim transform never inherit the kick.
     const rk = this.rk;
     const load=this.tpl.suspension.balance;
-    if (this.lean || this.bank || this.heave || !this.idle || load) {
+    if (this.lean || this.bank || this.heave || this.flightRoll || this.flightPitch || !this.idle || load) {
       const body = this.objs[this.tpl.bodyNode]!;
       const { damping, frequency: freq } = this.tpl.suspension;
       // Counter the loaded side at the waist, not by tilting the feet.
@@ -1067,6 +1082,15 @@ export class Rig {
       // The animated pelvis may already carry a full waist-height
       // translation. Reapply the sprung body's parent-local rest pose.
       body.position.copy(rest.src.position);
+      if (this.flightRoll || this.flightPitch) {
+        // First roll about the fuselage, then pitch about the wing
+        // centre. Inverse of the transform used for firing stops.
+        _q.setFromEuler(_eu.set(this.flightRoll,0,-this.flightPitch,'ZYX'));
+        body.quaternion.multiply(_q);
+        const h=this.tpl.midY;
+        body.position.add(_tmpV.set(0,-h,0).applyQuaternion(_q));
+        body.position.y+=h;
+      }
       if (!this.idle) {
         const angle = Math.hypot(rk[0], rk[1], rk[2]);
         if (angle > 1e-6) body.quaternion.multiply(_q.setFromAxisAngle(_tmpV.set(rk[1]/angle, rk[2]/angle, -rk[0]/angle), angle));

@@ -84,15 +84,17 @@ export function clearBearing(lanes:FireLanes,layer:number,bearing:number,distanc
  * Reserve both cruise bobs, a little roll and one extra tenth of a cell
  * before reopening a shut lane, to prevent chatter at the edge. */
 export function aboveStop(up:Elevation,height:number,dx:number,dy:number,facing:number,masked:boolean,jet:boolean,
-                          ray?:SimUnit,bank?:FlightBank,side=0) {
+                          ray?:SimUnit,bank?:FlightBank,side=0,pin=0) {
   let rise=height-up[0];
   if(bank){
-    // Undo heading, then roll around the airframe center. Off-axis
-    // stations move vertically as they bank, with opposite signs.
-    const fore=bank.ca*dx+bank.sa*dy;
+    // Undo heading, pitch and roll around the airframe centre before
+    // measuring the line from the deployed trunnion. A raised nose
+    // closes a dorsal gun's forward arc and opens the ventral one.
+    const fore=bank.ca*dx+bank.sa*dy+pin;
     const across=bank.ca*dy-bank.sa*dx+side;
-    const h=height-bank.level;
-    dx=fore;
+    const upWorld=height-bank.level;
+    const h=upWorld*bank.cp+fore*bank.sp;
+    dx=fore*bank.cp-upWorld*bank.sp-pin;
     dy=across*bank.cos-h*bank.sin-side;
     rise=h*bank.cos+across*bank.sin+bank.level-up[0];
     facing=0;
