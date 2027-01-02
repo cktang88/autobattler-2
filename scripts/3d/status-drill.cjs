@@ -22,6 +22,34 @@ function converging(chassis){
   ]};
 }
 const cases = {
+  // A loaded twin turntable and a wheeled gun run the same crossing.
+  // Keep the third unit at its post to pull the target across the nose.
+  ...Object.fromEntries([
+    ['tracks-pass','riot',['minigun','minigun']],
+    ['wheels-pass','jackal',['cannon75']],
+  ].map(([name,chassis,mounts])=>[name,{
+    start:0,target:0,zoom:17.5,height:.67,yaw:[-.17,-1.42],low:.82,groups:[
+      {side:0,chassis,mounts,x:40,y:51,stance:'charge'},
+      {side:1,chassis:'warden',mounts:['hmg','plateL'],level:3,x:44,y:44,angle:Math.PI,stance:'charge'},
+      {side:0,chassis:'warden',mounts:['flak','plateL'],x:37,y:44,stance:'holdPos'},
+    ],
+  }])),
+  'gunship-shift':{start:0,target:0,zoom:24,height:1.86,yaw:[.2,.2],low:.81,groups:[
+    {side:0,chassis:'gunship',mounts:['ac40','ac40'],x:48,y:63},
+    {side:1,chassis:'scout',mounts:['mg'],x:45,y:56},
+    {side:1,chassis:'warden',mounts:['cannon75','plateL'],x:52,y:55},
+  ]},
+  // The same oblique approach to a moving, unarmed Titan. Capture the
+  // rotorcraft's brake and lateral pass or the jet's strike and break.
+  ...Object.fromEntries([
+    ['gunship-pass','gunship',['ac40','ac40'],100,16,1.87],
+    ['jet-pass','strikejet',['guidedrocket','guidedrocket','targeting'],33,13,2.94],
+  ].map(([name,chassis,mounts,start,zoom,height])=>[name,{
+    start,target:0,zoom,height,yaw:[-.32,-.32],low:.79,groups:[
+      {side:0,chassis,mounts,x:48,y:66},
+      {side:1,chassis:'titan',mounts:[],x:65,y:38},
+    ],
+  }])),
   // One fitted weapon against a single squad. Include the shooter and
   // both ends of the traverse. All timing comes from the live match.
   ...Object.fromEntries([
@@ -88,6 +116,16 @@ module.exports = function statusDrill(name='overlap') {
   if(Object.hasOwn(rigs,name))return crossfire(name,top);
   if(!Object.hasOwn(cases,name))throw Error('Choose a status drill from '+[...Object.keys(cases),...Object.keys(rigs)].join(', '));
   const drill={name,target:1,height:6.15,...cases[name],top};
+  if(name==='gunship-shift' && top) Object.assign(drill,{zoom:8,center:[48,59],yaw:[0,0],height:.8});
+  if(name==='tracks-pass' || name==='wheels-pass'){
+    if(top)Object.assign(drill,{zoom:8,center:[41,47],yaw:[0,0],height:.5});
+  }else if(name.endsWith('-pass')){
+    if(top)Object.assign(drill,{yaw:[0,0],height:8.5},name==='jet-pass' ?
+      {zoom:2.92,center:[61,44]} : {zoom:4.35,center:[58,47]});
+    else if(process.env.AFT==='1')Object.assign(drill,{
+      zoom:name==='jet-pass' ? 23 : 29,yaw:[.8,.8],low:.95,
+    });
+  }
   if(top && drill.range) drill.zoom=drill.range===14 ? 4.65 : 8.1;
   if(!top && name==='collapse')Object.assign(drill,{
     zoom:6.25,height:5.42,low:.83,yaw:[-1.075,-.8],

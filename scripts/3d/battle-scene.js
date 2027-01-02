@@ -70,6 +70,13 @@ window.prepare = (map, seed, tick, bench, options) => {
       const design={id:chassis,name:chassis,chassis,mobility:frameDrive(chassis),mounts};
       const points=Array.from({length:count},(_,j)=>({x:x+(j-(count-1)/2)*spacing,y}));
       const [id]=battle.spawnBlock(side,i+1,design,level,points);
+      for(let j=id;j<id+count;j++){
+        if(g.stance)battle.ints[j].stance=g.stance;
+        if(g.angle!==undefined){
+          battle.units[j].angle=g.angle;
+          for(const gun of battle.units[j].mounts)gun.angle=g.angle;
+        }
+      }
       if(i===status.target)subject=battle.units[id];
     }
     view.fit(true);
@@ -126,8 +133,13 @@ function frame(zoom,sample=0) {
     const [a,b]=status.yaw;
     const t=Math.min(1,Math.max(0,(battle.tick-status.start+sample)/59));
     view.cam.yaw=view.cam.tyaw=a+(b-a)*(.5-.5*Math.cos(Math.PI*t));
-    view.focusOn(subject.x,subject.y-(status.range??0)*.45,status.zoom,true);
-    view.lensHeight=status.top?0:status.height;
+    // Track the same interpolated pass as the rendered subject, including
+    // aircraft climbing over tall obstacles. This runs before the next step.
+    const prev=sample<0 && view.prevU.get(subject.id);
+    const at=k=>(subject[k]??0)+ (prev ? sample*((subject[k]??0)-(prev[k]??0)) : 0);
+    const [x,y]=status.center??[at('x'),at('y')-(status.range??0)*.45];
+    view.focusOn(x,y,status.zoom,true);
+    view.lensHeight=status.center ? status.height : status.top ? 0 : status.height+at('flightLift');
     view.lowTake=status.top ? 0 : status.low??0;
   }
   else if (formation) view.focusOn(48, 46, zoom, true);
@@ -218,6 +230,10 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1, save = true) => {
   if(status){
     const {hp,stun,slow,disarm,burning,shield}=subject;
     stats.subject={hp,stun,slow,disarm,burning,shield};
+    if(subject.flying){
+      const {x,y,angle,flightLift,flightRoll,flightPitch}=subject;
+      stats.flight={x,y,angle,flightLift,flightRoll,flightPitch,shots:sample ? 0 : battle.events.filter(e=>e.t==='fire' && e.unit===subject.id).length};
+    }
     if(status.range){
       const gun=subject.mounts[0];
       stats.stream={angle:gun.angle,target:gun.target,focus:gun.focus,
@@ -234,6 +250,16 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1, save = true) => {
     const v=view.bu.get(subject.id);
     if(v?.posed && subject.alive){
       const rig=v.rig;
+      if(status.name==='tracks-pass' || status.name==='wheels-pass'){
+        const {x,y,angle,moving}=subject;
+        const guns=subject.mounts.map((m,i)=>{
+          if(!m.moduleId || !rig.turrets[i])return null;
+          return {angle:m.angle,target:m.target,tip:rig.muzzleWorld(i,new Vector3())?.toArray(),
+            axis:rig.muzzleDir(i,new Vector3())?.toArray()};
+        });
+        stats.tracking={x,y,angle,moving,guns,
+          shots:sample ? [] : battle.events.filter(e=>e.t==='fire' && e.unit===subject.id)};
+      }
       if(rig.tr!==1 || rig.tg!==1 || rig.tb!==1)throw Error('Full-body status tint on '+subject.design.chassis);
       stats.contacts={};
       const engine=v.dmg?.[0]?.socket;

@@ -6,6 +6,12 @@
 // --status crossfire and --status crossfire-matriarch test four fire
 // streams plus bullets and beams on a moving target.
 // --status collapse follows a Titan from first impact through the fall.
+// --status gunship-pass or jet-pass follows a live approach, volley and
+// break. Set FRAMES=150, AFT=1 for a close rear view or TOP=1 for a
+// stationary overhead reference. TICK=185 follows the return pass.
+// --status gunship-shift checks a handoff between opposite flanks.
+// --status tracks-pass or wheels-pass follows a moving shooter. Each
+// saved sample records the guns' world positions and bore directions.
 // --status suppress, burn-line, rotary-line, focus-line or ramp-line
 // follows a live traverse across one squad. Set TOP=1 for the same play overhead.
 // Use FRAMES=72 SUBFRAMES=3 for a complete sequence at 60 Hz.
