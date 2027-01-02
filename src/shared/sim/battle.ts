@@ -5054,9 +5054,13 @@ export class Battle {
         // overshoot distance. Bank clear instead of pushing the target.
         want = u.angle + I.loopDir;
       } else if (d < 1.2 || (d < 2.5 && Math.abs(angDiff(u.angle, want)) > 1.2)) {
-        // Extend beyond the release distance before turning. Otherwise
-        // a short orbit puts the bomber *past* the mark on every lap.
-        I.strafeT=recover ? Math.min(6,(bay.range+airspeed/I.turn+goal.stats.speed*2)/Math.max(.1,airspeed-goal.stats.speed)) : 1.1;
+        // A wide turn already opens a full release distance. A loaded
+        // tight-turning wing needs to fly farther to roll out in time.
+        // Allow more room for a moving mark if we already missed a pass.
+        const radius=airspeed/I.turn;
+        const drift=recover ? goal.stats.speed : 0;
+        I.strafeT=bay && (recover || bay.range>2*radius)
+          ? clamp((bay.range+radius+2*drift)/Math.max(.1,airspeed-drift),1.1,6) : 1.1;
         I.loopDir = -I.loopDir; // alternate the loop each pass: runs trace a figure eight over the target
         want = u.angle;
       } else {

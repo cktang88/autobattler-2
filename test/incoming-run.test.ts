@@ -94,8 +94,11 @@ test('the shared gate spaces a pair and the other wing, then the pass ends',()=>
 
 test('one live store remains on the shuttle when the last magazine is debited',()=>{
   const b=wing('kestrel');
-  advance(b,216);
+  // Follow the second pass, whose entry depends on the bank and the
+  // mark's acceleration. A missed run adds a whole extra circuit.
+  while(!b.done && b.tick<300 && !b.units[0].mounts[0].reloading)b.step();
   assert.equal(b.units[0].mounts[0].reloading,true);
+  advance(b,b.tick+3);
   assert.equal(b.bombRunStage(0,0),'ripple');
   assert.equal(b.incomingRun(0,DT,0)?.mount,0);
   b.step();

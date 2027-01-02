@@ -31,12 +31,17 @@ function follow(b:Battle,viewer:Side,stride=1,rate=1){
   let begin=0, source=-1, launch=0, round=-1, stop=0, arrival=0;
   let shot:Shot|undefined, nearest=Infinity, maxPan=0, landed:Shot|undefined;
   let x=0,y=0,shots=0,fire=0,stayed=0;
-  let peakPitch=0;
+  let peakPitch=0, firstShell=Infinity;
+  const volley=new Set<number>();
   let lastTake=-100,prior=0;
   while(!b.done && b.tick<340){
     b.step();
     for(const e of b.events){
       director.event(e);
+      if(e.t==='fire' && e.moduleId==='howitzer' && e.shot!==undefined){
+        firstShell=Math.min(firstShell,b.tick);
+        if(b.tick-firstShell<=Math.round(.3/DT))volley.add(e.shot);
+      }
       if(e.t==='fire' && e.unit===source && !fire)fire=b.tick;
       if(e.t==='explode' && e.splashRound===round) { x=e.x;y=e.y;arrival=b.tick; }
     }
@@ -80,7 +85,7 @@ function follow(b:Battle,viewer:Side,stride=1,rate=1){
   assert.ok(nearest<1.4 && shots>3);
   assert.ok(stayed*stride*DT/rate>1.2);
   assert.ok(stop>arrival);
-  return {begin,fire,source,round,arrival,stop,after:b.units[state.subject],x,y};
+  return {begin,fire,source,round,arrival,stop,firstShell,volley,after:b.units[state.subject],x,y};
 }
 
 test('approach, release and impact stay together on both sides of the first bombing run',()=>{
@@ -96,7 +101,9 @@ test('a long shot leaves the artillery position, follows the shell and hands bac
   for(const stride of [1,4]){
     const run=follow(battery(),0,stride);
     assert.ok(run.arrival-run.fire>=50);
-    assert.ok(run.fire<=95);
+    // Ground acceleration changes the range-entry tick. Catch an actual
+    // round from the first battery scan, even if several guns release.
+    assert.ok(run.begin<run.firstShell && run.volley.has(run.round));
     assert.ok(Math.hypot(run.after.x-run.x,run.after.y-run.y)<13);
     assert.notEqual(run.after.design.chassis,'longarm');
   }
