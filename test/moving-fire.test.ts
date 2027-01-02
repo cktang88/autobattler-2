@@ -60,7 +60,7 @@ test('wheels and tracks traverse, lead and hit while both vehicles are moving',(
     foe.angle=Math.PI;foe.hp=foe.maxHp=20000;
     // The crossing tank is closing on the other vehicle.
     T.goal=2;T.goalTimer=6;
-    let firing=0,launched=0,hits=0;
+    let firing=0,launched=0,hits=0,spread=0;
     for(let i=0;i<90;i++){
       const a=gun.angle, x=foe.x, vx=T.lvx, ux=gun.x, uy=gun.y;
       b.step();
@@ -68,6 +68,12 @@ test('wheels and tracks traverse, lead and hit while both vehicles are moving',(
         if(e.t==='hit' && e.unit===foe.id)hits++;
         if(e.t!=='fire'||e.unit!==gun.id)continue;
         launched++;
+        if(name==='Riot Rotary'){
+          const pattern=Math.atan2(e.aimY!-e.y,e.aimX!-e.x);
+          assert.ok(Math.abs(angle(pattern-e.angle))<1e-6,'traverse followed random dispersion');
+          const shot=b.projectiles.find(p=>p.shot===e.shot);
+          if(shot && Math.abs(angle(shot.angle-pattern))>.005)spread++;
+        }
         if(!gun.moving || Math.abs(vx)<.45 || Math.abs(angle(gun.angle-a))<.001)continue;
         assert.equal(e.target,foe.id);
         const w=I.wpns[e.mount]!;
@@ -87,6 +93,7 @@ test('wheels and tracks traverse, lead and hit while both vehicles are moving',(
     }
     assert.ok(firing>=2,name+' should lead while turning');
     assert.ok(hits>=.8*launched,name+' lost aim in motion');
+    if(name==='Riot Rotary')assert.ok(spread>12,'the actual rounds must keep their spread');
   }
 });
 

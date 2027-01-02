@@ -2144,7 +2144,10 @@ export class Battle {
       const j = candJ[c], sc = candS[c], d = candD[c];
       if (sc > bestS + band + 1e-9 || (stamp >= 0 && this.focusMark[j] !== stamp)) continue;
       const o = units[j];
-      const at=hot ? this.aimPoint(I,w,o,mx,my) : o;
+      // Rank near ties by the same intercept the motor is following.
+      // A fast vehicle can cross the current tube line long before a
+      // shell arrives, while another is already under the laid barrel.
+      const at=invSpeed ? this.aimPoint(I,w,o,mx,my) : o;
       const brg = Math.atan2(at.y - my, at.x - mx);
       const ang = hull ? Math.max(0, Math.abs(angDiff(u.angle, brg)) - spinal) : Math.abs(angDiff(mAng, brg));
       // (a hull that cannot turn -- static -- can't trade turning for distance: only the flight time differs)
@@ -2503,10 +2506,10 @@ export class Battle {
         if (refreshed) w.preaim = this.handoff(I,w,m,w.preaim,this.pickTarget(I,w,PREAIM_MULT),true);
         const pa = w.preaim >= 0 ? units[w.preaim] : null;
         if (pa && pa.alive && this.visible(u, pa)) {
-          // An AA barrel must already be tracking the intercept as a jet
-          // crosses into range. Switching from the fuselage to the lead
-          // point on acquisition can cost a slow turret its first pass.
-          const at = w.melee || !w.hitG ? this.aimPoint(I, w, pa, mx, my) : pa;
+          // Pre-lay on the same intercept we use in range. Switching
+          // from the body to the lead point at the trigger can cost a
+          // slow turret the whole pass, particularly against a jet.
+          const at = this.aimPoint(I, w, pa, mx, my);
           want = w.sweep ? u.angle + raceBearing(w.sweep,at.x-u.x,at.y-u.y,u.angle)
             : Math.atan2(at.y - my, at.x - mx);
         } else w.preaim = -1;
@@ -3197,9 +3200,10 @@ export class Battle {
         ty = ay + c * e1 + s * e2;
       }
       const bomb = w.bomb;
-      // Lay a single bore onto the actual dispersed trajectory. A shotgun
-      // or a salvo instead keeps the center of its pattern on the target.
-      if (fire && pellets === 1 && salvoN === 1 && !bomb && kind !== 'flame') {
+      // A rapid stream, like a shotgun or a salvo, carries the centre
+      // of its pattern across the target. The bullets still disperse
+      // from the muzzle. Don't kick the whole turret to each random ray.
+      if (fire && pellets === 1 && salvoN === 1 && !bomb && !w.stream && kind !== 'flame') {
         fire.aimX = tx; fire.aimY = ty;
       }
       let ox=mx,oy=my,drop:BombFlight|undefined;
