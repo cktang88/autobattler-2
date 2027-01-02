@@ -2117,7 +2117,7 @@ export class FieldView3D implements BattleView {
       // skimmers and long overhung tracks. A direction alone loses the
       // changing tangent between each station and its moving trunnion.
       const hull=u.design.chassis;
-      const stabilized=def?.projectile==='rail' || (drive && (hull==='lance'||hull==='monolith') && eccentricBore(drive)) ||
+      const stabilized=def?.projectile==='rail' || (drive && eccentricBore(drive)) ||
         hull==='arachne' || hull==='petrel' || (hull==='leviathan' && def?.id==='siege240') ||
         ((hull==='goliath'||hull==='carrier') && (def?.id==='avenger'||def?.id==='cannon'));
       let track: THREE.Vector3 | undefined;
@@ -2161,7 +2161,10 @@ export class FieldView3D implements BattleView {
             }
           }
         } else if (def.projectile==='rocket' && !u.flying) {
-          if (target?.alive) rig.elevate(i,rocketPitch(Math.hypot(target.x-x,target.y-y)),dt,9);
+          if (target?.alive) {
+            const at=this.drawnAt(target);
+            rig.elevate(i,rocketPitch(Math.hypot(at.x-x,at.y-y)),dt,9);
+          }
           else rig.elevate(i,0,dt,5);
         } else if (def.projectile === 'arc' && !u.flying) {
           if (target?.alive) {
@@ -2169,7 +2172,7 @@ export class FieldView3D implements BattleView {
             // during flight. Lay for that intercept before the trigger.
             const pin=drive.pitch.matrixWorld.elements;
             const ox=hadPose ? pin[12] : x, oz=hadPose ? pin[14] : y;
-            const at=_v3.set(target.x,target.y,0);
+            const at=this.drawnAt(target);
             this.battle?.trackingLead(u.id,i,id,ox,oz,at);
             const d=Math.hypot(at.x-ox,at.y-oz);
             // Pre-aim slews toward the current heading. Close the last
@@ -2178,7 +2181,7 @@ export class FieldView3D implements BattleView {
             bearing+=error*(1-THREE.MathUtils.smoothstep(Math.abs(error),.07,.23));
             rig.elevate(i,artilleryPitch(def,d,m.arcSpeed),dt,7);
           } else rig.elevate(i,.075,dt,3.5);
-        } else if (target?.alive && (arm || stabilized || drive.rocker || (rig.jet && def.projectile!=='arc'))) {
+        } else if (target?.alive && (arm || stabilized || drive.rocker || (u.flying && def.projectile!=='arc'))) {
           // Recover the world point from the mount's resting station.
           // Solve from the live wing, shoulder or breech, as at discharge,
           // so an inclined rail doesn't jump at the trigger.
@@ -2262,15 +2265,12 @@ export class FieldView3D implements BattleView {
         } else if (target?.alive && hadPose) {
           const pivot = _v3.setFromMatrixPosition(drive.pitch.matrixWorld);
           const ready = direct && m.cooldown<=3*DT && !m.reloading && m.target>=0;
-          // The mount encoder is already rate-limited by the simulation.
-          // Feeding its delayed sample to the servo as a shot approaches
-          // makes a crossing aircraft jump ahead of the barrel at release.
-          if (ready) bearing = m.angle;
-          let at: {x:number; y:number} = target;
-          if (ready && def.projectile==='bullet') {
-            at = {x:target.x, y:target.y};
+          // Keep the encoder, shooter and target on the same render
+          // sample through traverse and reload. The actual fire order
+          // below still seats the bore on the shot's exact intercept.
+          const at=this.drawnAt(target);
+          if (def.projectile==='bullet' || def.projectile==='shell' || def.projectile==='orb')
             this.battle?.trackingLead(u.id,i,id,pivot.x,pivot.z,at);
-          }
           const dx = at.x - pivot.x, dz = at.y - pivot.z;
           let range = Math.hypot(dx, dz);
           const ray = def.projectile === 'beam' || def.projectile === 'lightning';
@@ -2282,7 +2282,7 @@ export class FieldView3D implements BattleView {
               if (range > r) range -= r;
             }
           }
-          if (ready || ray || def.projectile === 'orb') {
+          if (ready || ray || def.projectile === 'orb' || def.projectile==='shell') {
             const correction = normAng(Math.atan2(dz, dx) - bearing);
             bearing += correction * clamp((.65 - Math.abs(correction)) / .32, 0, 1);
           }

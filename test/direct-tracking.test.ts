@@ -133,6 +133,34 @@ test('an HMG starts at its current heading and leads a crossing aircraft before 
   assert.ok(axis.angleTo(point.clone().sub(rig.muzzleWorld(0,new Vector3())!))<1e-6);
 });
 
+test('a ready gun tracks a crossing contact on every displayed frame, including tick boundaries',ctx=>{
+  const {u,rig,targets,pose,view}=scene(ctx)('warden',['hmg'],.55);
+  const [m]=u.mounts;
+  m.angle=0; m.target=1; m.cooldown=.07;
+  const from={id:1,x:u.x+7,y:u.y,alive:true};
+  targets.set(1,from);
+  for(let n=0;n<36;n++)pose();
+  const axis=new Vector3();
+  function yaw(){
+    rig.muzzleDir(0,axis);
+    return Math.atan2(axis.z,axis.x);
+  }
+  let last=yaw();
+  const to={...from,y:from.y+.46};
+  m.angle=Math.atan2(.46,7);
+  targets.set(1,to);
+  view.prevU.set(1,from);
+  view.curU.set(1,to);
+  for(let n=0;n<=3;n++){
+    view.alpha=n/3;
+    pose();
+    const turn=yaw()-last;
+    if(n===0)assert.ok(Math.abs(turn)<.001,'jump to new tick '+turn);
+    else assert.ok(turn>.002 && turn<.024,'uneven traverse '+turn);
+    last=yaw();
+  }
+});
+
 test('Raider shares traverse during acquisition, then holds the waist when the second wrist fires',ctx=>{
   const spawn=scene(ctx);
   for(const gun of frameGuns('raider',0)){
