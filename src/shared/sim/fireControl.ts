@@ -1,4 +1,5 @@
 import { MODULE_BY_ID } from '../parts.ts';
+import { slewStep } from '../mechLoad.ts';
 import type { FlightBank } from './flightBank.ts';
 import type { SimUnit } from './types.ts';
 import type { Design } from '../types.ts';
@@ -42,13 +43,21 @@ export function raceBearing(sweep:Sweep, dx:number, dy:number, heading:number) {
 /** The forbidden sector is solid metal. Drive through the front, even
  * when that makes for the longer arc. Hold the current side for a
  * contact crossing directly astern until the hull has caught up. */
-export function slewRace(sweep:Sweep, current:number, target:number, step:number) {
+export function slewRace(sweep:Sweep, current:number, target:number, step:number, motor?:{slew:number}) {
   const [lo,hi]=sweep;
   const from=Math.max(lo,Math.min(hi,current));
   let to=Math.max(lo,Math.min(hi,target));
   if ((target>hi || target<lo) && Math.abs(target)>Math.PI-.21 && from*target<0)
     to=from<0 ? lo : hi;
-  return from+Math.max(-step,Math.min(step,to-from));
+  const delta=to-from;
+  if (!motor) return from+Math.max(-step,Math.min(step,delta));
+  // A contact dying during a swing can put the next one at the other
+  // stop. Brake the drive and keep all remaining travel inside the race.
+  const before=motor.slew;
+  const next=slewStep(delta,before,step,.55*step);
+  const angle=Math.max(lo,Math.min(hi,from+(before*next<0 ? 0 : next)));
+  motor.slew=angle-from;
+  return angle;
 }
 
 const step=2*Math.PI/sectors;

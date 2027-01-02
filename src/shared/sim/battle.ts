@@ -2546,7 +2546,17 @@ export class Battle {
           const at = this.aimPoint(I, w, pa, mx, my);
           want = w.sweep ? u.angle + raceBearing(w.sweep,at.x-u.x,at.y-u.y,u.angle)
             : Math.atan2(at.y - my, at.x - mx);
-        } else w.preaim = -1;
+        } else {
+          w.preaim = -1;
+          // A free turret can watch the approach beyond acquisition
+          // range. Returning to the nose at each short break made the
+          // gun chase every steering correction between engagements.
+          if (!u.flying && !w.drive && !w.sweep && !w.melee && !w.bomb && w.def.spinal == null) {
+            const approach = units[I.goal];
+            if (approach?.alive && approach.side !== u.side && this.canHit(w,approach) && this.visible(u,approach))
+              want = Math.atan2(approach.y-my,approach.x-mx);
+          }
+        }
       }
       // With a live projector, use the remaining feed interval to
       // traverse the illuminated seam. Never transfer a focused cut,
@@ -2590,7 +2600,7 @@ export class Battle {
         if (Math.abs(motorError)>=(w.drive.centered && !w.drive.joint ? AIM_TOLERANCE : .022)) busy=true;
       } else if (w.bomb) m.angle = u.angle; // bomb bay: aimed by flying at the target
       else if (w.def.spinal != null) m.angle = u.angle + clamp(angDiff(u.angle, want), -w.def.spinal, w.def.spinal); // fixed in the hull: only the hull's heading aims it
-      else if (w.sweep) m.angle=u.angle+slewRace(w.sweep,angDiff(u.angle,m.angle),angDiff(u.angle,want),w.traverse*DT);
+      else if (w.sweep) m.angle=u.angle+slewRace(w.sweep,angDiff(u.angle,m.angle),angDiff(u.angle,want),w.traverse*DT,w);
       else {
         let step=w.traverse * DT;
         if (m.guide) step=Math.min(step,Math.abs(angDiff(m.angle,want))/(m.guide.end-this.tick));

@@ -38,3 +38,22 @@ test('an outboard trunnion can toe in without turning through its feed tray',()=
   assert.ok(legal(-.57) && legal(0));
   assert.ok(!legal(-.7) && !legal(.15));
 });
+
+test('a traversing mount brakes before reversing on a new target and cannot coast through a stop',()=>{
+  const motor={slew:0};
+  let angle=0;
+  for(let i=0;i<4;i++)angle=slewRace(sweep,angle,1.9,.25,motor);
+  assert.ok(motor.slew>.24);
+  const path:number[]=[];
+  for(let i=0;i<20;i++){
+    const next=slewRace(sweep,angle,-2.2,.25,motor);
+    assert.ok(next>=sweep[0] && next<=sweep[1]);
+    path.push(next-angle);
+    angle=next;
+  }
+  assert.ok(path[0]>0 && path[0]<.25 && path[1]===0 && path[2]<0);
+  assert.equal(angle,sweep[0]);
+  assert.equal(motor.slew,0);
+  motor.slew=.21;
+  assert.equal(slewRace(sweep,sweep[1]-.01,-1,.25,motor),sweep[1]);
+});

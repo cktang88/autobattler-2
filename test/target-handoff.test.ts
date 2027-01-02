@@ -18,6 +18,22 @@ function range() {
   return {b,park};
 }
 
+test('a free turret watches the visible approach through steering corrections before acquisition',()=>{
+  const {b,park}=range();
+  const shooter=park(vehicle('mg'),30,46,0);
+  const enemy=park(vehicle('mg'),63,46);
+  const gun=shooter.mounts[0];
+  for(let k=0;k<60;k++){
+    shooter.angle=-Math.PI/2+(k%12<6?.42:-.42);
+    b.step();
+    assert.equal(b['ints'][shooter.id].goal,enemy.id);
+    assert.equal(gun.target,-1);
+    assert.equal(b.preaimTarget(shooter.id,0),-1);
+    assert.ok(!b.events.some(e=>e.t==='fire'));
+    if(k>20)assert.ok(Math.abs(gun.angle)<.01,'idle gun followed the steering wheel');
+  }
+});
+
 test('crossing the closest tie holds a lock, a persistent closer contact wins, loss of the contact releases immediately',()=>{
   const {b,park}=range();
   const gun=park(vehicle('mg'),40,45,0).mounts[0];
