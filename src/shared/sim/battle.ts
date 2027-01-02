@@ -194,7 +194,7 @@ const BOMB_STAGGER = Math.round(0.22 * TICK_RATE);
 const HOLD_BREAK_IDLE = 3 * TICK_RATE; // ticks a holdPos unit sits with no target in reach before chasing whoever is hitting it
 const HOLD_BREAK_HIT = 12 * TICK_RATE; // ...if it was hit this recently (long enough to span a slow gun's reload)
 const HOLDPOS_MASS = 60; // holdPos units barely get shoved by separation
-const ENGAGE_SHARE = 0.999; // halt once ALL weapons that can hit the goal are in range (no reason to close further unless melee/charge)
+const ENGAGE_SHARE = 0.999; // ordinary firing position requires all relevant guns in range
 
 // spatial hash
 /** tug of war: enemies farther than a unit's longest range plus this (cells) are ignored; it marches on the core */
@@ -283,6 +283,8 @@ interface Wpn {
   stream: boolean;
   /** Last hull actually fired at. Its layer informs a short handover. */
   lastContact: number;
+  /** Actual fired round, separate from the overkill ledger's unlaunched salvo reservations. */
+  outbound?: Proj;
   /** Next check for another hull needing fire or suppression. */
   fanCheck: number;
   heal: number;
@@ -411,6 +413,8 @@ interface Internal {
   minWeaponRange: number;
   goal: number;
   goalTimer: number;
+  /** Last tick the driver chose to carry speed through a finishing shot. */
+  throughTick: number;
   /** last position at which the current movement goal was visible */
   goalX: number;
   goalY: number;
@@ -652,6 +656,15 @@ function damageClass(def: ModuleDef): number {
   let c = 0;
   for (const k of damageKinds(def)) c |= k === 'explosive' ? CLS_EXPLOSIVE : k === 'energy' ? CLS_ENERGY : 0;
   return def.projectile === 'flame' ? c | CLS_FIRE : c;
+}
+
+/** Hull loss after the shields have taken their share. Evaluating a
+ * prospective hit must never consume a reactive plate. */
+function hullLoss(T: Internal, dmg: number, ap: number, cls: number): number {
+  if ((cls & CLS_ENERGY) && T.energyResist > 0) dmg *= 1 - T.energyResist;
+  if ((cls & CLS_EXPLOSIVE) && T.u.reactive > 0) dmg *= REACTIVE_MULT;
+  if (T.deflect > 0 && !(cls & CLS_FIRE)) dmg = Math.max(dmg * 0.1, dmg - T.deflect);
+  return Math.max(dmg * MIN_DMG_FRAC, dmg - (T.u.stats.armor - T.shred) * (1 - ap));
 }
 
 /** Wreck flavour and heft of a weapon's killing blow (visual only; see wreckLevel). */
@@ -1127,7 +1140,7 @@ export class Battle {
       canLeap: traits.includes('leap'), crush: traits.includes('crush'), aura: traits.includes('repairAura'),
       reverse: stats.reverse ?? 1, standoff: 0, omni: traits.includes('omni'), pivot: traits.includes('pivot'), trackSpeed: 0, toolRoom: Infinity, arc: !stats.flying && !!MOBILITY_BY_ID.get(design.mobility)?.arc,
       hover: traits.includes('hover'),runUp,braking:runUp*(meleeOnly ? .45 : .60),
-      isStatic: stats.isStatic, hasWeapon, hasHeal, canHitG, canHitA, maxRange, minWeaponRange,
+      isStatic: stats.isStatic, hasWeapon, hasHeal, canHitG, canHitA, maxRange, minWeaponRange, throughTick: -2,
       goal: -1, goalTimer: (id * 0.053) % GOAL_EVERY, goalX: c.x, goalY: c.y, goalA: 0, px: c.x, py: c.y, vx: 0, vy: 0, lvx: 0, lvy: 0, sinceDamage: 99,
       leapCd: 1 + this.rng() * 2, leapT: -1, lx0: 0, ly0: 0, lx1: 0, ly1: 0, strafeT: 0, loopDir: id % 2 ? 1 : -1, rearming: false, crushCd: 0,
       burnDps: 0, slowDmg: 0, disarmDmg: 0, burnSide: side, burnSrc: -1, burnModule: '', burnTick: 0, kbx: 0, kby: 0,
@@ -2782,7 +2795,7 @@ export class Battle {
     // already parked to shoot. Limit the straight approach to the same
     // stand-off used in move(), including a stop to fight a nearby ally.
     // Crossing traffic, melee rushes and charge orders keep their lead.
-    if (w.def.id === 'grenade' && T.kite && !T.meleeOnly && T.stance === 'advance' &&
+    if (w.def.id === 'grenade' && T.kite && !T.meleeOnly && T.stance === 'advance' && T.throughTick < this.tick-1 &&
         !T.retreating && T.escortBlock < 0 && T.leapT < 0 && T.goal >= 0) {
       const G = this.ints[T.goal], g = G.u;
       const plan = g.flying ? T.kiteAir : T.kiteGround;
@@ -3283,7 +3296,10 @@ export class Battle {
         p.lofted = heavy && !air;
         p.loft = air ? 0 : heavy ? Math.min(4, 1 + total * 0.12) : 0.25 + 0.04 * total;
       }
-      if (p.aimT >= 0) this.incoming[p.aimT] += est;
+      if (p.aimT >= 0) {
+        this.incoming[p.aimT] += est;
+        if (!air && !u.flying && pellets === 1 && salvoN === 1 && kind !== 'arc') w.outbound = p;
+      }
       if (air && kind !== 'missile') p.z = 1;
       else if (kind === 'orb') p.z = 0.4;
       this.projs.push(p);
@@ -3576,11 +3592,8 @@ export class Battle {
       dealt += a;
     }
     if (dmg > 0) {
-      if ((cls & CLS_ENERGY) && T.energyResist > 0) dmg *= 1 - T.energyResist;
-      if ((cls & CLS_EXPLOSIVE) && t.reactive > 0) { dmg *= REACTIVE_MULT; t.reactive--; }
-      // deflector: small hits lose most of their bite (not fire: a flame jet's or a burn's pulses are a stream, not hits)
-      if (T.deflect > 0 && !(cls & CLS_FIRE)) dmg = Math.max(dmg * 0.1, dmg - T.deflect);
-      dmg = Math.max(dmg * MIN_DMG_FRAC, dmg - (t.stats.armor - T.shred) * (1 - ap));
+      dmg = hullLoss(T, dmg, ap, cls);
+      if ((cls & CLS_EXPLOSIVE) && t.reactive > 0) t.reactive--;
     }
     const hitDmg = dmg; // what reached the hull: the wreck's "hit size"
     const shieldDealt = dealt;
@@ -4348,6 +4361,95 @@ export class Battle {
     u.x+=ex*k;u.y+=ey*k;
   }
 
+  /** Seconds to an isolated, credible finishing hit. Only trust an
+   * actual round or a ready gun in the last part of acquisition.
+   * This prediction neither reserves damage nor changes a gun lock. */
+  private finishingTime(I: Internal, t: SimUnit): number {
+    const T = this.ints[t.id], u = I.u;
+    if (T.evasive || T.jammed || u.disarm > 0) return Infinity;
+    let earliest = Infinity;
+    for (let i = 0; i < I.wpns.length; i++) {
+      const w = I.wpns[i], m = u.mounts[i];
+      if (!w || w.heal || !w.hitG || w.melee) continue;
+      if (m.target >= 0 && m.target !== t.id && this.units[m.target].alive) return Infinity;
+      const def = w.def, kind = def.projectile ?? 'bullet';
+      if (w.masked || w.salvo || (def.pellets ?? 1) > 1 || kind === 'arc' || kind === 'flame' ||
+          (kind === 'bullet' ? T.dodgeB : T.dodge) > 0) continue;
+
+      const p = w.outbound;
+      let raw: number, eta: number;
+      if (p && !p.dead && p.aimT === t.id && p.ignore !== t.id && p.progress < 1) {
+        // Keep the muzzle's actual damage, including falloff and charge.
+        raw = p.dmg;
+        eta = p.kind === 'missile' ? Math.max(DT, p.total/(def.projectileSpeed ?? 15) - p.age)
+          : (p.total-p.traveled)/p.speed;
+      } else {
+        if ((m.target !== t.id && w.preaim !== t.id) || m.reloading || m.cooldown > .2 ||
+            w.lastFire >= this.tick-1 || this.inRange(u,w,t,1) < 0) continue;
+        const dx = t.x-this.mpx, dy = t.y-this.mpy;
+        const turn = Math.abs(angDiff(m.angle,Math.atan2(dy,dx)));
+        if (turn > AIM_TOLERANCE + w.traverse*.12) continue;
+        const wait = Math.max(0,this.nextShot(I,m),m.target < 0 ? w.retarget : 0);
+        const instant = kind === 'beam' || kind === 'rail' || kind === 'lightning';
+        eta = wait + (instant ? 0 : Math.hypot(dx,dy)/(def.projectileSpeed ?? 15));
+        raw = (def.damage ?? 0)*I.dmgMult*Math.min(1,def.falloff ?? 1);
+        if (u.cloaked) raw *= 1-I.cloakDmg;
+      }
+      if (eta > 1.6 || eta >= earliest || raw < t.hp) continue;
+      const hull = raw - (t.shield+t.auraShield)/(def.shieldMult ?? 1);
+      if (hull <= 0 || hullLoss(T,hull,def.ap ?? 0,w.cls) < t.hp) continue;
+      if (this.interceptable(kind,def.id) && this.pdCovers(t)) continue;
+      earliest = eta;
+    }
+    return earliest;
+  }
+
+  /** Keep momentum only when the next visible engagement is farther
+   * down the current lane. Leave space to brake if the shot misses or a
+   * second vehicle is approaching. A parked unit never restarts here. */
+  private carryAdvance(I: Internal, t: SimUnit, room: number): boolean {
+    const u = I.u;
+    if (!u.moving || u.flying || I.stance !== 'advance' || I.escortBlock >= 0 || I.meleeOnly ||
+        !I.hasWeapon || t.side === u.side || t.flying || !this.visible(u,t)) return false;
+    const speed = Math.hypot(I.lvx,I.lvy);
+    if (speed < I.speed*.15) return false;
+    const eta = t.alive ? this.finishingTime(I,t) : 0;
+    if (!Number.isFinite(eta)) return false;
+
+    const vx = I.lvx/speed, vy = I.lvy/speed;
+    const T = this.ints[t.id], dx = T.px-u.x, dy = T.py-u.y;
+    const d = Math.hypot(dx,dy);
+    if (dx*vx+dy*vy < d*.5 || d < .01) return false;
+    const stop = eta + .5*I.braking + DT;
+    const closing = Math.max(0,-(dx*T.paceX+dy*T.paceY)/d);
+    let pace = Math.min(speed,(room-closing*eta)/stop);
+    if (pace < .15*I.speed) return false;
+
+    // Read start-of-tick positions and pace so earlier movers in the
+    // movement loop cannot get an extra head start in the forecast.
+    const foes = this.liveIdx[t.side], count = this.liveN[t.side];
+    const horizon = Math.max(.65,eta) + I.braking;
+    let next = Infinity, ahead = false;
+    for (let k = 0; k < count; k++) {
+      const j = foes[k], other = this.units[j];
+      if (j === t.id || !other.alive || (other.flying ? !I.canHitA : !I.canHitG) || !this.visible(u,other)) continue;
+      const O = this.ints[j], x = O.px-u.x, y = O.py-u.y;
+      const dist = Math.hypot(x,y);
+      const inbound = Math.max(0,-(x*O.paceX+y*O.paceY)/Math.max(.01,dist));
+      const clearance = dist-O.bound-I.maxRange-inbound*horizon;
+      if (clearance <= .35) return false;
+      pace = Math.min(pace,clearance/horizon);
+      if (dist < next) {
+        next = dist;
+        ahead = x*vx+y*vy > dist*.55;
+      }
+    }
+    if (!ahead || pace < .15*I.speed) return false;
+    I.throughTick = this.tick;
+    this.steer(I,u.x+vx*d,u.y+vy*d,0,t.id,pace);
+    return true;
+  }
+
   private drive(I: Internal): void {
     const backing = I.backingFrom;
     I.backingFrom = -1;
@@ -4419,7 +4521,7 @@ export class Battle {
 
     // Engaged = every weapon that could hit our goal is holding a target, i.e. the whole armament is in range.
     // Until then keep closing (so a long-range gun alone doesn't park a brawler out of reach of its main guns);
-    // after that, stop — there's no reason to close further unless melee or Charge.
+    // after that, stop unless the driver can carry speed through a finishing shot.
     let engagedDps = 0, relevantDps = 0, relevantR = 0, relevantMelee = false;
     // A rotor can slow to a hover over the mark. Keep closing until
     // the rack itself arrives, even while defensive guns are engaged.
@@ -4578,6 +4680,7 @@ export class Battle {
         // to park at 40% of the gun's range and never swing; one with a long and a short gun left the short one idle)
         if (charge) wantMove = I.meleeOnly || relevantMelee || !engaged || goalEdge(u.x, u.y) > CHARGE_GUN_FRAC * engageR;
         else if (kiteR <= (I.kiteBand?.[1] ?? .90)) {
+          if (this.carryAdvance(I,goal,(kiteR-backUntil)*I.wpns[kiteMi]!.range)) return;
           // kiting: parked at our range edge. If the kite gun still has nothing to shoot (the hull came to rest
           // turned away, e.g. after backing off, leaving the mount out of reach) swing the hull back to face the goal.
           if (u.mounts[kiteMi].target < 0 && u.stun <= 0) u.angle = turnToward(u.angle, Math.atan2(dy, dx), spinRate(I) * DT);
@@ -4591,6 +4694,7 @@ export class Battle {
         else wantMove = true; // close in (every unit fires while moving); brawlers charge all the way into contact
         if (!wantMove) {
           if(I.airRole==='gunship')return this.hoverStation(I,!escorting && !charge);
+          if (this.carryAdvance(I,goal,this.gap(I,this.ints[goal.id],goal)-.5)) return;
           // holding: turrets do the aiming; only a spinal (fixed-arc) gun swings the hull toward the fight
           this.faceTarget(I);
           return;
@@ -4609,7 +4713,9 @@ export class Battle {
         }
       }
     } else {
-      // With no visible or remembered live goal, hold position instead of returning to the midline.
+      // Instant hits can remove the goal between targeting and movement.
+      // Coast through that one tick if there is still a clear route.
+      if (I.goal>=0 && !this.units[I.goal].alive) this.carryAdvance(I,this.units[I.goal],Infinity);
       return;
     }
 
