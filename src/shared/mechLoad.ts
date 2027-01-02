@@ -95,7 +95,16 @@ export function mechLoad(d:Design):MechLoad|undefined {
  * before the goal and let a reversal consume the current momentum. */
 export function slewStep(delta:number, before:number, top:number, acceleration:number) {
   const d=Math.abs(delta);
-  const braking=d<=acceleration ? d : Math.sqrt(2*acceleration*d+.25*acceleration*acceleration)-.5*acceleration;
-  const desired=Math.sign(delta)*Math.min(top,d,braking);
-  return Math.max(before-acceleration,Math.min(before+acceleration,desired));
+  // Brake in whole simulation steps. A continuous stopping distance can
+  // overshoot a stationary bearing and then snap back on the next tick.
+  // n steps starting at v cover n*v - acceleration*n*(n-1)/2.
+  let braking=d;
+  if (d>acceleration && acceleration>0) {
+    const n=Math.ceil(Math.sqrt(2*d/acceleration+.25)-.5);
+    braking=d/n + .5*acceleration*(n-1);
+  }
+  const desired=Math.sign(delta)*Math.min(top,braking);
+  const next=Math.max(before-acceleration,Math.min(before+acceleration,desired));
+  // A change of direction must unload the drive through zero first.
+  return before*next<0 ? 0 : next;
 }

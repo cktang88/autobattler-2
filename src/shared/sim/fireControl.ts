@@ -55,7 +55,7 @@ export function slewRace(sweep:Sweep, current:number, target:number, step:number
   // stop. Brake the drive and keep all remaining travel inside the race.
   const before=motor.slew;
   const next=slewStep(delta,before,step,.55*step);
-  const angle=Math.max(lo,Math.min(hi,from+(before*next<0 ? 0 : next)));
+  const angle=Math.max(lo,Math.min(hi,from+next));
   motor.slew=angle-from;
   return angle;
 }

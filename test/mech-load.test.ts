@@ -48,6 +48,31 @@ test('adding a second gun trades the lateral imbalance for more inertia',()=>{
   assert.ok(Math.abs(pair.inertia-pair.bare-16*(.181**2+.286**2+.127**2))<1e-10);
 });
 
+test('a fixed bearing settles without a corrective twitch across the full traverse',()=>{
+  for (const top of [.035,.15,.26]) for (const ratio of [.15,.45,.55,1]) {
+    const a=top*ratio;
+    for (let k=1;k<=150;k++) {
+      let left=Math.PI*k/150,step=0;
+      for (let i=0;i<140 && left>1e-10;i++) {
+        const v=slewStep(left,step,top,a);
+        assert.ok(Math.abs(v-step)<=a+1e-9 && v<=top && v>=0);
+        left-=v;
+        assert.ok(left>=-1e-9,'drive overshot a stationary bearing');
+        step=v;
+      }
+      assert.ok(Math.abs(left)<1e-9 && step<=a+1e-9);
+    }
+    let previous=top, stopped=false;
+    for(let i=0;i<20;i++){
+      const next=slewStep(-1,previous,top,a);
+      assert.ok(previous*next>=0 && Math.abs(next-previous)<=a+1e-9);
+      if (next===0) stopped=true;
+      previous=next;
+    }
+    assert.ok(stopped && previous<0);
+  }
+});
+
 test('a heavy arm brakes through a reversal without overspeed or a final oscillation',()=>{
   for(const d of serviceFits){
     const load=mechLoad(d);

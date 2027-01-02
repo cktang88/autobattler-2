@@ -4264,9 +4264,8 @@ export class Battle {
     let delta = angDiff(u.angle, head);
     const step = I.lastSteer < this.tick - 1 ? 0 : clamp(I.turnStep, -top, top);
     if (Math.abs(delta) > Math.PI - .35 && step * delta < 0) delta += Math.sign(step) * TAU;
-    const next = slewStep(delta, step, top, Math.min(.08, top * .45));
     I.lastSteer = this.tick;
-    I.turnStep = step * next < 0 ? 0 : next;
+    I.turnStep = slewStep(delta, step, top, Math.min(.08, top * .45));
     u.angle += I.turnStep;
   }
 
