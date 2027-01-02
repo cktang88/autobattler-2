@@ -270,8 +270,8 @@ interface Wpn {
   up?: Elevation;
   orbit?: BoreOrbit;
   masked?: boolean;
-  blockedBearing?: number;
-  blockedRange?: number;
+  laneBearing?: number;
+  laneRange?: number;
   /** tick of this gun's last volley, and of its last overcharged one (ModuleDef.overcharge) */
   lastFire: number;
   ocShot: number;
@@ -584,6 +584,9 @@ interface Internal {
   interceptAngle: number;
   /** Consecutive forward-march requests while matching an escort. */
   marchTicks: number;
+  /** The driver just corrected a masked station. Preserve its firing
+   * sector while this gun still owns the same contact. */
+  cleared?: { mount: number; target: number; tick: number };
   avoidT: number;
   stuckT: number;
   /** [mount origins] cos/sin of the hull angle, recomputed only when u.angle changes (see mountAt) */
@@ -2608,9 +2611,9 @@ export class Battle {
         if (closing.stats.size>=4 && !closing.flying)
           this.masked(u,w,closing,closing.x,closing.y,m);
       }
-      if (w.masked) {
-        w.blockedBearing=Math.atan2(ay-u.y,ax-u.x);
-        w.blockedRange=Math.hypot(ax-u.x,ay-u.y)*(u.stats.size>=4 ? .86 : 1);
+      if (w.masked || (t && I.cleared?.mount === mi && I.cleared.target === t.id)) {
+        w.laneBearing=Math.atan2(ay-u.y,ax-u.x);
+        w.laneRange=Math.hypot(ax-u.x,ay-u.y)*(u.stats.size>=4 ? .86 : 1);
       }
       const laid=Math.abs(motorError??angDiff(m.angle,want)) < AIM_TOLERANCE;
       // A running belt can send one round through the seam between
@@ -4212,7 +4215,9 @@ export class Battle {
       if (!w || w.heal || u.mounts[i].target<0 || w.dps<=dps) continue;
       dps=w.dps; best=i;
     }
-    if(best<0)return false;
+    if (best < 0) { I.cleared = undefined; return false; }
+    if (I.cleared && (best !== I.cleared.mount || u.mounts[best].target !== I.cleared.target))
+      I.cleared = undefined;
     const w=I.wpns[best]!;
     if(!w.masked) return false;
     const t=this.units[u.mounts[best].target];
@@ -4221,22 +4226,23 @@ export class Battle {
     const direction=Math.atan2(dy,dx), distance=Math.hypot(dx,dy);
     if(w.melee){
       I.avoidBias = 0;
-      this.steerHull(I, w.blockedBearing ?? direction, spinRate(I) * DT);
+      this.steerHull(I, w.laneBearing ?? direction, spinRate(I) * DT);
       return true;
     }
-    const aim=w.blockedBearing??direction;
+    if (!u.flying) {
+      const lock = I.cleared ??= {mount:best, target:t.id, tick:this.tick};
+      lock.tick = this.tick;
+    }
+    const aim=w.laneBearing??direction;
     if (w.sweep) {
-      const range=(w.blockedRange??distance)/(u.stats.size>=4 ? .86 : 1);
+      const range=(w.laneRange??distance)/(u.stats.size>=4 ? .86 : 1);
       const bearing=raceBearing(w.sweep,range*Math.cos(aim),range*Math.sin(aim),u.angle);
       if (bearing<w.sweep[0] || bearing>w.sweep[1]) {
         // Follow the led point. Once facing it a nose gun might still
         // overhang the contact. In that case restore the standoff first.
         if (Math.abs(angDiff(u.angle,aim))>.01 || I.stance==='holdPos')
           this.steerHull(I,aim,spinRate(I)*DT);
-        else {
-          const inv=1/Math.max(.01,distance);
-          this.steer(I,u.x-dx*inv,u.y-dy*inv,0,t.id);
-        }
+        else this.restoreStandoff(I,t,direction);
         return true;
       }
     }
@@ -4244,17 +4250,62 @@ export class Battle {
     // A direction that already clears the flat lane but fails the upper
     // stop needs more separation, not another turn toward the same lane.
     const layer=this.firingLayer(u,t);
-    const high=w.up && t.flying && laneOpen(w.lanes,layer,aim-u.angle,w.blockedRange??distance);
+    const high=w.up && t.flying && laneOpen(w.lanes,layer,aim-u.angle,w.laneRange??distance);
     const inside=w.orbit && insideOrbit(w.orbit,dx,dy,u.angle);
-    const lane=high || inside ? undefined : clearBearing(w.lanes,layer,aim-u.angle,w.blockedRange??distance);
-    if(lane!==undefined || I.stance==='holdPos' || Math.abs(angDiff(u.angle,direction))>.48) {
+    const lane=high || inside ? undefined : clearBearing(w.lanes,layer,aim-u.angle,w.laneRange??distance);
+    // A spider can walk out from under the stop while turning to face
+    // the threat. Axle drives need to line up before reversing.
+    if(lane!==undefined || I.stance==='holdPos' || (!I.omni && Math.abs(angDiff(u.angle,direction))>.48)) {
       this.steerHull(I,lane===undefined?direction:aim-lane,spinRate(I)*DT);
-    } else {
-      // A short steering request engages reverse on tracks and wheels.
-      const inv=1/Math.max(.01,distance);
-      this.steer(I,u.x-dx*inv,u.y-dy*inv,0,t.id);
-    }
+    } else this.restoreStandoff(I,t,direction);
     return true;
+  }
+
+  private restoreStandoff(I: Internal, t: SimUnit, direction: number): void {
+    const u = I.u, c = Math.cos(direction), s = Math.sin(direction);
+    if (I.airRole === 'gunship' && I.bank) {
+      // The old hover point is inside the elevation stop. Move the
+      // station with the ship so it won't slide back below the target.
+      const b = I.bank;
+      b.stationX = clamp(u.x - c*.22, I.radius, FIELD_W-I.radius);
+      b.stationY = clamp(u.y - s*.22, I.radius, FIELD_H-I.radius);
+      b.stationTarget = t.id;
+      b.stationSince = b.stationTick = this.tick;
+      b.stationHeading = direction;
+    }
+    this.steer(I,u.x-c,u.y-s,0,t.id);
+  }
+
+  /** Evaluate the next steering order against the same led point and
+   * height as fire control. Predicting a blockage may change the drive
+   * heading, never the gun's permission to fire. */
+  private keepClear(I: Internal, head: number): number {
+    const hold = I.cleared;
+    if (!hold || hold.tick === this.tick || I.retreating) return head;
+    if (!I.omni && I.backingFrom < 0 && this.tick - hold.tick > .6 / DT) {
+      I.cleared = undefined;
+      return head;
+    }
+    const u = I.u, m = u.mounts[hold.mount], w = I.wpns[hold.mount]!;
+    const t = this.units[hold.target];
+    const aim = w.laneBearing, range = w.laneRange;
+    if (!t.alive || m.target !== hold.target || w.masked || aim == null || range == null) return head;
+    const next = turnToward(u.angle,head,I.turn*DT);
+    if (w.sweep) {
+      const d = range / (u.stats.size >= 4 ? .86 : 1);
+      const az = raceBearing(w.sweep,d*Math.cos(aim),d*Math.sin(aim),next);
+      if (az < w.sweep[0] || az > w.sweep[1]) return u.angle;
+    }
+    if (!w.lanes) return head;
+    const layer = this.firingLayer(u,t,m.aimHeight);
+    // A reversing axle translates along the hull, so bias the steering
+    // a few degrees into the open sector. A spider can slide independently.
+    const side = I.omni ? 0 : Math.sign(angDiff(u.angle,next));
+    if (laneOpen(w.lanes,layer,aim-next-side*.028,range)) return head;
+    const lane = clearBearing(w.lanes,layer,aim-u.angle,range);
+    if (lane === undefined) return u.angle;
+    const inset = lane + side*.063;
+    return aim - (laneOpen(w.lanes,layer,inset,range) ? inset : lane);
   }
 
   private move(I: Internal): void {
@@ -4689,7 +4740,7 @@ export class Battle {
         // Avoid starting and stopping every other tick as a squad presses
         // forward. Finish a short withdrawal inside the existing band.
         backUntil = plan.inner;
-        if (u.stats.size <= 2 && backing === goal.id)
+        if (backing === goal.id)
           backUntil += Math.min(.07, ((I.kiteBand?.[1] ?? .9) - plan.inner) * .5);
         kiteR = goalEdge(u.x + c * w.ox - s * w.oy, u.y + s * w.ox + c * w.oy) / w.range;
       }
@@ -4710,13 +4761,12 @@ export class Battle {
         // kiting: an enemy crossed the inner edge of the engagement band, back away (every unit fires on the move: no pause to shoot)
         gx = clamp(u.x - (dx / Math.max(d, 1e-6)) * 3, I.radius, FIELD_W - I.radius);
         gy = clamp(u.y - (dy / Math.max(d, 1e-6)) * 3, I.radius, FIELD_H - I.radius);
-        // A pivot drive backing away from a broadside contact normally
-        // turns its stern toward the threat. If the kite gun cannot fire
-        // over the rear deck, that turn would fight openLane every tick.
-        const lanes=I.wpns[plan.mount]!.lanes;
-        if (I.pivot && lanes) {
+        // Keep the nose toward the threat when the gun cannot shoot
+        // over the rear deck. Turning away would fight openLane.
+        const gun=I.wpns[plan.mount]!, lanes=gun.lanes;
+        if ((I.pivot || I.arc) && lanes) {
           const layer=this.firingLayer(u,goal), range=d*(u.stats.size>=4?.86:1);
-          reverse=!laneOpen(lanes,layer,Math.PI,range) && laneOpen(lanes,layer,0,range);
+          reverse=!!gun.sweep || (!laneOpen(lanes,layer,Math.PI,range) && laneOpen(lanes,layer,0,range));
         }
         stopDist = 0;
       } else {
@@ -4819,6 +4869,12 @@ export class Battle {
         // to contact, and every gun that can hit it must have it in reach (a charger with a long gun and a buzzsaw used
         // to park at 40% of the gun's range and never swing; one with a long and a short gun left the short one idle)
         if (charge) wantMove = I.meleeOnly || relevantMelee || !engaged || goalEdge(u.x, u.y) > CHARGE_GUN_FRAC * engageR;
+        else if (plan && this.atDepressionStop(I, kiteMi, goal, dx, dy, d)) {
+          // A tall hull may have to park outside its preferred band.
+          // Don't drive right back across the gun's depression stop.
+          this.faceTarget(I);
+          return;
+        }
         else if (kiteR <= (I.kiteBand?.[1] ?? .90)) {
           if (this.carryAdvance(I,goal,(kiteR-backUntil)*I.wpns[kiteMi]!.range)) return;
           // kiting: parked at our range edge. If the kite gun still has nothing to shoot (the hull came to rest
@@ -4861,6 +4917,16 @@ export class Battle {
 
     const pace = reverse ? Infinity : this.approachPace(I,goal);
     this.steer(I, gx, gy, stopDist, goal.id, pace, undefined, reverse);
+  }
+
+  private atDepressionStop(I: Internal, index: number, goal: SimUnit, dx: number, dy: number, d: number): boolean {
+    const u = I.u, w = I.wpns[index]!, m = u.mounts[index];
+    if (m.target !== goal.id || !w.lanes || w.masked || u.flying || goal.flying) return false;
+    const bearing = Math.atan2(dy, dx) - u.angle;
+    const layer = this.firingLayer(u, goal, m.aimHeight);
+    const k = u.stats.size >= 4 ? .86 : 1;
+    const margin = Math.min(d, .15 + I.speed * (DT + I.braking * .5));
+    return !laneOpen(w.lanes, layer, bearing, (d-margin)*k) && laneOpen(w.lanes, layer, bearing, d*k);
   }
 
   /** While parked, the turrets do the aiming and the hull stays put, however slowly a heavy turret traverses (turret
@@ -5013,7 +5079,7 @@ export class Battle {
       // Walk around an obstruction without swinging the upper body
       // after each sidestep. Keep the actual course for translation.
       const face = footBearing ?? (g && g.side !== u.side ? Math.atan2(g.y - u.y, g.x - u.x) : long ? Math.atan2(dy, dx) : u.angle);
-      this.steerHull(I, face);
+      this.steerHull(I, this.keepClear(I,face));
       const sp = Math.min(vmax * DT, left);
       if (sp <= 0) return;
       mx = Math.cos(want) * sp; my = Math.sin(want) * sp;
@@ -5034,7 +5100,7 @@ export class Battle {
       // Keep the turning circle of a creeping correction proportional
       // to the travel. A near-zero residual vector is a poor compass.
       const trim = escort && !long ? clamp(vmax / (.55 * I.speed), .12, 1) : 1;
-      this.steerHull(I, head, I.turn * DT * trim);
+      this.steerHull(I, this.keepClear(I,head), I.turn * DT * trim);
       const diff = Math.abs(angDiff(u.angle, head));
       const c = Math.cos(diff);
       let f: number;
