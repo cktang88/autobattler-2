@@ -4308,6 +4308,22 @@ export class Battle {
     }
     const aim=w.laneBearing??direction;
     if (w.sweep) {
+      // A legged battery can walk through the pivot. When every angle
+      // hits its own deck, use the part of the stride that opens range.
+      // Step forward off a rear contact, then back away as the nose
+      // comes round. Leave an obstructed path to the normal driver.
+      if (u.design.mobility==='titanlegs' && I.stance!=='holdPos' && !t.flying && w.lanes &&
+          clearBearing(w.lanes,this.firingLayer(u,t),aim-u.angle,w.laneRange??distance)===undefined) {
+        this.steerHull(I,aim,spinRate(I)*DT);
+        const c=Math.cos(u.angle), s=Math.sin(u.angle);
+        const away=-Math.cos(u.angle-direction), sign=Math.sign(away);
+        if (Math.abs(away)>.05 && !this.avoid(I,sign*c,sign*s,t.id,Infinity)) {
+          const step=away*I.speed*(away<0 ? I.reverse : 1)*(1-u.slow)*DT;
+          u.x+=c*step;
+          u.y+=s*step;
+        }
+        return true;
+      }
       const range=(w.laneRange??distance)/(u.stats.size>=4 ? .86 : 1);
       const bearing=raceBearing(w.sweep,range*Math.cos(aim),range*Math.sin(aim),u.angle);
       if (bearing<w.sweep[0] || bearing>w.sweep[1]) {
@@ -4374,7 +4390,10 @@ export class Battle {
     // A reversing axle translates along the hull, so bias the steering
     // a few degrees into the open sector. A spider can slide independently.
     const side = I.omni ? 0 : Math.sign(angDiff(u.angle,next));
-    if (laneOpen(w.lanes,layer,aim-next-side*.028,range)) return head;
+    // Do not probe past the final heading. With a narrow nose slot
+    // that overshoot kept sending the hull back to the opposite stop.
+    const margin = side * Math.min(.028,Math.abs(angDiff(next,head)));
+    if (laneOpen(w.lanes,layer,aim-next-margin,range)) return head;
     const lane = clearBearing(w.lanes,layer,aim-u.angle,range);
     if (lane === undefined) return u.angle;
     const inset = lane + side*.063;

@@ -2,8 +2,60 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Battle } from '../src/shared/sim/battle.ts';
 import { STARTER_DESIGNS } from '../src/shared/starters.ts';
+import { rangeRig } from '../scripts/3d/arsenal.ts';
 
 const fit = (name: string) => STARTER_DESIGNS.find(d => d.id === 'starter-' + name)!;
+
+function fortress(y: number) {
+  const b = new Battle({ seed:13, sides:[{designs:[],units:[]},{designs:[],units:[]}] });
+  b.spawnBlock(0,1,rangeRig('citadel',['doomsday','massdriver']),1,[{x:48,y:46}]);
+  b.spawnBlock(1,2,fit('buzzsaw'),1,[{x:48,y}],30);
+  const target = b.units[1];
+  target.hp = target.maxHp = 1e6;
+  target.para = target.maxHp * 100;
+  return b;
+}
+
+test('the capital battery opens room for its mass driver while turning out of a rear ambush',()=>{
+  for (const hold of [true,false]) {
+    const b=fortress(50.1), u=b.units[0], driver=b['ints'][0];
+    if (hold) driver.stance='holdPos';
+    let first=0;
+    while (b.tick<400 && !first) {
+      b.step();
+      if (b.tick===40) {
+        if (hold) assert.equal(u.y,46,'standing orders prohibit a withdrawal');
+        else assert.ok(u.y<45,'use the stride before completing the turn');
+      }
+      for (const e of b.events) if (e.t==='fire' && e.unit===0) {
+        assert.equal(e.moduleId,'massdriver');
+        assert.ok(!driver.wpns[e.mount]!.masked);
+        first=b.tick;
+      }
+    }
+    if (hold) assert.equal(first,0,'no shot through the deck');
+    else assert.ok(first>0,'clear the nose and fire');
+  }
+});
+
+test('a kiting fortress settles on the clear bearing after rail knockback',()=>{
+  const b=fortress(39),u=b.units[0];
+  let fired=false, yaw=0, previous=0, reversals=0;
+  while (b.tick<100) {
+    const before=u.angle;
+    b.step();
+    if (b.events.some(e=>e.t==='fire' && e.unit===0)) fired=true;
+    if(!fired)continue;
+    const d=Math.atan2(Math.sin(u.angle-before),Math.cos(u.angle-before));
+    if (Math.abs(d)>Math.PI/360) {
+      if (previous*d<0)reversals++;
+      previous=d;
+      yaw+=Math.abs(d);
+    }
+  }
+  assert.ok(fired && yaw>.06);
+  assert.ok(reversals<=1,'inset must not probe past the intended heading');
+});
 
 for (const [me, foe, back, front] of [
   ['medic','ripper',5,7], ['riot','ripper',5,7], ['dynamo','ripper',5,7], ['ripper','buzzsaw',1.2,1.35],
