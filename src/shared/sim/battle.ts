@@ -361,6 +361,8 @@ interface Wpn {
 
 interface Internal {
   u: SimUnit;
+  /** Ground artillery booked on this unit, until impact or interception. */
+  artillery?: Set<Proj>;
   wpns: (Wpn | null)[];
   stops?: MountStops;
   /** Resting line of aim, measured on this fitted vehicle in field cells. */
@@ -2726,17 +2728,18 @@ export class Battle {
         continue;
       }
       if (t && m.cooldown <= 1e-9 && u.disarm <= 0 && onTarget && I.leapT < 0 && !(w.bomb && this.tick < I.bombGate)) {
-        // overkill: rounds already in flight are expected to finish this target -- switch to another one, or hold
-        // the shot until they land (the target dies, or survives and incoming drops so we fire after all)
-        // A round in flight is a prediction. An active beam stays on
-        // until actual destruction, even when that round might finish it.
-        if (m.focus === undefined && !w.bomb && this.doomed(t.id) && this.tick >= w.okHold) {
-          w.okHold = this.tick + Math.round(OVERKILL_RECHECK * TICK_RATE);
-          const c = this.pickTarget(I, w, 1);
-          if (c >= 0 && c !== m.target && !this.doomed(c)) { m.target = c; w.retarget = RETARGET_EVERY; }
-          continue;
+        // Prefer a different target to spending a shot on a predicted kill.
+        // An active beam stays on until actual destruction.
+        if (m.focus === undefined && !w.bomb && this.doomed(t.id)) {
+          if (this.tick >= w.okHold) {
+            w.okHold = this.tick + Math.round(OVERKILL_RECHECK * TICK_RATE);
+            const c = this.pickTarget(I, w, 1);
+            if (c >= 0 && c !== m.target && !this.doomed(c)) {
+              m.target = c; w.retarget = RETARGET_EVERY; continue;
+            }
+          }
+          if (!this.canFireBeforeArtillery(I, w, t, ax - mx, ay - my)) continue;
         }
-        if (m.focus === undefined && !w.bomb && this.doomed(t.id)) continue;
         if (w.bomb) I.bombGate = this.tick + BOMB_STAGGER;
         w.aimX = ax; w.aimY = ay;
         m.cooldown = Math.max(m.cooldown, -DT) + (w.def.cooldown ?? 1); // carry sub-tick remainder
@@ -2982,6 +2985,24 @@ export class Battle {
     if (inc <= 0) return false;
     const o = this.units[j];
     return inc >= o.hp + o.shield + o.auraShield;
+  }
+
+  /** A target may move or shoot back for seconds before an unguided shell
+   * lands. With no better target, let a direct gun answer if it can hit
+   * and cycle again in time. Respect the final second of flight, and
+   * always count other incoming damage and salvo reservations. */
+  private canFireBeforeArtillery(I: Internal, w: Wpn, t: SimUnit, dx: number, dy: number): boolean {
+    const T = this.ints[t.id], shells = T.artillery;
+    const def = w.def, kind = def.projectile;
+    if (!shells?.size || (!t.moving && T.idleT > 0)) return false;
+    if (w.melee || def.magazine || def.burst || kind === 'arc' || kind === 'rocket' || kind === 'missile' || kind === 'none') return false;
+    const rate = (1 - I.u.slow) * (I.fireRate + I.rateAura) * (def.spinUp ? SPIN_MIN + (1 - SPIN_MIN) * w.spin : 1);
+    const flight = def.projectileSpeed ? Math.hypot(dx, dy) / def.projectileSpeed : 0;
+    const cycle = (def.cooldown ?? 1) / rate;
+    const window = Math.max(1, Math.max(flight, cycle) + OVERKILL_RECHECK);
+    let late = 0;
+    for (const p of shells) if (p.total * (1 - p.progress) > p.speed * window) late += p.est;
+    return late > 0 && !this.doomed(t.id, late);
   }
 
   /** Damage a guided volley already has headed at unit `id`: what incoming counts plus this volley's uncounted share. */
@@ -3337,6 +3358,7 @@ export class Battle {
       }
       if (p.aimT >= 0) {
         this.incoming[p.aimT] += est;
+        if (kind === 'arc' && !u.flying && !bomb) (this.ints[p.aimT].artillery ??= new Set()).add(p);
         if (!air && !u.flying && pellets === 1 && salvoN === 1 && kind !== 'arc') w.outbound = p;
       }
       if (air && kind !== 'missile') p.z = 1;
@@ -3902,6 +3924,7 @@ export class Battle {
       if (!p.dead) { ps[wi++] = p; continue; }
       if (p.aimT >= 0) {
         const v = this.incoming[p.aimT] - p.est;
+        if (p.kind === 'arc') this.ints[p.aimT].artillery?.delete(p);
         this.incoming[p.aimT] = v > 1e-9 ? v : 0;
         const w = p.mount === undefined ? null : this.ints[p.src].wpns[p.mount];
         if (w?.outbound === p) w.outbound = undefined;
