@@ -20,7 +20,7 @@ function column(id:string, hp?:number, first='buzzsaw', gap=12, offset=0, second
 
 for(const [name,hp,kite] of [
   ['tankbuster'],['jackal',105],['skyguard',45],['bulwark',12],
-  ['lancer'],['mastiff'],['matriarch',undefined,false],['hunter',undefined,false],
+  ['lancer'],['mastiff'],['spire'],['matriarch',undefined,false],['hunter',undefined,false],
 ] as const){
   test(name+' carries momentum through an isolated kill and engages the next line',()=>{
     const {b,u,driver,front,rear}=column(name,hp);
@@ -36,7 +36,7 @@ for(const [name,hp,kite] of [
           if(e.target===front.id)fired=true;
           if(e.target===rear.id)next=true;
         }
-        if(e.t==='hit' && e.unit===front.id)assert.equal(front.alive,false,'first impact should finish the scout');
+        if(e.t==='hit' && e.unit===front.id)assert.equal(front.alive,false,'opening volley should finish the scout');
       }
       if((locked||fired) && wasAlive)slowest=Math.min(slowest,-driver.lvy/driver.speed);
       if(!front.alive)killed=true;
@@ -47,6 +47,23 @@ for(const [name,hp,kite] of [
     if(name==='jackal')assert.ok(slowest<.95,'leave braking distance above the inner kite limit');
   });
 }
+
+test('a paired launcher needs both missiles away and tracking to count a finishing volley',()=>{
+  for(const situation of ['held','intercepted']){
+    const {b,driver,u,front}=column('spire');
+    if(situation==='held')u.mounts[1].cooldown=10;
+    while(!b.projectiles.length && b.tick<120)b.step();
+    const missiles=b['projs'].filter(p=>p.src===u.id);
+    assert.equal(missiles.length,situation==='held'?1:2);
+    if(situation==='intercepted'){
+      assert.ok(driver.throughTick>=0);
+      missiles[1].dead=true;
+    }else assert.ok(driver.throughTick<0);
+    for(let i=0;i<25;i++)b.step();
+    assert.ok(front.alive && front.hp<front.maxHp);
+    assert.equal(driver.lvy,0);
+  }
+});
 
 test('a second contact already in range or closing on the line calls for a firing position',()=>{
   for(const approaching of [false,true]){

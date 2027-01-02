@@ -3868,7 +3868,12 @@ export class Battle {
     for (let i = 0; i < ps.length; i++) {
       const p = ps[i];
       if (!p.dead) { ps[wi++] = p; continue; }
-      if (p.aimT >= 0) { const v = this.incoming[p.aimT] - p.est; this.incoming[p.aimT] = v > 1e-9 ? v : 0; }
+      if (p.aimT >= 0) {
+        const v = this.incoming[p.aimT] - p.est;
+        this.incoming[p.aimT] = v > 1e-9 ? v : 0;
+        const w = p.mount === undefined ? null : this.ints[p.src].wpns[p.mount];
+        if (w?.outbound === p) w.outbound = undefined;
+      }
     }
     ps.length = wi;
     this.projectiles = ps;
@@ -4368,16 +4373,16 @@ export class Battle {
     u.x+=ex*k;u.y+=ey*k;
   }
 
-  /** A single direct hit, without relying on critical hits, other guns,
-   * or a second barrel. Use actual launch damage once a round is away. */
-  private oneShot(I: Internal, w: Wpn, t: SimUnit, launched?: number): boolean {
+  /** Conservative hull damage from one direct hit. Use actual launch
+   * damage once a round is away. No splash or unlaunched salvo credit. */
+  private shotLoss(I: Internal, w: Wpn, t: SimUnit, p?: Proj): number {
     const def = w.def, kind = def.projectile ?? 'bullet', T = this.ints[t.id];
-    const raw = launched ?? (def.damage ?? 0)*I.dmgMult*Math.min(1,def.falloff ?? 1)*(I.u.cloaked ? 1-I.cloakDmg : 1);
-    if (raw < t.hp || w.salvo || (def.pellets ?? 1) > 1 || kind === 'arc' || kind === 'flame' ||
-        T.evasive || T.jammed || (kind === 'bullet' ? T.dodgeB : T.dodge) > 0) return false;
+    const raw = p?.dmg ?? (def.damage ?? 0)*I.dmgMult*Math.min(1,def.falloff ?? 1)*(I.u.cloaked ? 1-I.cloakDmg : 1);
+    if ((raw < t.hp && p?.kind !== 'missile') || w.salvo || (def.pellets ?? 1) > 1 || kind === 'arc' || kind === 'flame' ||
+        T.evasive || T.jammed || (kind === 'bullet' ? T.dodgeB : T.dodge) > 0) return 0;
     const hull = raw - (t.shield+t.auraShield)/(def.shieldMult ?? 1);
-    return hull > 0 && hullLoss(T,hull,def.ap ?? 0,w.cls) >= t.hp &&
-      !(this.interceptable(kind,def.id) && this.pdCovers(t));
+    if (hull <= 0 || (this.interceptable(kind,def.id) && this.pdCovers(t))) return 0;
+    return hullLoss(T,hull,def.ap ?? 0,w.cls);
   }
 
   /** An optional reload must fit in the drive to the next easy shot.
@@ -4386,7 +4391,7 @@ export class Battle {
     const u = I.u, t = this.units[I.goal];
     if (!u.moving || u.flying || I.stance !== 'advance' || I.escortBlock >= 0 || I.retreating ||
         !t?.alive || t.flying || t.side === u.side || w.heal || w.melee || !w.hitG ||
-        !this.visible(u,t) || !this.oneShot(I,w,t)) return false;
+        !this.visible(u,t) || this.shotLoss(I,w,t)<t.hp) return false;
     const T = this.ints[t.id], dx = t.x-u.x, dy = t.y-u.y;
     const gap = this.edgeC(T,u.x,u.y)-reach(w,w.range);
     const closing = (dx*(I.lvx-T.paceX)+dy*(I.lvy-T.paceY))/Math.max(.01,Math.hypot(dx,dy));
@@ -4399,7 +4404,7 @@ export class Battle {
   private finishingTime(I: Internal, t: SimUnit): number {
     const u = I.u;
     if (u.disarm > 0) return Infinity;
-    let earliest = Infinity;
+    let earliest = Infinity, guided = 0, lastArrival = 0;
     for (let i = 0; i < I.wpns.length; i++) {
       const w = I.wpns[i], m = u.mounts[i];
       if (!w || w.heal || !w.hitG || w.melee) continue;
@@ -4407,13 +4412,12 @@ export class Battle {
       const def = w.def, kind = def.projectile ?? 'bullet';
       if (w.masked) continue;
 
-      const p = w.outbound;
-      let raw: number | undefined, eta: number;
-      if (p && !p.dead && p.aimT === t.id && p.ignore !== t.id && p.progress < 1) {
-        // Keep the muzzle's actual damage, including falloff and charge.
-        raw = p.dmg;
+      const p = w.outbound?.aimT === t.id ? w.outbound : undefined;
+      let eta: number;
+      if (p) {
+        if (p.dead || p.ignore === t.id || p.progress >= 1 || (p.kind === 'missile' && p.target !== t.id)) continue;
         eta = p.kind === 'missile' ? Math.max(DT, p.total/(def.projectileSpeed ?? 15) - p.age)
-          : (p.total-p.traveled)/p.speed;
+          : p.kind === 'rocket' ? p.tof-p.age : (p.total-p.traveled)/p.speed;
       } else {
         if ((m.target !== t.id && w.preaim !== t.id) || m.reloading || m.cooldown > .2 ||
             w.lastFire >= this.tick-1 || this.inRange(u,w,t,1) < 0) continue;
@@ -4424,7 +4428,17 @@ export class Battle {
         const instant = kind === 'beam' || kind === 'rail' || kind === 'lightning';
         eta = wait + (instant ? 0 : Math.hypot(dx,dy)/(def.projectileSpeed ?? 15));
       }
-      if (eta <= 1.6 && eta < earliest && this.oneShot(I,w,t,raw)) earliest = eta;
+      if (eta > 1.6 || eta >= earliest) continue;
+      const loss = this.shotLoss(I,w,t,p);
+      if (loss >= t.hp) earliest = eta;
+      else if (p?.kind === 'missile' && loss > 0) {
+        // Two independent guided launchers can finish a scout together.
+        // Count each live lock once, at most its booked damage, and wait
+        // for the slower missile. Recompute if one is intercepted.
+        guided += Math.min(p.est,loss);
+        lastArrival = Math.max(lastArrival,eta);
+        if (guided >= t.hp) earliest = Math.min(earliest,lastArrival);
+      }
     }
     return earliest;
   }
