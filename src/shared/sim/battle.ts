@@ -1510,14 +1510,15 @@ export class Battle {
     return t.flying ? w.hitA : w.hitG;
   }
 
-  /** Don't steer across a whole column each time two neighbours exchange
-   * the distance lead. A different layer, a new order or a lost contact
-   * still gets an immediate change of course. */
+  /** Don't steer across a whole column each time two neighbours trade
+   * the distance lead. If the same main gun covers air and ground,
+   * moving between those layers needs the same lead as any other turn. */
   private keepCourse(I:Internal,prior:number):boolean {
     const old=this.units[prior], next=this.units[I.goal], u=I.u;
-    if(!next || !old.alive || I.blocker || I.meleeOnly || I.airRole==='bomber' || old.flying!==next.flying ||
+    if(!next || !old.alive || I.blocker || I.meleeOnly || I.airRole==='bomber' ||
        (old.side!==u.side && (!this.visible(u,old) || this.doomed(prior))) ||
        I.goal===this.cores[next.side] || prior===this.cores[old.side])return false;
+    if(old.flying!==next.flying && (I.strafe || I.prio!=='closest' || !I.mainW?.hitA || !I.mainW.hitG))return false;
     if(I.prio==='threat'){
       if(this.recentAttacker(I,prior))return true;
       if(this.recentAttacker(I,I.goal))return false;

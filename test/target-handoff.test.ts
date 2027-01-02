@@ -42,6 +42,32 @@ test('crossing the closest tie holds a lock, a persistent closer contact wins, l
   assert.equal(gun.target,left.id);
 });
 
+test('a dual-purpose gun holds its approach when a flyer and ground vehicle trade a small distance lead',()=>{
+  const hornet:Design={id:'hornet',name:'Hornet',chassis:'drone',mobility:'rotor',mounts:['twinmg']};
+  for(const design of [hornet,vehicle('hmg')]){
+    const {b,park}=range();
+    const u=park(design,40,69,0),air=park(hornet,34,57),ground=park(vehicle('hmg'),46,57);
+    const driver=b['ints'][u.id];
+    driver.stance='advance';
+    driver.focus=false;
+    // Hold both contacts just outside the gun's reach on opposite
+    // sides of the road. Alternate the range lead every driver scan.
+    for(let i=0;i<65;i++){
+      air.x=u.x-6; air.y=u.y-12+(i%18<9?.15:-.15);
+      ground.x=u.x+6; ground.y=u.y-(i<46 ? 12 : 8);
+      b.step();
+      if(i<46){
+        assert.equal(driver.goal,air.id);
+        assert.ok(u.angle < -Math.PI/2,'do not swing across the road');
+      }
+    }
+    assert.equal(driver.goal,ground.id,'a clear lead still draws the driver across');
+    ground.alive=false;
+    b.step();
+    assert.equal(driver.goal,air.id,'an actual loss releases the course immediately');
+  }
+});
+
 test('a reloading gun can start laying on a clear rival if its current target will leave before the next shot',()=>{
   const {b,park}=range();
   const gun=park(vehicle('autocannon'),40,45,0).mounts[0];
