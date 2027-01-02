@@ -1,7 +1,7 @@
 import { Matrix4, Vector3 } from 'three';
 import type { Rig } from './units-adapter.ts';
 import { ArmorSocket } from './statusPatch.ts';
-import { nearestPlate, surfaceStop } from './bore-clearance.ts';
+import { grazingPlate, nearestPlate, surfaceStop } from './bore-clearance.ts';
 
 const closest=new Vector3(), ray=new Vector3(), stop=new Vector3(), inverse=new Matrix4();
 const up=new Vector3();
@@ -115,7 +115,8 @@ export function arrivingPlate(rig:Rig, lock:ArmorSocket,
   // Most guns are nearly stationary. Avoid retracing an exact lock.
   if(stop.lengthSq()-along*along<.0036)return lock;
   stop.copy(closest).addScaledVector(ray,Math.max(.15,along)+.36*Math.max(rig.L,rig.W));
-  const mesh=surfaceStop(rig.tpl.solids,rig,closest,stop,false);
+  let mesh=surfaceStop(rig.tpl.solids,rig,closest,stop,false);
+  if(mesh<0)mesh=grazingPlate(rig.tpl.solids,rig,closest,stop,.12,stop);
   if(mesh<0)return lock;
   const site=new ArmorSocket();
   site.attach(rig,{mesh,point:stop});

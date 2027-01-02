@@ -69,7 +69,9 @@ for (const [chassis,gun] of [['raider','shotgun'],['riot','flechette']]) {
         const miss=offset.cross(new Vector3(r.dx,r.dy,r.dz)).length();
         assert.ok(miss<.061,'pellet contact left its incoming trajectory');
       }
-      if(points.length){
+      // A pellet on the leading edge can arrive one tick ahead of the
+      // group. Accumulate the first discharge before checking its spread.
+      if(points.length && !b.projectiles.some(p=>p.side===0 && p.progress<1)){
         assert.ok(points.length>=3);
         assert.ok(points.some(p=>p.distanceTo(points[0])>.25),'spread collapsed to the common aim point');
         return;

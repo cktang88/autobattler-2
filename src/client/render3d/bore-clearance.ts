@@ -127,6 +127,58 @@ export function toolStop(parts:Solids,pose:Pose,from:T.Vector3,to:T.Vector3) {
   return surfaceStop(parts,pose,from,to,true)>=0;
 }
 
+// A near-miss of a moving panel can still be a hit on the simulation's
+// collision hull. Look for a grazing edge along the final flight segment
+// before falling back to the original point shared by a whole discharge.
+const grazeRay=new T.Ray(), padded=new T.Box3(), pad=new T.Vector3();
+const alongRay=new T.Vector3(), onEdge=new T.Vector3();
+export function grazingPlate(parts:Solids,pose:Pose,from:T.Vector3,to:T.Vector3,radius:number,out:T.Vector3) {
+  const length2=from.distanceToSquared(to);
+  if(length2<1e-12 || radius<=0)return -1;
+  grazeRay.origin.copy(from);
+  grazeRay.direction.subVectors(to,from).normalize();
+  let best=radius*radius,hit=-1;
+  function edge(i:number,x:T.Vector3,y:T.Vector3) {
+    const d=grazeRay.distanceSqToSegment(x,y,alongRay,onEdge);
+    if(d<best && alongRay.distanceToSquared(from)<=length2){
+      best=d; hit=i; nearest.copy(onEdge);
+    }
+  }
+  for(let i=0;i<parts.meshes.length;i++){
+    const mesh=parts.meshes[i],geo=mesh.geometry;
+    if((mesh.material as T.Material).transparent || !geo.attributes.position)continue;
+    if(!geo.boundingBox)geo.computeBoundingBox();
+    pose.meshMatrix(i,world);
+    inverse.copy(world).invert();
+    ray.origin.copy(from).applyMatrix4(inverse);
+    ray.direction.copy(to).applyMatrix4(inverse).sub(ray.origin);
+    const distance2=ray.direction.lengthSq();
+    if(distance2<1e-12)continue;
+    ray.direction.normalize();
+    // Transform a world-space clearance into per-axis local bounds.
+    const e=inverse.elements;
+    pad.set(Math.hypot(e[0],e[4],e[8]),Math.hypot(e[1],e[5],e[9]),Math.hypot(e[2],e[6],e[10])).multiplyScalar(Math.sqrt(best));
+    if(!reaches(padded.copy(geo.boundingBox!).expandByVector(pad),distance2))continue;
+    const pos=geo.getAttribute('position'), ix=geo.index?.array,{boxes,blocks}=triangleGroups(geo);
+    for(let k=0;k<boxes.length;k++){
+      if(k%blockSize===0 && !reaches(padded.copy(blocks[k/blockSize]).expandByVector(pad),distance2)){
+        k+=blockSize-1;
+        continue;
+      }
+      if(!reaches(padded.copy(boxes[k]).expandByVector(pad),distance2))continue;
+      const last=Math.min(ix?.length??pos.count,(k+1)*groupSize);
+      for(let j=k*groupSize;j+2<last;j+=3){
+        a.fromBufferAttribute(pos,ix?ix[j]:j).applyMatrix4(world);
+        b.fromBufferAttribute(pos,ix?ix[j+1]:j+1).applyMatrix4(world);
+        c.fromBufferAttribute(pos,ix?ix[j+2]:j+2).applyMatrix4(world);
+        edge(i,a,b);edge(i,b,c);edge(i,c,a);
+      }
+    }
+  }
+  if(hit>=0)out.copy(nearest);
+  return hit;
+}
+
 const tri = new T.Triangle(a,b,c), slice = new T.Line3();
 
 // A long sloping glacis can span a gun stop. If the unconstrained
