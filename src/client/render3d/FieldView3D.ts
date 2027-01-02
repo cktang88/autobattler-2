@@ -2284,7 +2284,10 @@ export class FieldView3D implements BattleView {
           }
           if (ready || ray || def.projectile === 'orb' || def.projectile==='shell') {
             const correction = normAng(Math.atan2(dz, dx) - bearing);
-            bearing += correction * clamp((.65 - Math.abs(correction)) / .32, 0, 1);
+            // Blend in the sight correction over the last part of a
+            // traverse. A full correction from twenty degrees out can
+            // whip a wheeled gun past the target on its first frame.
+            bearing += correction * clamp((.6 - Math.abs(correction)) / .47, 0, 1);
           }
           const pitch = Math.atan2((this.laneY(m.aimHeight,target) ?? this.unitHeight(id,byId)) - pivot.y,range);
           rig.elevate(i, clamp(pitch, -1.4, 1.4), dt, ready ? 22 : 13);
@@ -2405,6 +2408,15 @@ export class FieldView3D implements BattleView {
         rig.lay(i,line.point,line.tube,line.arc);
       } else {
         if (line) v.fireLines![i]=undefined;
+        // The servo damps local yaw. Counter the driver's rotation
+        // first so the gun stabilizes in world space, up to the actual
+        // stops. Pods inherit this compensation from their turntable.
+        if(turn && Math.abs(turn)<.5 && hadPose && i!==common && !u.flying && !load && drive &&
+            !drive.fixed && !drive.coupled && !drive.shoulderArc && drive.host===undefined &&
+            (m.target>=0 || (this.battle?.preaimTarget(u.id,i)??-1)>=0)){
+          const yaw=drive.yaw.rotation.y+turn;
+          drive.yaw.rotation.y=drive.sweep ? clamp(yaw,-drive.sweep[1],-drive.sweep[0]) : yaw;
+        }
         if (track) {
           const speed=drive?.spin ? clamp((this.tickRate??20)*DT,.5,4) : 1;
           const step=opening || ((load||stabilized) && !hadPose) ? 1 : dt*speed;

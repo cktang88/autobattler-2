@@ -161,6 +161,33 @@ test('a ready gun tracks a crossing contact on every displayed frame, including 
   }
 });
 
+test('a free gun holds its world bearing as the driver steers underneath it',ctx=>{
+  for(const [hull,gun] of [['jackal','cannon75'],['warden','hmg'],['riot','minigun']]){
+    const {u,rig,targets,pose}=scene(ctx)(hull,[gun],.55);
+    const m=u.mounts[0];
+    const target={id:1,alive:true,x:u.x+16,y:u.y};
+    targets.set(1,target);
+    m.angle=0;m.target=1;m.cooldown=2;
+    for(let i=0;i<12;i++)pose();
+    const v=new Vector3();
+    let last=0;
+    for(let i=0;i<36;i++){
+      u.angle=.55*Math.sin(i*.16);
+      pose();
+      rig.muzzleDir(0,v);
+      const world=Math.atan2(v.z,v.x);
+      assert.ok(Math.abs(world-last)<.012,hull+' sight followed the hull '+(world-last));
+      last=world;
+    }
+    const mount=rig.turrets[0]!;
+    if(mount.sweep)for(let i=0;i<33;i++){
+      u.angle+=.09;
+      pose();
+      assert.ok(mount.yaw.rotation.y<=-mount.sweep[0]+1e-6 && mount.yaw.rotation.y>=-mount.sweep[1]-1e-6);
+    }
+  }
+});
+
 test('Raider shares traverse during acquisition, then holds the waist when the second wrist fires',ctx=>{
   const spawn=scene(ctx);
   for(const gun of frameGuns('raider',0)){
