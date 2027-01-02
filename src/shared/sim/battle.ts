@@ -4475,6 +4475,30 @@ export class Battle {
     return true;
   }
 
+  /** After rolling through a kill, meet the next contact as the gun
+   * comes back up. Any ready gun, new order or lost sight takes priority. */
+  private approachPace(I: Internal, t: SimUnit): number {
+    const u=I.u;
+    if (I.throughTick < 0 || !u.moving || u.flying || t.flying || u.side===t.side ||
+        I.stance!=='advance' || I.retreating || I.escortBlock>=0 || t!==this.units[t.id]) return Infinity;
+    const T=this.ints[t.id];
+    let pace=0;
+    for (let i=0;i<I.wpns.length;i++) {
+      const w=I.wpns[i], m=u.mounts[i];
+      if (!w || w.heal || !w.hitG) continue;
+      if (w.melee || w.lastFire>I.throughTick || w.lastContact<0 || this.units[w.lastContact].alive ||
+          m.cooldown<=0 || w.burstLeft || (m.target>=0 && m.target!==t.id)) return Infinity;
+      const wait=m.cooldown/Math.max(.1,(1-u.slow)*(I.fireRate+I.rateAura));
+      // Aim just inside the range edge to allow a scan and a little
+      // turret travel. A receding contact calls for a faster approach.
+      const gap=this.edgeC(T,u.x,u.y)-reach(w,w.range)+Math.min(.075*w.range,RETARGET_EVERY*I.speed);
+      const dx=T.px-u.x, dy=T.py-u.y;
+      const radial=(dx*T.paceX+dy*T.paceY)/Math.max(.01,Math.hypot(dx,dy));
+      pace=Math.max(pace,.25*I.speed,radial+gap/Math.max(DT,wait));
+    }
+    return pace || Infinity;
+  }
+
   private drive(I: Internal): void {
     const backing = I.backingFrom;
     I.backingFrom = -1;
@@ -4744,7 +4768,8 @@ export class Battle {
       return;
     }
 
-    this.steer(I, gx, gy, stopDist, goal ? goal.id : -1, Infinity, undefined, reverse);
+    const pace = reverse ? Infinity : this.approachPace(I,goal);
+    this.steer(I, gx, gy, stopDist, goal.id, pace, undefined, reverse);
   }
 
   /** While parked, the turrets do the aiming and the hull stays put, however slowly a heavy turret traverses (turret

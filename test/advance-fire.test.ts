@@ -109,7 +109,7 @@ function scoutLine(gap=12){
 test('use the three loaded shells in stride, then pay a full reload for the fourth target',()=>{
   const b=scoutLine(),driver=b['ints'][0],m=driver.u.mounts[0];
   const shots:number[]=[],ammo:number[]=[];
-  let minimum=1;
+  let minimum=1,approach=0,parked=0;
   while(!b.done && b.tick<500 && shots.length<4){
     b.step();
     for(const e of b.events)if(e.t==='fire' && e.unit===0){
@@ -118,11 +118,18 @@ test('use the three loaded shells in stride, then pay a full reload for the four
       ammo.push(m.ammo!);
     }
     if(shots.length && b.units[3].alive)minimum=Math.min(minimum,-driver.lvy/driver.speed);
+    if(!b.units[3].alive && m.reloading){
+      const speed=-driver.lvy/driver.speed;
+      if(speed<.01)parked++;
+      if(speed>.35 && speed<.85)approach++;
+    }
   }
   assert.deepEqual(ammo,[2,1,0,2]);
   assert.ok(b.units.slice(1,4).every(t=>!t.alive));
   assert.ok(minimum>.35,'hesitated in the scout line at '+minimum+' of cruise');
   assert.ok(shots[3]-shots[2]>=100,'the empty gun still needs five seconds');
+  assert.ok(shots[3]-shots[2]<=102,'time the approach to be in range at the end of the reload');
+  assert.ok(approach>60 && parked===0,'close at a steady part throttle instead of sprinting and waiting');
 });
 
 test('an approaching driver can still top up if the next soft contact is far away',()=>{
