@@ -80,23 +80,25 @@ test('a second contact already in range or closing on the line calls for a firin
 
 test('a contact shell can hit a braking scout without losing a scout that keeps charging',()=>{
   for(const stance of ['advance','charge'] as const)for(const offset of [0,2,5]){
-    const {b,u,front}=column('tankbuster',undefined,'buzzsaw',18,0,'buzzsaw');
+    const {b,u,front,driver}=column('tankbuster',undefined,'buzzsaw',18,0,'buzzsaw');
     front.x+=offset;
     const foe=b['ints'][front.id];
     foe.stance=stance;
-    let shots=0,approach=0,impact=0;
+    let shots=0,approach=0,impact=0,stopped=false;
     while(front.alive && b.tick<80){
       b.step();
       if(b.events.some(e=>e.t==='fire' && e.unit===u.id)){
         shots++;
         approach=Math.hypot(foe.lvx,foe.lvy);
       }
+      if(shots && Math.hypot(driver.lvx,driver.lvy)<.01)stopped=true;
       if(!front.alive)impact=Math.hypot(foe.lvx,foe.lvy);
     }
     assert.equal(shots,1,stance+' at offset '+offset);
     assert.ok(!front.alive && approach>3);
     if(stance==='advance')assert.ok(impact<.6*approach,'the scout should brake inside its own range');
     else assert.ok(impact>.95*approach,'the charge should keep closing');
+    if(offset===0)assert.equal(stopped,stance==='charge','preserve room for a charge and roll past a braking scout');
   }
 });
 

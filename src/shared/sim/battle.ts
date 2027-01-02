@@ -4481,7 +4481,16 @@ export class Battle {
     if (dx*vx+dy*vy < d*.5 || d < .01) return false;
     const stop = eta + .5*I.braking + DT;
     const closing = Math.max(0,-(dx*T.paceX+dy*T.paceY)/d);
-    let pace = Math.min(speed,(room-closing*eta)/stop);
+    let incoming = closing*eta;
+    // A fast scout can already be braking by the time our shell leaves.
+    // Wait for a measured drop from its smoothed speed, then reserve
+    // its stopping distance and one extra step. A charge keeps full lead.
+    if (closing>0 && !T.hover && T.leapT<0 && T.speed>0) {
+      const now = Math.max(0,-(dx*T.vx+dy*T.vy)/d);
+      if (closing-now > .55*T.speed*DT/T.braking)
+        incoming = now*Math.min(eta,.5*(T.braking*now/T.speed+DT));
+    }
+    let pace = Math.min(speed,(room-incoming)/stop);
     if (pace < .15*I.speed) return false;
 
     // Read start-of-tick positions and pace so earlier movers in the
