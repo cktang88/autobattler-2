@@ -12,6 +12,7 @@ Updated 2027-01-02. Start here on the next pass.
 
 ## Current build
 
+- [Three scouts, three shells](../research/field-survey.md#three-scouts-three-shells) compares the old and new Jackal on the same road. Run `node --test test/advance-fire.test.ts` after changes to target selection, weapon timing, braking or shell travel. Check for unwanted stops on easy targets and for overrun against a swarm.
 - [Firing on the move](../research/field-survey.md#firing-on-the-move) covers ground acceleration, gun stabilization, aircraft banking, target changes and swarm movement. Run `node scripts/motion-check.ts` to repeat the 14-battle measurement. Check aiming, firing and braking together with the five capture commands.
 - Both north-wall matchups now keep the final casualty in frame on side 0 at seeds 5 and 77, in landscape and portrait. The timing changed, so review the last 3.2 seconds of each fight. A visible duel should continue across return fire. The camera can pan from a fresh wreck to a nearby defender.
 - [Action Cam comparisons and replay commands](../research/field-survey.md#action-cam) cover formation tracking, the shell path around a walking Titan, bomber impacts and phone framing. Action Cam controls its own angle independently of manual tilt. Replay resets tracking IDs.

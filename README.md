@@ -20,6 +20,10 @@ Follow a falling aircraft over a 546-unit battle on Frost Steppe. On Sea Bastion
 
 Watch the Jackal fire across a turn, the Viper bank between targets and the Riot Rotary brake under sustained fire. Two swarms collide before Action Cam follows a Thunderhead shell all the way to impact.
 
+[**Three scouts, three shells**](docs/screenshots/advance-line.mp4) · [Replay the same approach](docs/research/field-survey.md#three-scouts-three-shells)
+
+Watch the same Jackal before and after the driver update. It shoots through three scouts, slows to reload and takes up a firing position against a Bulwark. The two views share a clock and camera path.
+
 ## Titan versus Warlord
 
 [![A Titan tracks a walking Warlord with its Annihilator Beam. The beam broadens and the target buckles from the chest down.](docs/screenshots/annihilator-lock.gif)](docs/screenshots/annihilator-lock.mp4)

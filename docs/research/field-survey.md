@@ -96,6 +96,31 @@ Tracks take longer to get up to speed and brake than a light melee chassis. Coll
 
 The driver and each gun can keep separate targets. A small advantage has to persist across scans to take a gun off a viable contact. During reload the gun can anticipate a target leaving range. Explicit orders, kills, lost contacts and deliberate sweeps have their own rules. A free turret compensates for hull yaw up to its traverse stops. A weapon still needs a clear firing lane. These changes can shift engagement times and match outcomes even with the same damage and reload values.
 
+### Three scouts, three shells
+
+[Compare both runs at battle speed](../screenshots/advance-line.mp4). A level-two Jackal has three shells. Each can destroy one full-health Buzzsaw. The three scouts hold positions 12 cells apart. A Bulwark guards the far end of the road.
+
+The earlier driver stopped at the second scout with two shells still loaded. It spent 3.15 seconds there while the gun topped up and fired. The new driver uses those shells on the move and takes the full five seconds to reload after the third shot. It holds about 53% speed during that approach, opens fire as soon as the gun is ready, then stops to fight the Bulwark.
+
+| Battle time | [Earlier](https://github.com/cktang88/autobattler-2/commit/4e273204) | [Updated](https://github.com/cktang88/autobattler-2/commit/5b16bb45) |
+| --- | ---: | ---: |
+| First scout destroyed | 2.05 s | 2.05 s |
+| Second scout destroyed | 8.35 s | 5.15 s |
+| Third scout destroyed | 14.65 s | 8.20 s |
+| First shot at the Bulwark | 20.75 s | 13.00 s |
+
+The table uses simulation ticks from battle start. The film covers ticks 19–280. For each view, the speed bar measures the driver's own velocity as a fraction of top speed. A lit block represents a remaining shell, including rounds unavailable during a partial reload.
+
+An advancing ground unit checks for a visible follow-up ahead, braking room and a credible finishing hit after armour and shields. It rechecks during flight. A pair of guided rockets can count together once both are tracking. Losing one lock, a second enemy closing in or a hold order can change the decision. A shell fired head-on keeps its original bearing and spread, with room for a braking target before its range fuse goes off.
+
+Repeat the updated run on Sea Bastion with Playwright Chromium. The recorder saves the driver's speed and magazine state in `stats.json` alongside the frames. The comparison uses the same recorder on the earlier simulation. Both views are offline captures at two frames per 20 Hz step.
+
+```sh
+node --test test/advance-fire.test.ts
+SEED=13 WIDTH=960 HEIGHT=360 FRAMES=262 SUBFRAMES=2 QUALITY=1 \
+  OUT=/tmp/advance-line node scripts/3d/battle.cjs --status advance-line
+```
+
 ### Motion checks
 
 [The motion check](../../scripts/motion-check.ts) runs seven lineups at seeds 5 and 77, including two 546-unit battles. It measures live units or armed mounts for up to 110 battle seconds. Each value below is a count per 10,000 active ticks. The earlier column uses [the previous simulation](https://github.com/cktang88/autobattler-2/commit/0a844e42).
