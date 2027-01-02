@@ -3219,6 +3219,26 @@ export class Battle {
         tx = ax - s * e1 + c * e2;
         ty = ay + c * e1 + s * e2;
       }
+      // The lead point is the *earliest* contact with a vehicle coming
+      // straight at us. Give the range fuse room for it to brake. A
+      // charging vehicle still strikes the same swept path first.
+      if (t && kind==='shell' && def.splash && !def.pierce && !air && !u.flying) {
+        const T=this.ints[t.id], speed=Math.hypot(T.lvx,T.lvy), length=Math.hypot(tx-mx,ty-my);
+        if (!T.hover && T.leapT<0 && T.speed>0 && speed>.01 && length>1) {
+          const rx=(tx-mx)/length, ry=(ty-my)/length;
+          const closing=-(T.lvx*rx+T.lvy*ry);
+          if (closing>.95*speed) {
+            // Keep the dispersed bearing and longitudinal error. Fade
+            // this allowance out for crossing fire, which needs its lead.
+            const lead=(t.x-ax)*rx+(t.y-ay)*ry;
+            const coast=.5*Math.max(0,T.braking*speed/T.speed-DT);
+            const k=Math.min(1,(closing/speed-.95)/.03);
+            const extra=Math.max(0,lead-closing*coast)*k*k*(3-2*k);
+            tx+=rx*extra;
+            ty+=ry*extra;
+          }
+        }
+      }
       const bomb = w.bomb;
       // A rapid stream, like a shotgun or a salvo, carries the centre
       // of its pattern across the target. The bullets still disperse

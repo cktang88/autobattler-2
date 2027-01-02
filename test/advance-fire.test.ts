@@ -78,6 +78,28 @@ test('a second contact already in range or closing on the line calls for a firin
   }
 });
 
+test('a contact shell can hit a braking scout without losing a scout that keeps charging',()=>{
+  for(const stance of ['advance','charge'] as const)for(const offset of [0,2,5]){
+    const {b,u,front}=column('tankbuster',undefined,'buzzsaw',18,0,'buzzsaw');
+    front.x+=offset;
+    const foe=b['ints'][front.id];
+    foe.stance=stance;
+    let shots=0,approach=0,impact=0;
+    while(front.alive && b.tick<80){
+      b.step();
+      if(b.events.some(e=>e.t==='fire' && e.unit===u.id)){
+        shots++;
+        approach=Math.hypot(foe.lvx,foe.lvy);
+      }
+      if(!front.alive)impact=Math.hypot(foe.lvx,foe.lvy);
+    }
+    assert.equal(shots,1,stance+' at offset '+offset);
+    assert.ok(!front.alive && approach>3);
+    if(stance==='advance')assert.ok(impact<.6*approach,'the scout should brake inside its own range');
+    else assert.ok(impact>.95*approach,'the charge should keep closing');
+  }
+});
+
 test('a missing or cloaked follow-up cannot draw a shooter forward',()=>{
   for(const hidden of [false,true]){
     const {b,driver,front,rear}=column('tankbuster',undefined,'buzzsaw',12,0,hidden?'shade':'bulwark');
