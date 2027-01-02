@@ -170,6 +170,33 @@ test('a return volley between the last two vehicles continues the same camera mo
   assert.ok(d.shot(b,0,.05)!.x<60,'a hidden participant cannot pull the lens');
 });
 
+test('after the collapse, pan to the adjacent defender but cut to a distant exchange',()=>{
+  for(const offset of [2,32]){
+    const units=[actor(0,42,45,2),actor(1,54,45,2,1),actor(2,54+offset,45,2,1)].map(u=>({
+      ...u,hp:100,maxHp:100,design:{chassis:'warden'},mounts:[{target:-1,flash:0}],
+    }));
+    const b={units,projectiles:[]} as unknown as Battle;
+    const d=new BattleDirector(false,{distance:f=>f*1.8,hull:()=>hulls[2],wrecks:()=>[]});
+    units[0].mounts[0].target=1;
+    for(let i=0;i<70;i++)d.shot(b,0,.05);
+    units[1].alive=false;
+    units[0].mounts[0].target=2;
+    const held=d.shot(b,0,.05)!;
+    let last=held,cuts=0;
+    for(let i=0;i<53;i++){
+      const s=d.shot(b,0,.05)!;
+      if(s.cut)cuts++;
+      if(offset===2){
+        assert.ok(Math.abs(s.yaw-last.yaw)<.06);
+        assert.ok(Math.hypot(s.x-last.x,s.y-last.y)<.3);
+      }
+      last=s;
+    }
+    assert.equal(cuts,offset===2 ? 0 : 1);
+    assert.ok(last.x>held.x+.5);
+  }
+});
+
 test('choosing Action Cam leaves the saved overhead setting intact when returning to manual control',()=>{
   const view=Object.assign(Object.create(FieldView3D.prototype),{
     cam:{},camAt:[],tiltOn:false,

@@ -575,6 +575,7 @@ export class BattleDirector {
         this.age=0;
         this.duration=6;
         this.cross=new Crossfire(end,this.scene,viewer,this.last);
+        if(pair && this.last)this.cross.join(this.last,end.defender,end.shooter);
         return this.last=this.cross.shot(end.defender,end.shooter,0);
       }
     }

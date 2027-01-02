@@ -68,6 +68,7 @@ export class Crossfire {
   private readonly sweep:number;
   private readonly pitch:number;
   private opening=true;
+  private from?:Shot;
   lost=false;
   readonly other:number;
   constructor(pair:Exchange,scene:DirectorScene,viewer:Side,start?:Shot){
@@ -112,12 +113,37 @@ export class Crossfire {
     }
   }
 
+  /** One vehicle in a line of defenders just fell. A short pan can
+   * pick up the next exchange without losing the first explosion.
+   * Keep only the public camera pose, never a lost unit's coordinates. */
+  join(from:Shot,a:SimUnit,b:SimUnit) {
+    const to=this.compose(a,b,0,this.sweep);
+    const span=Math.min(from.field,to.field);
+    if(span>0 && Math.hypot(to.x-from.x,to.y-from.y)<span*.55 &&
+       Math.abs(to.lift-from.lift)<span*.25 && Math.abs(to.field-from.field)<span*.8 &&
+       Math.abs(angleDiff(to.yaw,from.yaw))<.85){
+      this.from=from;
+    }
+  }
+
   shot(a:SimUnit,b:SimUnit,age:number):Shot {
     // Ease back out on a long exchange. The director can extend this
     // shot instead of cutting to the reverse angle on the same pair.
     const blend=.5-.5*Math.cos(Math.PI*age/6);
     const shot=this.compose(a,b,blend,this.sweep);
     this.opening=false;
+    const from=this.from;
+    if(from){
+      const t=.5-.5*Math.cos(Math.PI*Math.min(1,age/1.5));
+      shot.cut=false;
+      shot.x=from.x+(shot.x-from.x)*t;
+      shot.y=from.y+(shot.y-from.y)*t;
+      shot.yaw=from.yaw+angleDiff(shot.yaw,from.yaw)*t;
+      shot.lift=from.lift+(shot.lift-from.lift)*t;
+      shot.minPitch=from.minPitch+(shot.minPitch-from.minPitch)*t;
+      shot.field=shot.minField=from.field*(shot.field/from.field)**t;
+      if(t===1)this.from=undefined;
+    }
     return shot;
   }
 
