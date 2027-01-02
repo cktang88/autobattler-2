@@ -231,10 +231,12 @@ function slewTurret(w: Wpn, a: number, b: number, max: number): number {
     w.turnDir = step===d ? 0 : Math.sign(step);
     return step===d ? b : a+step;
   }
-  if (d > max) { w.turnDir = 1; return a + max; }
-  if (d < -max) { w.turnDir = -1; return a - max; }
-  w.turnDir = 0;
-  return b;
+  // A fast traverse needs two ticks to run up or brake, four to
+  // reverse. Keep the final tracking correction exact. A beam guide
+  // can ask for less than the motor's full travel on any given tick.
+  const step = w.slew = slewStep(d,w.slew,max,Math.max(AIM_TOLERANCE,.55*w.traverse*DT));
+  w.turnDir = step===d ? 0 : Math.sign(step);
+  return step===d ? b : a+step;
 }
 /** pre-aim reach: turrets with nothing in range track the nearest enemy out to this multiple of their range */
 const PREAIM_MULT = 1.5;
@@ -298,8 +300,12 @@ interface Wpn {
   cls: number;
   /** nothing in range: enemy (SimUnit.id) within PREAIM_MULT x range the turret swings toward without firing, or -1 */
   preaim: number;
+  /** A marginal improvement has to survive a second scan before we traverse. */
+  challenger: number;
   /** direction (+1/-1) of the last full-speed swing; keeps a turret committed when the target sits ~180° away */
   turnDir: number;
+  /** Signed radians travelled during the previous free traverse. */
+  slew: number;
   /** The waist has one world bearing. On a limited wrist the motor
    * controls travel relative to that bearing, including through a turn. */
   drive?: { step:number; acceleration:number; waist:number; centered:boolean; joint?:Saddle };
@@ -742,6 +748,8 @@ export class Battle {
   private blockCount = 0;
   private blockAtk: number[] = [];
   private blockAtkT: number[] = [];
+  /** Only squads ordered to retaliate need the history of simultaneous attackers. */
+  private attackers: Map<number,number>[] = [];
   private blockSide: Side[] = [];
   private blockUid: number[] = [];
   private blockEscortUid: number[] = [];
@@ -1008,7 +1016,7 @@ export class Battle {
           def.projectile==='beam' || def.projectile==='rail' || def.projectile==='flame' ||
           (def.projectile==='bullet' && !def.pellets && !def.burst &&
             (def.category==='machinegun' || def.category==='autocannon'))),
-        lastContact: -1, fanCheck: 0,
+        lastContact: -1, fanCheck: 0, challenger: -1, slew: 0,
         dps: isWeapon ? Math.max(1e-3, weaponDps(def)) : 0,
         melee, cls: damageClass(def),
         ox: offs[mounts.length - 1].x, oy: offs[mounts.length - 1].y,
@@ -1216,6 +1224,7 @@ export class Battle {
       I.goalTimer -= DT;
       if (I.goalTimer <= 0 || I.goal < 0 || !this.units[I.goal].alive || (I.escortBlock >= 0 && I.escUnit >= 0 && !this.units[I.escUnit].alive)) {
         I.goalTimer = GOAL_EVERY;
+        const prior=I.goal;
         const next = this.findGoal(I);
         if (next >= 0) I.goal = next;
         if (I.escortBlock >= 0) this.refreshEscort(I);
@@ -1226,6 +1235,7 @@ export class Battle {
           const bombing = I.airRole === 'bomber' && !this.units[I.goal].flying && I.prio === 'closest';
           if (pt >= 0 && !(bombing && this.units[pt].flying)) I.goal = pt;
         }
+        if(prior>=0 && prior!==I.goal && this.keepCourse(I,prior))I.goal=prior;
       }
       const goal = I.goal >= 0 ? this.units[I.goal] : null;
       if (goal && (goal.side === I.u.side || this.visible(I.u, goal))) {
@@ -1457,6 +1467,22 @@ export class Battle {
 
   private canHit(w: Wpn, t: SimUnit): boolean {
     return t.flying ? w.hitA : w.hitG;
+  }
+
+  /** Don't steer across a whole column each time two neighbours exchange
+   * the distance lead. A different layer, a new order or a lost contact
+   * still gets an immediate change of course. */
+  private keepCourse(I:Internal,prior:number):boolean {
+    const old=this.units[prior], next=this.units[I.goal], u=I.u;
+    if(!next || !old.alive || I.blocker || I.meleeOnly || I.airRole==='bomber' || old.flying!==next.flying ||
+       (old.side!==u.side && (!this.visible(u,old) || this.doomed(prior))) ||
+       I.goal===this.cores[next.side] || prior===this.cores[old.side])return false;
+    if(I.prio==='threat'){
+      if(this.recentAttacker(I,prior))return true;
+      if(this.recentAttacker(I,I.goal))return false;
+    }else if(I.prio!=='closest')return false;
+    const d=Math.hypot(u.x-old.x,u.y-old.y);
+    return d-Math.hypot(u.x-next.x,u.y-next.y)<Math.min(1.8,Math.max(.45,.1*d));
   }
 
   /** Movement goal: nearest enemy this unit can attack (support units: nearest armed ally). */
@@ -1772,8 +1798,115 @@ export class Battle {
     return d;
   }
 
-  private findTarget(u: SimUnit, w: Wpn): number {
-    return this.pickTarget(this.ints[u.id], w, 1);
+  private findTarget(u: SimUnit, w: Wpn, m?:MountState): number {
+    const I=this.ints[u.id];
+    // During a reload the current aim can itself dominate the focus
+    // vote. Only exclude departing contacts when this one is leaving.
+    let horizon=0;
+    if(m && m.target>=0 && m.cooldown>DT && !w.melee && !w.bomb && !w.burstLeft && !w.salvoLeft &&
+       !m.guide && I.prio==='closest'){
+      this.mountAt(I,w);
+      const time=this.nextShot(I,m);
+      if(this.willLeave(I,w,this.units[m.target],this.mpx,this.mpy,time))horizon=time;
+    }
+    return this.pickTarget(I,w,1,horizon);
+  }
+
+  private nextShot(I:Internal,m:MountState) {
+    return Math.min(1.4,m.cooldown/Math.max(.1,(1-I.u.slow)*(I.fireRate+I.rateAura)));
+  }
+
+  /** Lower scores are better. Use the same orders for first acquisition
+   * and judging whether a new contact justifies breaking an existing lock. */
+  private priority(I:Internal, O:Internal, d:number):number {
+    const o=O.u;
+    switch(I.prio){
+      case 'farthest': return -d;
+      case 'lowestHp': return o.hp;
+      case 'highestHp': return -o.hp;
+      case 'highestDps': return -O.dpsVal;
+      case 'lowestDps': return O.dpsVal;
+      case 'aircraft': return o.flying ? 0 : 1;
+      case 'armored': return -o.stats.armor;
+      case 'longestRange': return -o.stats.range;
+      case 'support': return O.isSupport ? 0 : 1;
+      case 'valuable': return -O.valueVal;
+      case 'swarm': return O.swarmKey;
+      default: return I.airRole==='fighter' && o.flying ? d*.3 : d;
+    }
+  }
+
+  /** Project the mount relative to the target, using their recent travel
+   * without separation impulses. This only informs a change of aim. Actual
+   * range, clearance and visibility are still checked on the current tick. */
+  private willLeave(I:Internal,w:Wpn,t:SimUnit,mx:number,my:number,time:number){
+    const T=this.ints[t.id];
+    const x=mx+(I.paceX-T.paceX)*time, y=my+(I.paceY-T.paceY)*time;
+    return this.edgeC(T,x,y)>w.range*RANGE_KEEP ||
+      (w.minRange>0 && (t.x-x)**2+(t.y-y)**2<w.minRange*w.minRange);
+  }
+
+  /** Decide only between two live contacts. Losing sight, range or a
+   * victim bypasses this entirely, as do deliberate sweeps and bomb drops. */
+  private handoff(I:Internal,w:Wpn,m:MountState,held:number,cand:number,preaim:boolean):number {
+    const confirmed=w.challenger===cand;
+    w.challenger=-1;
+    if(held<0)return cand;
+    const t=this.units[held], u=I.u;
+    if(preaim && (!t.alive || !this.visible(u,t) || this.inRange(u,w,t,PREAIM_MULT)<0))return cand;
+    if(cand<0 || held===cand)return held;
+    if(w.bomb)return cand;
+    // The launcher owns the remainder of the ripple. Its transfer
+    // logic excludes the rockets still in its own magazine.
+    if(w.salvoLeft && w.resvTgt===held)return held;
+    const next=this.units[cand];
+    if(this.doomed(cand))return held;
+    this.mountAt(I,w);
+    const mx=this.mpx, my=this.mpy;
+    if(!preaim){
+      // Even the fallback when nothing is clear can be obstructed. Two
+      // blocked lanes must not trade places on every feed tick.
+      if(w.lanes || w.sweep || w.up || w.orbit || w.melee){
+        const at=this.aimPoint(I,w,next,mx,my);
+        if(this.masked(u,w,next,at.x,at.y))return held;
+      }
+      if(w.masked)return cand;
+    }
+    if(this.doomed(held))return cand;
+    if(!preaim && (w.burstLeft || w.salvoLeft || m.guide))return held;
+    if(I.prio==='threat'){
+      if(this.recentAttacker(I,held))return held;
+      if(this.recentAttacker(I,cand))return cand;
+    }
+    const d=Math.hypot(t.x-mx,t.y-my), dc=Math.hypot(next.x-mx,next.y-my);
+    const a=this.priority(I,this.ints[held],d), b=this.priority(I,this.ints[cand],dc);
+    const closest=I.prio==='closest'||I.prio==='threat';
+    if(!closest && I.prio!=='farthest' && a!==b){
+      // Keep explicit orders responsive. A few points of damage trading
+      // places between similar tanks is not a new health priority.
+      if(I.prio!=='lowestHp' && I.prio!=='highestHp')return b<a ? cand : held;
+      if(a-b<.1*Math.abs(a))return held;
+      if(a-b>.2*Math.abs(a) || confirmed)return cand;
+    }else{
+      if(!preaim && !w.melee && m.cooldown>DT){
+        const time=this.nextShot(I,m);
+        const leaving=this.willLeave(I,w,t,mx,my,time);
+        if(leaving!==this.willLeave(I,w,next,mx,my,time))return leaving ? cand : held;
+      }
+      const gain=closest || I.prio==='farthest' ? a-b : d-dc;
+      const margin=I.prio==='farthest' ? .06 : preaim ? .12 : .18;
+      const scale=closest ? a : d;
+      if(gain<Math.max(.28,margin*scale))return held;
+      if(confirmed || gain>=.4*scale || w.melee ||
+          (I.prio==='farthest' && gain>TURN_TIE_FRAC*w.range))return cand;
+    }
+    w.challenger=cand;
+    return held;
+  }
+
+  private recentAttacker(I:Internal,id:number):boolean {
+    const last=this.blockAtk[I.block]===id ? this.blockAtkT[I.block] : this.attackers[I.block]?.get(id);
+    return last!==undefined && this.tick-last<=THREAT_MEMORY;
   }
 
   /** The previous target may still be alive when the gunner is free
@@ -1842,7 +1975,7 @@ export class Battle {
   }
 
   /** Choose among valid targets (right layer, visible, within w.range * mult) by the unit's priority. */
-  private pickTarget(I: Internal, w: Wpn, mult: number): number {
+  private pickTarget(I: Internal, w: Wpn, mult: number, horizon=0): number {
     const u = I.u;
     const units = this.units;
     const prio = I.prio;
@@ -1893,6 +2026,7 @@ export class Battle {
       if (!o.alive || o.side === u.side || !this.canHit(w, o)) continue;
       const d = this.inRangeFrom(mx, my, u, w, o, mult);
       if (d < 0 || !this.visible(u, o)) continue;
+      if (horizon && this.willLeave(I,w,o,mx,my,horizon)) continue;
       // already doomed by rounds in flight: only a fallback when nothing else is in reach
       if (this.doomed(j)) { if (doomedBest < 0 || d < doomedD) { doomedBest = j; doomedD = d; } continue; }
       // Keep tracking a high contact if it is the only one. A reachable
@@ -1911,22 +2045,7 @@ export class Battle {
           continue;
         }
       }
-      const O = this.ints[j];
-      let sc: number;
-      switch (prio) {
-        case 'farthest': sc = -d; break;
-        case 'lowestHp': sc = o.hp; break;
-        case 'highestHp': sc = -o.hp; break;
-        case 'highestDps': sc = -O.dpsVal; break;
-        case 'lowestDps': sc = O.dpsVal; break;
-        case 'aircraft': sc = o.flying ? 0 : 1; break;
-        case 'armored': sc = -o.stats.armor; break;
-        case 'longestRange': sc = -o.stats.range; break;
-        case 'support': sc = O.isSupport ? 0 : 1; break;
-        case 'valuable': sc = -O.valueVal; break;
-        case 'swarm': sc = O.swarmKey; break;
-        default: sc = I.airRole === 'fighter' && o.flying ? d * 0.3 : d; // fighters: aircraft first
-      }
+      const sc=this.priority(I,this.ints[j],d);
       if (sc < bestS - 1e-9 || (Math.abs(sc - bestS) <= 1e-9 && (d < bestD || (d === bestD && j < best)))) { bestS = sc; bestD = d; best = j; }
       if (keep) { candJ[nc] = j; candS[nc] = sc; candD[nc] = d; nc++; }
     }
@@ -2213,7 +2332,8 @@ export class Battle {
       if (m.guide && (u.stun>0 || u.disarm>0 || this.tick>=m.guide.end)) m.guide=undefined;
       if (u.stun > 0) {
         // A locked drive loses its previous momentum while paralysed.
-        if(w.drive){w.drive.step=0;w.turnDir=0;}
+        if(w.drive)w.drive.step=0;
+        w.slew=w.turnDir=0;
         continue;
       }
       if (m.cooldown > -DT && !(w.resupply && m.reloading && !this.overHome(u))) m.cooldown -= DT * (1 - u.slow) * (I.fireRate + I.rateAura) * (w.def.spinUp ? SPIN_MIN + (1 - SPIN_MIN) * w.spin : 1);
@@ -2233,13 +2353,17 @@ export class Battle {
       }
 
       // validate held target
-      let curD = -1;
       if (m.target >= 0) {
         const t = units[m.target];
-        curD = t.alive && this.visible(u, t) ? this.inRange(u, w, t, RANGE_KEEP) : -1;
-        if (curD < 0) { m.target = -1; w.retarget = 0; }
+        if (!t.alive || !this.visible(u,t) || this.inRange(u,w,t,RANGE_KEEP)<0) {
+          m.target=-1; w.retarget=0; w.challenger=-1;
+        }
       }
       w.retarget -= DT;
+      if (w.preaim>=0 && (!units[w.preaim].alive || !this.visible(u,units[w.preaim]))) {
+        w.preaim=w.challenger=-1;
+        w.retarget=0;
+      }
       // At flank speed the normal scan interval can cover an entire
       // vehicle. A wrist in reach of its pursuit target trips immediately.
       if (w.melee && m.target < 0 && w.retarget > 0 && I.goal >= 0) {
@@ -2259,21 +2383,15 @@ export class Battle {
       if (w.retarget <= 0 && m.focus === undefined) {
         w.retarget = RETARGET_EVERY;
         refreshed = true;
-        const cand = this.findTarget(u, w);
-        if (transfer) {
-          // Retry briefly when the entire group is covered. A successful
-          // transfer must not inherit a delay from the previous target.
-          if (cand>=0 && cand!==m.target && !this.doomed(cand)) {
-            m.target=cand;
-            w.okHold=0;
-          } else w.okHold=this.tick+3;
-        } else if (m.target < 0) m.target = cand;
-        else if (cand >= 0 && cand !== m.target && (I.prio !== 'closest' || I.focus || (w.up && w.masked))) m.target = cand;
-        else if (cand >= 0 && cand !== m.target) {
-          const c = units[cand];
-          this.mountAt(I, w); // [mount origins] same origin as curD
-          const dc = Math.hypot(c.x - this.mpx, c.y - this.mpy);
-          if (dc < curD * 0.6) m.target = cand;
+        const cand = this.findTarget(u, w, m);
+        if(m.target>=0 || cand>=0){
+          const old=m.target;
+          m.target=this.handoff(I,w,m,old,cand,false);
+          if(transfer){
+            // Retry briefly when the entire group is covered. A successful
+            // transfer must not inherit a delay from the previous target.
+            w.okHold=m.target!==old ? 0 : this.tick+3;
+          }
         }
       }
 
@@ -2341,7 +2459,7 @@ export class Battle {
         want = w.sweep ? u.angle + raceBearing(w.sweep,ax-u.x,ay-u.y,u.angle) : Math.atan2(ay - my, ax - mx);
       } else {
         // nothing in range: swing toward whatever is closing in (aim only, never fires)
-        if (refreshed) w.preaim = this.pickTarget(I, w, PREAIM_MULT);
+        if (refreshed) w.preaim = this.handoff(I,w,m,w.preaim,this.pickTarget(I,w,PREAIM_MULT),true);
         const pa = w.preaim >= 0 ? units[w.preaim] : null;
         if (pa && pa.alive && this.visible(u, pa)) {
           const at = w.melee ? this.aimPoint(I, w, pa, mx, my) : pa;
@@ -2536,7 +2654,7 @@ export class Battle {
         if (m.focus === undefined && !w.bomb && this.doomed(t.id) && this.tick >= w.okHold) {
           w.okHold = this.tick + Math.round(OVERKILL_RECHECK * TICK_RATE);
           const c = this.pickTarget(I, w, 1);
-          if (c !== m.target) { m.target = c; w.retarget = RETARGET_EVERY; }
+          if (c >= 0 && c !== m.target && !this.doomed(c)) { m.target = c; w.retarget = RETARGET_EVERY; }
           continue;
         }
         if (m.focus === undefined && !w.bomb && this.doomed(t.id)) continue;
@@ -3234,22 +3352,28 @@ export class Battle {
   private updateHeal(I: Internal, w: Wpn, m: MountState): void {
     const u = I.u;
     w.retarget -= DT;
-    let t = m.target >= 0 ? this.units[m.target] : null;
+    const patient = m.target >= 0 ? this.units[m.target] : null;
+    let t = patient;
     this.mountAt(I, w); // [mount origins] heal range / aim from the emitter's mount
     if (t && (!t.alive || t.hp >= t.maxHp || this.edgeC(this.ints[t.id], this.mpx, this.mpy) > w.range * RANGE_KEEP)) { t = null; m.target = -1; } // [aura balance] to the target's edge
     if (w.retarget <= 0 || !t) {
       if (w.retarget <= 0) w.retarget = 0.5;
       const cand = this.findHealTarget(u, w);
-      m.target = cand;
-      t = cand >= 0 ? this.units[cand] : null;
+      const other=this.units[cand];
+      // Don't swap patients every pulse just because the last repair
+      // brought the two health bars level. Still answer a casualty.
+      if (!t || (other && t.hp/t.maxHp - other.hp/other.maxHp >= (other.hp<.2*other.maxHp ? .04 : .1))) {
+        m.target = cand;
+        t = other ?? null;
+      }
     }
+    if(t!==patient && w.healAcc>0)this.flushHeal(u,w,m,patient?.alive ? patient : null);
     if (!t) {
-      m.angle = turnToward(m.angle, u.angle, w.traverse * DT);
-      if (w.healAcc > 0) this.flushHeal(u, w, m, null);
+      m.angle = slewTurret(w,m.angle,u.angle,w.traverse*DT);
       return;
     }
     this.mountAt(I, w);
-    m.angle = turnToward(m.angle, Math.atan2(t.y - this.mpy, t.x - this.mpx), w.traverse * DT);
+    m.angle = slewTurret(w,m.angle,Math.atan2(t.y-this.mpy,t.x-this.mpx),w.traverse*DT);
     const amt = Math.min(w.heal * DT, t.maxHp - t.hp);
     t.hp += amt;
     if (amt > 0) I.sinceHeal = 0;
@@ -3300,7 +3424,10 @@ export class Battle {
     // remaining HP, armor and shield. Splash falloff is already applied.
     const energy=raw;
     const T = this.ints[t.id];
-    if (this.curSrc >= 0 && this.units[this.curSrc].side !== t.side) { this.blockAtk[T.block] = this.curSrc; this.blockAtkT[T.block] = this.tick; }
+    if (this.curSrc >= 0 && this.units[this.curSrc].side !== t.side) {
+      this.blockAtk[T.block] = this.curSrc; this.blockAtkT[T.block] = this.tick;
+      if(T.prio==='threat')(this.attackers[T.block]??=new Map()).set(this.curSrc,this.tick);
+    }
     // target painter: a marked target takes more from the painting side; a painter's hit (re)marks it
     if (T.paintedT > this.tick && side === T.paintedSide) raw *= 1 + T.paintedB;
     if (this.dmgSrc >= 0 && this.units[this.dmgSrc].side !== t.side) {

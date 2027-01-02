@@ -1,0 +1,117 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { Battle } from '../src/shared/sim/battle.ts';
+import type { Design } from '../src/shared/types.ts';
+import { DT } from '../src/shared/sim/types.ts';
+
+const vehicle=(gun:string,chassis='warden',extra:string|null=null):Design=>({
+  id:gun,name:gun,chassis,mobility:'halftrack',mounts:[gun,extra],
+});
+
+function range() {
+  const b=new Battle({seed:1,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+  function park(d:Design,x:number,y:number,side:0|1=1) {
+    const [i]=b.spawnBlock(side,b.units.length+1,d,1,[{x,y}]);
+    b['ints'][i].stance='holdPos';
+    return b.units[i];
+  }
+  return {b,park};
+}
+
+test('crossing the closest tie holds a lock, a persistent closer contact wins, loss of the contact releases immediately',()=>{
+  const {b,park}=range();
+  const gun=park(vehicle('mg'),40,45,0).mounts[0];
+  const left=park(vehicle('mg'),37,40), right=park(vehicle('mg'),43,40);
+  const I=b['ints'][0],w=I.wpns[0]!;
+  I.focus=false;
+  for (const u of b.units)u.mounts[0].cooldown=20;
+  for(let tick=0;tick<48;tick++){
+    left.y=tick%12<6 ? 40.12 : 39.88;
+    b.step();
+    assert.equal(gun.target,left.id);
+    assert.equal(I.goal,left.id);
+  }
+  right.x=42;right.y=41.5;
+  w.retarget=0;
+  b.step();
+  assert.equal(gun.target,left.id,'one marginal scan should not break the lock');
+  for(let j=0;j<8;j++)b.step();
+  assert.equal(gun.target,right.id);
+  right.alive=false;
+  b.step();
+  assert.equal(gun.target,left.id);
+});
+
+test('a reloading gun can start laying on a clear rival if its current target will leave before the next shot',()=>{
+  const {b,park}=range();
+  const gun=park(vehicle('autocannon'),40,45,0).mounts[0];
+  const old=park(vehicle('mg'),36,39), next=park(vehicle('mg'),44,38.9);
+  gun.cooldown=2;
+  const I=b['ints'][0],w=I.wpns[0]!;
+  I.focus=true;
+  b.step();
+  assert.equal(gun.target,old.id);
+  next.y=39.4;
+  // The rival is only slightly closer, but the incumbent has a
+  // well-established track carrying it past the outer edge.
+  b['ints'][old.id].paceY=b['ints'][old.id].lvy=-5;
+  w.retarget=0;
+  b.step();
+  assert.equal(gun.target,next.id);
+  assert.ok(gun.cooldown>0);
+});
+
+test('retaliation finishes a traverse under alternating fire from two opposite bearings',()=>{
+  const {b,park}=range();
+  const shooter=park(vehicle('cannon','longarm'),40,45,0);
+  park(vehicle('mg'),35,45);
+  park(vehicle('mg'),45,45);
+  const I=b['ints'][0];
+  I.prio='threat';
+  I.focus=false;
+  for(const u of b.units)u.maxHp=u.hp=50000;
+  const hits=new Set<number>(), shots:number[]=[];
+  const held=new Set<number>();
+  for(let i=0;i<240;i++){
+    b.step();
+    if(i>6)held.add(shooter.mounts[0].target);
+    for(const e of b.events)if(e.t==='fire'){
+      if(e.unit===0)shots.push(b.tick);
+      else hits.add(e.unit);
+    }
+  }
+  assert.equal(hits.size,2);
+  assert.equal(held.size,1);
+  assert.ok(shots.length>=4 && shots[0]*DT<1);
+});
+
+test('a rocket rack ignores its own unlaunched reservation until the actual rounds cover its target',()=>{
+  const {b,park}=range();
+  const rack=park(vehicle('mlrs'),40,45,0).mounts[0];
+  const first=park(vehicle('mg'),40,35);
+  park(vehicle('mg'),52,45);
+  first.hp=500;
+  b['ints'][0].focus=false;
+  rack.cooldown=0;
+  for(let i=0;i<10;i++){
+    b.step();
+    assert.equal(rack.target,first.id);
+    assert.ok(Math.abs(rack.angle+Math.PI/2)<.12);
+  }
+  assert.ok(b['ints'][0].wpns[0]!.salvoLeft>0);
+});
+
+test('a repair beam finishes a useful amount before switching and responds to critical damage',()=>{
+  const {b,park}=range();
+  const medic=park(vehicle('autocannon','aegis','repair'),40,45,0);
+  const a=park(vehicle('mg'),36,45,0), c=park(vehicle('mg'),44,45,0);
+  park(vehicle('mg'),10,15);
+  for(const t of [a,c])t.hp=t.maxHp*.5;
+  for(let j=0;j<22;j++){
+    b.step();
+    assert.equal(medic.mounts[1].target,a.id);
+  }
+  c.hp=c.maxHp*.1;
+  for(let j=0;j<12;j++)b.step();
+  assert.equal(medic.mounts[1].target,c.id);
+});
