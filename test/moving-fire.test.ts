@@ -31,6 +31,24 @@ for(const name of ['Buzzsaw','Jackal','Bulwark','Field Medic','Ironclad','Lancer
   });
 }
 
+test('a shove cannot drive the next stride, slide or bank',()=>{
+  for(const name of ['Bulwark','Monitor','Viper','Gnasher','Field Medic']){
+    const b=battle();
+    b.spawnBlock(0,1,fit(name),1,[{x:42,y:56}]);
+    b.spawnBlock(1,2,fit('Bulwark'),1,[{x:48,y:12}]);
+    const I=b['ints'][0];
+    I.stance='holdPos';
+    I.kbx=.8;
+    for(let i=0;i<24;i++){
+      b.step();
+      assert.equal(I.lvx,0,name);
+      assert.equal(I.lvy,0,name);
+      assert.ok(!I.u.moving && !I.u.flightRoll);
+    }
+    assert.ok(I.u.x>42.78 && I.u.x<=42.8,name);
+  }
+});
+
 test('wheels and tracks traverse, lead and hit while both vehicles are moving',()=>{
   for(const name of ['Buzzsaw','Bulwark','Jackal','Riot Rotary']){
     const b=battle();

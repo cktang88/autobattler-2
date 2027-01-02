@@ -41,6 +41,33 @@ for(const name of ['viper','valkyrie']){
   });
 }
 
+test('a gunship reverses its slide smoothly on a new flank, shooting through the handoff',()=>{
+  const b=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+  b.spawnBlock(0,1,design('viper'),1,[{x:48,y:63}]);
+  b.spawnBlock(1,2,design('buzzsaw'),1,[{x:45,y:56}]);
+  b.spawnBlock(1,3,{...design('bulwark'),mounts:['cannon75','plateL']},1,[{x:52,y:55}]);
+  const I=b['ints'][0],u=I.u;
+  let left=0,right=0,turn=0,prev=0,changes=0;
+  const fired=new Set<number>();
+  for(let i=0;i<100;i++){
+    const x=I.lvx,y=I.lvy,a=u.angle;
+    b.step();
+    const da=diff(u.angle-a);
+    assert.ok(Math.abs(da-turn)<.035 && Math.hypot(I.lvx-x,I.lvy-y)<.24);
+    turn=da;
+    if(i>0 && I.bank!.stationSince!==prev)changes++;
+    prev=I.bank!.stationSince;
+    if(I.lvx<-.4)left=Math.min(left,u.flightRoll!);
+    if(I.lvx>.4)right=Math.max(right,u.flightRoll!);
+    for(const e of b.events)if(e.t==='fire' && e.unit===u.id && e.target!==undefined &&
+      Math.hypot(I.lvx,I.lvy)>.2)fired.add(e.target);
+  }
+  assert.equal(changes,1);
+  assert.ok(left<-.08 && right>.08);
+  assert.deepEqual([...fired],[1,2]);
+  assert.ok(Math.hypot(I.lvx,I.lvy)<.05);
+});
+
 test('a gunship can still hold a post or wait through a delayed departure',()=>{
   const b=pass('viper'),I=b['ints'][0],u=I.u;
   I.delayTicks=25;

@@ -1274,10 +1274,8 @@ export class Battle {
     for (let i = 0; i < n; i++) {
       const I = ints[i];
       if (I.u.alive) {
-        const x0 = I.u.x, y0 = I.u.y;
         this.move(I);
         const u = I.u;
-        I.lvx = (u.x - x0) / DT; I.lvy = (u.y - y0) / DT; // own locomotion only (separate() runs after this loop)
         snapX[i] = u.x; snapY[i] = u.y;
         this.drift = Math.max(this.drift, Math.abs(u.x - hashX[i]), Math.abs(u.y - hashY[i]));
       }
@@ -4180,6 +4178,16 @@ export class Battle {
       I.kbx -= kx; I.kby -= ky;
       if (Math.abs(I.kbx) < 0.01 && Math.abs(I.kby) < 0.01) { I.kbx = 0; I.kby = 0; }
     }
+    // Record the powered part only. Feeding the shove or the subsequent
+    // separation into next tick's thrust would apply it repeatedly.
+    const x=u.x,y=u.y;
+    this.advanceDrive(I);
+    I.lvx=(u.x-x)/DT;
+    I.lvy=(u.y-y)/DT;
+  }
+
+  private advanceDrive(I:Internal):void {
+    const u=I.u;
     if (u.stun > 0 && I.leapT < 0 && !I.strafe) {
       I.trackSpeed = 0;
       return;
@@ -4285,13 +4293,19 @@ export class Battle {
     if(d<.1)return;
     u.angle=Math.atan2(dy,dx);
     if(!canSlide || u.design.mobility!=='rotor')return;
-    if(this.tick-b.stationTick>10){
+    // Keep the station through quick handoffs along the same rank. A
+    // distinct contact on the other flank warrants moving the firing
+    // line too. Bank toward it, with time to finish the last manoeuvre.
+    const change=angDiff(b.stationHeading,u.angle);
+    const across=b.stationTarget>=0 && b.stationTarget!==t.id && Math.abs(change)>.62 &&
+      this.tick-b.stationSince>=(this.units[b.stationTarget]?.alive ? 30 : 12);
+    if(this.tick-b.stationTick>10 || across){
       const c=dx/d,s=dy/d;
       const offset=Math.min(d*.22,u.stats.size===1 ? .8 : 2.7);
       // The outer file opens outward. A single ship continues the
       // lateral component it already had on the approach, if any.
       const slip=I.lvy*c-I.lvx*s;
-      let side=Math.abs(I.offx)>.35 ? Math.sign(I.offx)*(u.side===0 ? 1 : -1) :
+      let side=across ? Math.sign(change) : Math.abs(I.offx)>.35 ? Math.sign(I.offx)*(u.side===0 ? 1 : -1) :
         Math.abs(slip)>.2 ? Math.sign(slip) : I.loopDir;
       const r=I.radius+.3;
       if(u.x-s*offset*side<r || u.x-s*offset*side>FIELD_W-r ||
@@ -4299,6 +4313,9 @@ export class Battle {
       const advance=offset*offset/(2*d)+.15;
       b.stationX=clamp(u.x+c*advance-s*offset*side,r,FIELD_W-r);
       b.stationY=clamp(u.y+s*advance+c*offset*side,r,FIELD_H-r);
+      b.stationHeading=u.angle;
+      b.stationTarget=t.id;
+      b.stationSince=this.tick;
     }
     b.stationTick=this.tick;
     const ex=b.stationX-u.x,ey=b.stationY-u.y,left=Math.hypot(ex,ey);

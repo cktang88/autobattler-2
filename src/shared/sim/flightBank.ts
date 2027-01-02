@@ -17,7 +17,7 @@ export function flightBank(heading:number,level:number,jet=true,size=2) {
   const lift=2/Math.max(2,size);
   return {
     heading,level,jet,turn:0,step:0,dx:0,dy:0,lift:undefined as number|undefined,
-    stationX:0,stationY:0,stationTick:-100,
+    stationX:0,stationY:0,stationTick:-100,stationSince:-100,stationTarget:-1,stationHeading:heading,
     gain:jet?rollGain:flightSpring.rotorGain*lift, cap:jet?rollLimit:flightSpring.rotorLimit*lift,
     angle:0,velocity:0,pitch:0,pitchRate:0,ca:Math.cos(heading),sa:Math.sin(heading),cos:1,sin:0,cp:1,sp:0,
   };
@@ -44,7 +44,7 @@ export function advanceBank(bank:FlightBank,heading:number,dx:number,dy:number,l
     // Tilt toward thrust in its local axes and flare under braking.
     const ax=(dx-bank.dx)/(DT*DT),ay=(dy-bank.dy)/(DT*DT);
     const slip=(ca*dy-sa*dx)/DT;
-    demand=limit(bank.gain*(ca*ay-sa*ax+1.45*slip),bank.cap);
+    demand=limit(bank.gain*(ca*ay-sa*ax+2.4*slip),bank.cap);
     nose=limit(bank.gain*(ca*ax+sa*ay+.68*speed-.45*climb),bank.cap);
   }
   bank.dx=dx;bank.dy=dy;
