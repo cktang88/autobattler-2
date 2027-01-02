@@ -180,9 +180,9 @@ export function liveUnitAt(view: BattleView, battle: Battle | null, px: number, 
     if (!probe.has(key)) { try { probe.set(key, view.screenToWorld(px, rawY + rise, height)); } catch { probe.set(key, null); } }
     return probe.get(key)!;
   };
-  let best: SimUnit | null = null, bd = Infinity;
+  let best: SimUnit | null = null, bd = Infinity, rank=-1;
   for (const u of battle.units) {
-    if (!u.alive || (best?.flying && !u.flying)) continue;
+    if (!u.alive || (rank===3 && !u.flying)) continue;
     const S = u.stats.size, hk = hullK(S), cs = Math.cos(u.angle), sn = Math.sin(u.angle);
     // A high pass has appreciable parallax even directly overhead. Pick
     // the airframe above the deck behind it, leaving its shadow unclaimed.
@@ -194,7 +194,12 @@ export function liveUnitAt(view: BattleView, battle: Battle | null, px: number, 
       const dx = w.x - u.x, dy = w.y - u.y;
       const out = Math.hypot(Math.max(0, Math.abs(dx * cs + dy * sn) - hk * u.stats.fh), Math.max(0, Math.abs(dy * cs - dx * sn) - hk * u.stats.fw));
       const d = Math.hypot(dx, dy);
-      if (out < 0.3 && ((u.flying && !best?.flying) || d < bd)) { bd = d; best = u; }
+      // An exact hit on the deck beats the finger margin around a
+      // passing wing. Prefer the aircraft for hits of equal quality.
+      const priority=(out===0 ? 2 : 0)+(u.flying ? 1 : 0);
+      if (out < .3 && (priority>rank || (priority===rank && d<bd))) {
+        rank=priority; bd=d; best=u;
+      }
     }
   }
   return best;

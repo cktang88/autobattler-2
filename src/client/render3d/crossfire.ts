@@ -53,8 +53,8 @@ function body(u:SimUnit, scene:DirectorScene){
     radius:h ? Math.max(-h[0],Math.min(h[1],size*1.1),-h[4],h[5]) : .7*size,
   };
 }
-const level=(u:SimUnit)=>u.flying ?
-  .4+flyHeight(u.stats.size,u.design.mobility==='jet')+(u.flightLift??0) : 0;
+const level=(u:SimUnit,lift=u.flightLift??0)=>u.flying ?
+  .4+flyHeight(u.stats.size,u.design.mobility==='jet')+lift : 0;
 
 /** Cover both ends of one exchange on a fixed axis. Let the foreground
  * actor draw the eye towards incoming fire. Fit a moving aircraft and
@@ -126,8 +126,8 @@ export class Crossfire {
     const amount=.36+.09*blend;
     const dx=far.x-near.x, dy=far.y-near.y;
     const x=near.x+dx*amount,y=near.y+dy*amount;
-    const h0=level(a)+this.near.half;
-    const h1=level(b)+this.far.half;
+    const h0=level(a,near.flightLift)+this.near.half;
+    const h1=level(b,far.flightLift)+this.far.half;
     const lift=h0+(h1-h0)*amount;
     const r=this.sign*Math.cos(yaw),s=this.sign*Math.sin(yaw);
     const right=dx*r+dy*s;

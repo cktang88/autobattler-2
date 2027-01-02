@@ -22,10 +22,22 @@ const ease = (v:number)=>{
   const t=Math.max(0,Math.min(1,v));
   return t*t*(3-2*t);
 };
+
+// Integrate a smooth velocity ramp at release and at arrival. The lens
+// already travels with a bomber, while a gun is nearly stationary. In
+// either case it must be decelerating before the blast, even at 4x.
+function travelAt(q:number,air:boolean) {
+  const ramp=.14, start=air ? 1 : .12, finish=.08;
+  const speed=(1-ramp*(start+finish)*.5)/(1-ramp);
+  const blend=(t:number)=>t*t*t*(1-.5*t);
+  if(q<ramp)return start*q+(speed-start)*ramp*blend(q/ramp);
+  if(q>1-ramp)return 1-finish*(1-q)-(speed-finish)*ramp*blend((1-q)/ramp);
+  return speed*q+(start-speed)*ramp*.5;
+}
 const shown = (u:SimUnit|undefined, viewer:Side):u is SimUnit =>
   !!u?.alive && (!u.cloaked || u.side===viewer);
 const distance = (a:Point,b:Point)=>Math.hypot(a.x-b.x,a.y-b.y);
-const altitude = (u:SimUnit)=>.4+flyHeight(u.stats.size,u.design.mobility==='jet')+(u.flightLift??0);
+const altitude = (u:SimUnit,lift=u.flightLift??0)=>.4+flyHeight(u.stats.size,u.design.mobility==='jet')+lift;
 
 /** Find an attack we can actually watch. Never simulate a future battle
  * or consume its random stream. The prediction only gets us onto the
@@ -222,8 +234,9 @@ export class AttackTrack {
       else if(!shown(u,this.viewer) || elapsed>this.limit){
         this.phase='lost';this.settled=age;
       }else{
-        this.origin=this.scene?.drawn?.(u)??{x:u.x,y:u.y};
-        if(air)this.altitude=altitude(u)+this.deck;
+        const pose=this.scene?.drawn?.(u)??u;
+        this.origin={x:pose.x,y:pose.y};
+        if(air)this.altitude=altitude(u,pose.flightLift)+this.deck;
       }
     }
     let height=this.altitude;
@@ -259,7 +272,7 @@ export class AttackTrack {
         lift:mix(last.lift,this.phase==='lost'?last.lift:1.17,t)};
     }
     const q=this.progress;
-    const travel=q*(air?1:.78+.22*ease(q/.29))+(1-q)*ease((q-.73)/.27)*.5;
+    const travel=travelAt(q,air);
     const turn=ease(q), close=ease(age/1.7);
     const reveal=air ? ease(q/.55) : 0;
     const lead=(air?1.47+1.72*reveal:1.19)*this.width*(1-turn);

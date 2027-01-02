@@ -9,11 +9,12 @@ import { angleDiff } from '../render/camera.ts';
 import { FOV } from './view3d.ts';
 import { AttackTrack, nextAttack } from './attackTrack.ts';
 import { Crossfire, lastDefence } from './crossfire.ts';
+import { ActionLens } from './actionLens.ts';
 
 export interface DirectorScene {
   /** Same interpolated release as the visible shot. */
   flight?(p:SimProjectile):Pick<SimProjectile,'progress'|'z'>;
-  drawn?(u:SimUnit):{x:number; y:number};
+  drawn?(u:SimUnit):{x:number; y:number; flightLift?:number};
   ground?(x:number,y:number):number;
   /** World-space extents in the resting vehicle's local axes. */
   hull(id: number): readonly [number, number, number, number, number, number] | undefined;
@@ -69,6 +70,7 @@ function pathDepth(full:number, start:number, travel:number) {
 /** Follow engagements in long takes. Work from public, visible units only.
  * Shot duration uses presentation time so fast-forward won't cause rapid cuts. */
 export class BattleDirector {
+  readonly lens=new ActionLens();
   private subject = -1;
   private age = 0;
   private duration = takeLength;
@@ -822,9 +824,13 @@ export class BattleDirector {
     const progress = ease(this.age/this.duration);
     const wide = this.low ? 0 : this.flank ? progress : 1-progress;
     const scale = 1 - (this.duel?.lens.pullback ?? pullback)*wide;
+    // Choose the subject from the combat state, then move with the body
+    // actually on screen. Reading the latest tick here creates a fresh
+    // velocity step on every 20 Hz update, even on a 120 Hz display.
+    const pose=this.scene?.drawn?.(lead)??lead;
     const shot: Shot = {
-      x: lead.x + sign*reach*Math.sin(this.aim) + wide*this.pan.x,
-      y: lead.y - sign*reach*Math.cos(this.aim) + wide*this.pan.y,
+      x: pose.x + sign*reach*Math.sin(this.aim) + wide*this.pan.x,
+      y: pose.y - sign*reach*Math.cos(this.aim) + wide*this.pan.y,
       zoom: this.zoom(lead)*scale,
       yaw, cut, ...this.framing, minField:this.framing.minField/scale, minPitch:this.minPitch,
     };
@@ -849,7 +855,7 @@ export class BattleDirector {
     }
     // Follow the climbing aircraft while retaining the ground reference
     // beneath it. The X/Z sweep and held lens are unchanged.
-    if (lead.flightLift) shot.lift += .65*lead.flightLift;
+    if (lead.flying) shot.lift += .65*(pose.flightLift??lead.flightLift??0);
     const from = this.transition;
     if (from) {
       // Interpolate what was on screen. Mixing two nominal zooms and

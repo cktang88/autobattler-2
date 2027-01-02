@@ -719,8 +719,8 @@ export class FieldView3D implements BattleView {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(FOV, 1, 1, 2000);
-  /** camera state the perspective camera was last placed for (cx, cy, k, w, h, tilt, side, yaw); NaN = re-place */
-  private camAt = [NaN, 0, 0, 0, 0, 0, 0, 0];
+  /** Last camera, viewport and director lens parameters. NaN forces placement. */
+  private camAt: number[] = [];
   private readonly v3 = new THREE.Vector3();
   private readonly ray = new THREE.Raycaster();
   private readonly ndc = new THREE.Vector2();
@@ -777,8 +777,8 @@ export class FieldView3D implements BattleView {
   private directorSpan(): number { return Math.min(this.cssH,this.cssW/1.6); }
   setDirector(on: boolean, showcase = false): void {
     this.director = on ? new BattleDirector(showcase, {
-      flight: p=>this.projPos(p),
-      drawn: u=>this.drawnAt(u),
+      flight: p=>this.projPos(p,true),
+      drawn: u=>u.flying ? {...this.drawnAt(u),flightLift:this.flightLiftAt(u)} : this.drawnAt(u),
       ground: (x,y)=>this.surface?.height(x,y)??0,
       hull: id => this.bu.get(id)?.rig.hull,
       span: () => this.directorSpan()/this.cam.minK,
@@ -789,6 +789,10 @@ export class FieldView3D implements BattleView {
       },
       wrecks: () => this.wrecks,
     }) : undefined;
+    if(this.director && showcase){
+      const start=this.toVisual(this.cam.cx,this.cam.cy);
+      this.director.lens.open(start,this.cam.yaw,this.cam.k/this.cam.minK);
+    }
     this.lowTake = this.lensHeight = this.minTakePitch = 0;
     this.camAt[0] = NaN;
     if (on) this.cam.userAt = this.directorInput = performance.now();
@@ -1202,12 +1206,17 @@ export class FieldView3D implements BattleView {
   private placeCamera(): void {
     const c = this.cam, k = c.k;
     const a = this.camAt, tilt = this.angled ? (this.battle ? 2 : 1) : 0;
-    if (a[0] === c.cx && a[1] === c.cy && a[2] === k && a[3] === this.cssW && a[4] === this.cssH && a[5] === tilt && a[6] === this.viewerSide && a[7] === c.yaw) return;
+    // A stationary focus can still change height and pitch through a
+    // climb or collapse. A pick between draws needs the same projection.
+    const lift=this.lensHeight??0, minimum=this.minTakePitch??0, low=this.lowTake??0;
+    if (a[0] === c.cx && a[1] === c.cy && a[2] === k && a[3] === this.cssW && a[4] === this.cssH && a[5] === tilt && a[6] === this.viewerSide && a[7] === c.yaw &&
+        a[8]===lift && a[9]===minimum && a[10]===low && a[11]===c.minK) return;
     a[0] = c.cx; a[1] = c.cy; a[2] = k; a[3] = this.cssW; a[4] = this.cssH; a[5] = tilt; a[6] = this.viewerSide; a[7] = c.yaw;
+    a[8]=lift; a[9]=minimum; a[10]=low; a[11]=c.minK;
     const t = this.toVisual(c.cx, c.cy); // symmetric: visual centre -> world centre
     // Only the opt-in director may look above the horizon. Deployment
     // and manual zoom keep a valid ground ray at every screen corner.
-    const height = this.lensHeight + (this.surface?.height(t.x,t.y) ?? 0);
+    const height = lift + (this.surface?.height(t.x,t.y) ?? 0);
     const s = this.viewerSide === 1 ? -1 : 1;
     const D = this.cssH / (2 * k * Math.tan((FOV * Math.PI) / 360));
     // Look slightly up at the bearing from below it. On portrait screens
@@ -1215,9 +1224,9 @@ export class FieldView3D implements BattleView {
     // Ease the last fraction of the lift back into the low angle. A
     // direct switch at zero would snap the horizon during a handoff.
     const drop = Math.min(.028, .44 * height / D);
-    const lowPitch = this.minTakePitch - drop*(1-THREE.MathUtils.smoothstep(this.minTakePitch,0,.05));
-    const pitch = Math.max(this.minTakePitch, pitchAt(k / c.minK, !!this.battle));
-    const desired = this.angled ? lerp(pitch,lowPitch,this.lowTake) : Math.PI / 2 - 1e-3;
+    const lowPitch = minimum - drop*(1-THREE.MathUtils.smoothstep(minimum,0,.05));
+    const pitch = Math.max(minimum, pitchAt(k / c.minK, !!this.battle));
+    const desired = this.angled ? lerp(pitch,lowPitch,low) : Math.PI / 2 - 1e-3;
     this.camera.aspect = this.cssW / Math.max(1, this.cssH);
     this.camera.near = Math.max(0.5, D * 0.05);
     this.camera.far = D * 4 + 300;
@@ -1721,16 +1730,15 @@ export class FieldView3D implements BattleView {
       const takeDt=playback?.rate===0 ? 0 : clamp(frameDt,0,.25);
       const shot = this.director.shot(battle, this.viewerSide, takeDt, playback ? playback.rate*DT : 1);
       if (shot) {
-        this.cam.tyaw = shot.yaw;
-        if (shot.cut) this.cam.yaw = shot.yaw;
-        const mix = shot.cut ? 1 : 1 - Math.exp(-takeDt*(shot.liftRate??4));
-        this.lowTake = lerp(this.lowTake,1,mix);
-        this.minTakePitch = shot.pitch ?? shot.minPitch;
-        this.lensHeight = lerp(this.lensHeight,shot.lift,mix);
+        this.lowTake = shot.cut ? 1 : lerp(this.lowTake,1,1-Math.exp(-takeDt*4));
         // Back off on portrait screens to keep the gun and rear legs in frame.
         const span = this.directorSpan()/this.cam.minK;
         const zoom = shot.field > 0 ? span/shot.field : shot.minField ? Math.min(shot.zoom,span/shot.minField) : shot.zoom;
-        this.focusOn(shot.x, shot.y, zoom, shot.cut);
+        const lens=this.director.lens.sample(shot,zoom,takeDt);
+        this.cam.tyaw = this.cam.yaw = lens.yaw;
+        this.minTakePitch = lens.pitch;
+        this.lensHeight = lens.lift;
+        this.focusOn(lens.x,lens.y,lens.zoom,true);
       }
     }
     // Hold the exact lens pose, including any unfinished automatic
@@ -2871,7 +2879,7 @@ export class FieldView3D implements BattleView {
     return v?.posed && v.burn?.fuelKey===key ? v.burn.point : undefined;
   }
 
-  private projPos(p: SimProjectile):PSnap {
+  private projPos(p: SimProjectile, tracking=false):PSnap {
     const c = this.curP.get(p.id), pr = this.prevP.get(p.id);
     if (!c) return p;
     // A slow draw can contain several real discharges of the same gun.
@@ -2895,7 +2903,9 @@ export class FieldView3D implements BattleView {
         if (st.fam === 'bomb') return c.progress <= DT / (p.drop?.time??BOMB_FALL) + 1e-5 ? { ...c, progress: c.progress * this.alpha } : c;
         // Preserve the Thunderhead's bespoke magazine exit. For the
         // other launchers, advance from the lip as the cradle retracts.
-        if (p.moduleId === 'howitzer' && p.src !== undefined && this.bu.get(p.src)?.rig.tpl?.design?.chassis === 'longarm') return c;
+        // The camera still traverses this first interval. Otherwise it
+        // jumps a whole tick on ignition and stops until the next sample.
+        if (!tracking && p.moduleId === 'howitzer' && p.src !== undefined && this.bu.get(p.src)?.rig.tpl?.design?.chassis === 'longarm') return c;
         if (p.sx !== undefined && p.sy !== undefined && p.tx !== undefined && p.ty !== undefined) {
           const path = p.total ?? Math.max(.3, Math.hypot(p.tx - p.sx, p.ty - p.sy));
           if (c.progress <= (st.def?.projectileSpeed ?? 15) * DT / path + 1e-5) {
@@ -4272,11 +4282,14 @@ export class FieldView3D implements BattleView {
 
   private baseHeight(u:SimUnit, rig:Rig, x=u.x, z=u.y) {
     if(!u.flying)return u.leap*1.8*rig.S + (this.surface?.height(x,z) ?? 0);
+    return flyHeight(rig.S,rig.jet)+.4+Math.sin(this.time*2.1+u.id)*.05+this.flightLiftAt(u);
+  }
+
+  private flightLiftAt(u:SimUnit) {
     const lift=u.flightLift??0;
     // Use the same snap as the horizontal pose on a seek or fast-forward.
     const prev=this.prevU.get(u.id);
-    const h=prev && (prev.x-u.x)**2+(prev.y-u.y)**2<=9 ? lerp(prev.flightLift??0,lift,this.alpha) : lift;
-    return flyHeight(rig.S,rig.jet)+.4+Math.sin(this.time*2.1+u.id)*.05+h;
+    return prev && (prev.x-u.x)**2+(prev.y-u.y)**2<=9 ? lerp(prev.flightLift??0,lift,this.alpha) : lift;
   }
 
   /** Simulation lane offsets follow the receiver down a grade. A
