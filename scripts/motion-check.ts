@@ -20,6 +20,64 @@ const priorities: TargetPriority[]=['highestHp','lowestHp','threat','farthest','
 const state=()=>({target:-1,last:-1,since:-Infinity,angle:0,turn:0});
 const limits=2*Math.PI/180;
 
+// A guard can drive sideways for seconds without a single rapid reversal.
+// Measure actual post-separation motion of fixed-axis ground escorts. Count
+// a bout only after one continuous second and include its first second.
+function watchEscorts(b: Battle) {
+  const window=3*TICK_RATE;
+  const guards=b['ints'].filter(i=>i.escortBlock>=0 && !i.isStatic && !i.u.flying && !i.omni && !i.hover)
+    .map(i=>({i,lead:-1,last:i.u.angle,n:0,yaw:0,net:0,turns:new Float64Array(window),
+      slide:0,reverse:0,peak:0}));
+  const data={guards:guards.length,marchTicks:0,pairedTicks:0,slideTicks:0,reverseTicks:0,
+    distance:0,lateral:0,over180:0,over360:0,worst:{id:-1,end:0,degrees:0}};
+  function update() {
+    for(const g of guards) {
+      const i=g.i,u=i.u,lead=b['ints'][i.escUnit];
+      const angle=u.angle-g.last;
+      g.last=u.angle;
+      const active=u.alive && lead?.u.alive && !lead.u.flying && !u.stun && !u.leap && b.tick>i.delayTicks;
+      if(!active || g.lead!==i.escUnit){
+        g.lead=i.escUnit;
+        g.n=g.yaw=g.net=g.slide=g.reverse=0;
+        if(!active)continue;
+      }
+      // Total rotation minus net rotation ignores one committed U-turn.
+      // Include fights here, where switching between chasing and returning
+      // to a slot can result in several turns in quick succession.
+      const turn=Math.atan2(Math.sin(angle),Math.cos(angle)), k=g.n%window;
+      const old=g.n>=window?g.turns[k]:0;
+      g.turns[k]=turn;
+      g.yaw+=Math.abs(turn)-Math.abs(old);
+      g.net+=turn-old;
+      if(++g.n>=window){
+        const degrees=(g.yaw-Math.abs(g.net))*180/Math.PI;
+        if(degrees>=180 && g.peak<180)data.over180++;
+        if(degrees>=360 && g.peak<360)data.over360++;
+        g.peak=Math.max(g.peak,degrees);
+        if(degrees>data.worst.degrees)data.worst={id:u.id,end:b.tick,degrees};
+      }
+      // A deliberate retreat from an enemy is not reverse marching.
+      if(i.retreating || i.backingFrom>=0 || u.mounts.some(m=>m.target>=0) ||
+          (u.side===0?-lead.vy:lead.vy)<.4){
+        g.slide=g.reverse=0;
+        continue;
+      }
+      data.marchTicks++;
+      const c=Math.cos(u.angle),s=Math.sin(u.angle),speed=Math.hypot(i.vx,i.vy);
+      data.distance+=speed/TICK_RATE;
+      data.lateral+=Math.abs(i.vy*c-i.vx*s)/TICK_RATE;
+      const pace=Math.hypot(lead.vx,lead.vy);
+      const together=speed>=.4 && i.vx*lead.vx+i.vy*lead.vy>=.65*speed*pace;
+      if(together)data.pairedTicks++;
+      g.slide=together && Math.abs(i.vx*c+i.vy*s)<.5*speed?g.slide+1:0;
+      g.reverse=together && i.trackSpeed<-.2 && lead.vx*c+lead.vy*s<-.7*pace?g.reverse+1:0;
+      if(g.slide>=TICK_RATE)data.slideTicks+=g.slide===TICK_RATE?TICK_RATE:1;
+      if(g.reverse>=TICK_RATE)data.reverseTicks+=g.reverse===TICK_RATE?TICK_RATE:1;
+    }
+  }
+  return {update,data};
+}
+
 function run(name:string,seed:number){
   const [left,right]=cases[name];
   const sides=[army(left),army(right)] as const;
@@ -28,6 +86,7 @@ function run(name:string,seed:number){
     block.target=priorities[i%priorities.length];
   }
   const b=new Battle({seed,sides:[...sides]});
+  const escorts=watchEscorts(b);
   const memory=b.units.map(u=>({body:state(),guns:u.mounts.map(state)}));
   const body={samples:0,returns:0,reversals:0}, guns={...body};
   function record(s:ReturnType<typeof state>,stats:typeof body,target:number,angle:number){
@@ -48,6 +107,7 @@ function run(name:string,seed:number){
   }
   while(!b.done && b.tick<110*TICK_RATE){
     b.step();
+    escorts.update();
     for(const u of b.units){
       if(!u.alive)continue;
       const m=memory[u.id], driver=b['ints'][u.id];
@@ -58,7 +118,7 @@ function run(name:string,seed:number){
       }
     }
   }
-  return {name,seed,units:b.units.length,ticks:b.tick,body,guns};
+  return {name,seed,units:b.units.length,ticks:b.tick,body,guns,escorts:escorts.data};
 }
 
 const seeds=process.argv.length>2 ? process.argv.slice(2).map(Number) : [5,77];
