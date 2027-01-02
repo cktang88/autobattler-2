@@ -146,6 +146,30 @@ test('a wall behind the opening or the last defender changes the camera side bef
   }
 });
 
+test('a return volley between the last two vehicles continues the same camera move',()=>{
+  const fighters=[actor(0,42,45,2),actor(1,54,45,2,1)].map(u=>({
+    ...u,hp:100,maxHp:100,design:{chassis:'bulwark'},mounts:[{target:-1,flash:0}],
+  }));
+  const b={units:fighters,projectiles:[]} as unknown as Battle;
+  const d=new BattleDirector(false,{span:()=>span,distance:f=>f*1.8,hull:()=>hulls[2],wrecks:()=>[]});
+  fighters[0].mounts[0].target=1;
+  let last=d.shot(b,0,.05)!;
+  assert.ok(last.cut);
+  for(let i=1;i<=260;i++){
+    if(i===114){
+      fighters[0].mounts[0].target=-1;
+      fighters[1].mounts[0].target=0;
+    }
+    const s=d.shot(b,0,.05)!;
+    assert.ok(!s.cut && Math.abs(s.yaw-last.yaw)<.01 && Math.abs(s.field-last.field)<.25);
+    if(i===165)assert.ok(s.yaw!==last.yaw,'the extended shot still moves');
+    last=s;
+  }
+  fighters[1].cloaked=true;
+  fighters[1].x=91;
+  assert.ok(d.shot(b,0,.05)!.x<60,'a hidden participant cannot pull the lens');
+});
+
 test('choosing Action Cam leaves the saved overhead setting intact when returning to manual control',()=>{
   const view=Object.assign(Object.create(FieldView3D.prototype),{
     cam:{},camAt:[],tiltOn:false,

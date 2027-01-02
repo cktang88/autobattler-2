@@ -557,6 +557,16 @@ export class BattleDirector {
         return this.last=this.attack.shot(b,0,minTake)!;
       }
       if(end && this.scene){
+        // The last two combatants can trade the initiative several times
+        // during a volley. Stay on this side of the line while both are
+        // still in the shot, even if the next round goes the other way.
+        const pair=this.cross;
+        if(pair && !pair.lost && this.lostAt===undefined &&
+            ((this.subject===end.defender.id && pair.other===end.shooter.id) ||
+             (this.subject===end.shooter.id && pair.other===end.defender.id))){
+          this.duration=this.age+6;
+          return this.last=pair.shot(lead,b.units[pair.other],this.age);
+        }
         this.subject=end.defender.id;
         this.remember(end.defender);
         this.lostAt=this.fall=this.transition=undefined;

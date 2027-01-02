@@ -113,7 +113,9 @@ export class Crossfire {
   }
 
   shot(a:SimUnit,b:SimUnit,age:number):Shot {
-    const blend=.5-.5*Math.cos(Math.PI*Math.min(1,age/5.8));
+    // Ease back out on a long exchange. The director can extend this
+    // shot instead of cutting to the reverse angle on the same pair.
+    const blend=.5-.5*Math.cos(Math.PI*age/6);
     const shot=this.compose(a,b,blend,this.sweep);
     this.opening=false;
     return shot;
