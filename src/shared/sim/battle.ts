@@ -2503,7 +2503,10 @@ export class Battle {
         if (refreshed) w.preaim = this.handoff(I,w,m,w.preaim,this.pickTarget(I,w,PREAIM_MULT),true);
         const pa = w.preaim >= 0 ? units[w.preaim] : null;
         if (pa && pa.alive && this.visible(u, pa)) {
-          const at = w.melee ? this.aimPoint(I, w, pa, mx, my) : pa;
+          // An AA barrel must already be tracking the intercept as a jet
+          // crosses into range. Switching from the fuselage to the lead
+          // point on acquisition can cost a slow turret its first pass.
+          const at = w.melee || !w.hitG ? this.aimPoint(I, w, pa, mx, my) : pa;
           want = w.sweep ? u.angle + raceBearing(w.sweep,at.x-u.x,at.y-u.y,u.angle)
             : Math.atan2(at.y - my, at.x - mx);
         } else w.preaim = -1;

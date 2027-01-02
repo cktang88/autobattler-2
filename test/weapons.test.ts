@@ -218,3 +218,23 @@ test('a renderer can track the closing enemy before the first shot without acqui
   assert.equal(mount.target, candidate);
   assert.equal(battle.preaimTarget(shooter.id,0), -1);
 });
+
+test('a pre-aimed flak gun tracks the crossing jet’s intercept before acquiring it', () => {
+  const b = new Battle({ seed: 5, sides: [{ designs: [], units: [] }, { designs: [], units: [] }] });
+  // The bomber flies at the adjacent tank, crossing the gun's field of view.
+  b.spawnBlock(0, 1, D('fk', 'warden', 'treads', ['flak', 'plateL']), 1, [{ x: 48, y: 50 }], 10);
+  b.spawnBlock(0, 2, D('mark', 'warden', 'treads', ['mg', 'plateL']), 1, [{ x: 56, y: 48 }], 10);
+  b.spawnBlock(1, 3, D('jet', 'stratobomber', 'jet', ['bombs', 'bombs', null, 'shieldL']), 1, [{ x: 56, y: 29 }]);
+  const gun = b.units[0].mounts[0];
+  let tracking = 0;
+  while (gun.target < 0 && b.tick < 60) {
+    b.step();
+    if (gun.target >= 0) break;
+    if (b.preaimTarget(0, 0) === 2) tracking++;
+    assert.ok(!b.events.some(e => e.t === 'fire' && e.unit === 0));
+  }
+  assert.ok(tracking >= 10);
+  assert.equal(gun.target, 2);
+  assert.ok(b.events.some(e => e.t === 'fire' && e.unit === 0 && e.target === 2),
+    'a laid gun can fire on acquisition without a second traverse to pick up lead');
+});
