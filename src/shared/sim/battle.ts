@@ -4169,16 +4169,19 @@ export class Battle {
     this.steer(I, u.x + vx, u.y + vy, 0, lead.u.id, speed, d - slack);
   }
 
-  /** Keep the driver's steering momentum through a change from approach
-   * to planted contact. A blocked tool and the driver share a bearing. */
+  /** The gearbox, weapon clearance and parked aim all turn the same hull.
+   * Coast through a stop before changing direction. A target passing dead
+   * astern mustn't restart a half-turn on the opposite side. */
   private steerHull(I: Internal, head: number, top = I.turn * DT): void {
     const u = I.u;
-    if (u.stats.size <= 2 || I.arc || I.pivot) {
-      const step = I.lastSteer < this.tick - 1 ? 0 : clamp(I.turnStep, -top, top);
-      I.lastSteer = this.tick;
-      I.turnStep = slewStep(angDiff(u.angle, head), step, top, Math.min(.08, top * .45));
-      u.angle += I.turnStep;
-    } else u.angle = turnToward(u.angle, head, top);
+    if (u.flying) { u.angle = head; return; } // rotorMove applies the bank once
+    let delta = angDiff(u.angle, head);
+    const step = I.lastSteer < this.tick - 1 ? 0 : clamp(I.turnStep, -top, top);
+    if (Math.abs(delta) > Math.PI - .35 && step * delta < 0) delta += Math.sign(step) * TAU;
+    const next = slewStep(delta, step, top, Math.min(.08, top * .45));
+    I.lastSteer = this.tick;
+    I.turnStep = step * next < 0 ? 0 : next;
+    u.angle += I.turnStep;
   }
 
   /** Turrets normally aim independently. If terrain on the vehicle itself
@@ -4212,7 +4215,7 @@ export class Battle {
         // Follow the led point. Once facing it a nose gun might still
         // overhang the contact. In that case restore the standoff first.
         if (Math.abs(angDiff(u.angle,aim))>.01 || I.stance==='holdPos')
-          u.angle=turnToward(u.angle,aim,spinRate(I)*DT);
+          this.steerHull(I,aim,spinRate(I)*DT);
         else {
           const inv=1/Math.max(.01,distance);
           this.steer(I,u.x-dx*inv,u.y-dy*inv,0,t.id);
@@ -4228,7 +4231,7 @@ export class Battle {
     const inside=w.orbit && insideOrbit(w.orbit,dx,dy,u.angle);
     const lane=high || inside ? undefined : clearBearing(w.lanes,layer,aim-u.angle,w.blockedRange??distance);
     if(lane!==undefined || I.stance==='holdPos' || Math.abs(angDiff(u.angle,direction))>.48) {
-      u.angle=turnToward(u.angle,lane===undefined?direction:aim-lane,spinRate(I)*DT);
+      this.steerHull(I,lane===undefined?direction:aim-lane,spinRate(I)*DT);
     } else {
       // A short steering request engages reverse on tracks and wheels.
       const inv=1/Math.max(.01,distance);
@@ -4284,6 +4287,12 @@ export class Battle {
     this.drive(I);
     const dx = u.x - x, dy = u.y - y;
     if(I.leapT>=0)return;
+    if (I.lastSteer === this.tick - 1 && I.turnStep) {
+      // The waypoint disappeared or the guns took over. Brake any
+      // remaining yaw instead of freezing a turn at full lock.
+      I.avoidBias = 0;
+      this.steerHull(I, u.angle);
+    }
     if(I.hover){
       // steer already integrates thrust. On a stop request keep the
       // same drag until the hull settles, even if there is no waypoint.
@@ -4776,7 +4785,7 @@ export class Battle {
           if (this.carryAdvance(I,goal,(kiteR-backUntil)*I.wpns[kiteMi]!.range)) return;
           // kiting: parked at our range edge. If the kite gun still has nothing to shoot (the hull came to rest
           // turned away, e.g. after backing off, leaving the mount out of reach) swing the hull back to face the goal.
-          if (u.mounts[kiteMi].target < 0 && u.stun <= 0) u.angle = turnToward(u.angle, Math.atan2(dy, dx), spinRate(I) * DT);
+          if (u.mounts[kiteMi].target < 0 && u.stun <= 0) this.steerHull(I, Math.atan2(dy, dx), spinRate(I) * DT);
           else this.faceTarget(I);
           return;
         }
@@ -4800,7 +4809,7 @@ export class Battle {
           let bw: Wpn | null = null;
           for (const w of I.wpns) if (w && w.heal <= 0 && !w.melee && w.minRange < d && this.canHit(w, goal) && (!bw || w.range > bw.range)) bw = w;
           if (bw && bw.ox * bw.ox + bw.oy * bw.oy > 0.09) {
-            u.angle = turnToward(u.angle, Math.atan2(dy, dx) - Math.atan2(bw.oy, bw.ox), spinRate(I) * DT);
+            this.steerHull(I, Math.atan2(dy, dx) - Math.atan2(bw.oy, bw.ox), spinRate(I) * DT);
             return;
           }
         }
@@ -4836,9 +4845,10 @@ export class Battle {
     const t = this.units[m.target];
     const want = Math.atan2(t.y - u.y, t.x - u.x);
     const prev = u.angle;
-    u.angle = turnToward(u.angle, want, spinRate(I) * DT * 0.5);
+    this.steerHull(I, want, spinRate(I) * DT * 0.5);
     // the slow mount rides the hull round (never past its target)
-    m.angle = turnToward(m.angle, want, Math.abs(angDiff(prev, u.angle)));
+    const yaw = angDiff(prev, u.angle);
+    if (yaw * angDiff(m.angle, want) > 0) m.angle = turnToward(m.angle, want, Math.abs(yaw));
   }
 
   /** Fall back to the nearest friendly repair source (healer / repair aura), else the rear of the own deploy zone. */
@@ -4905,8 +4915,7 @@ export class Battle {
     // A rotor slides along its command vector and has vertical clearance.
     // Turning its nose around obstacles on a path it never takes looks
     // like a target swap. Ease ground steering onto and off the detour.
-    if (I.lastSteer < this.tick-1) I.avoidBias=I.turnStep=0;
-    I.lastSteer=this.tick;
+    if (I.lastSteer < this.tick-1) I.avoidBias=0;
     if (sprint > 1 && u.mounts.some(m => m.target===goalId)) I.avoidBias = 0;
     else if (!u.flying) I.avoidBias+=(this.avoid(I,dx/d,dy/d,goalId)-I.avoidBias)*.25;
     const want=Math.atan2(dy,dx)+I.avoidBias;
@@ -4958,8 +4967,10 @@ export class Battle {
     if (I.omni) {
       // walks the wanted way at full speed; the hull faces the enemy it is moving against, else (on a long move) the way
       const g = this.movementGoal(I, goalId);
-      const face = footBearing ?? (g && g.side !== u.side ? Math.atan2(g.y - u.y, g.x - u.x) : long ? want : u.angle);
-      u.angle = turnToward(u.angle, face, I.turn * DT);
+      // Walk around an obstruction without swinging the upper body
+      // after each sidestep. Keep the actual course for translation.
+      const face = footBearing ?? (g && g.side !== u.side ? Math.atan2(g.y - u.y, g.x - u.x) : long ? Math.atan2(dy, dx) : u.angle);
+      this.steerHull(I, face);
       const sp = Math.min(vmax * DT, left);
       if (sp <= 0) return;
       mx = Math.cos(want) * sp; my = Math.sin(want) * sp;

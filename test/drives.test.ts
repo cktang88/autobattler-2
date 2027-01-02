@@ -88,6 +88,38 @@ test('a long move behind the unit turns it round instead of reversing all the wa
   assert.ok(r.dist > 8, `and drives it at speed: ${r.dist.toFixed(1)}`);
 });
 
+test('a hull brakes through a reversal and still completes a deliberate turn', () => {
+  for (const drive of DRIVES) {
+    const { b, bb, ints: [i] } = rig([drive]);
+    const u = i.u;
+    u.angle = 0;
+    let last = 0;
+    for (let k = 0; k < 45; k++) {
+      b.tick++;
+      const start = u.angle;
+      bb.steer(i, u.x + 5, u.y + (k < 3 ? 9 : -9), 0, -1);
+      const turn = u.angle - start;
+      assert.ok(turn * last >= 0, `${drive} changed yaw direction without braking at ${k}`);
+      if (k === 2) assert.ok(u.angle > .05, drive);
+      last = turn;
+    }
+    assert.ok(Math.abs(u.angle - Math.atan2(-9, 5)) < .001, `${drive} did not finish turning`);
+  }
+});
+
+test('a contact crossing dead astern does not flip a turn already in progress', () => {
+  const { b, bb, ints: [i] } = rig(['treads']);
+  const u = i.u;
+  u.angle = 0;
+  for (let k = 0; k < 10; k++) {
+    b.tick++;
+    const start = u.angle;
+    const bearing = start + Math.PI + (k % 2 ? .04 : -.04);
+    bb.steer(i, u.x + 10 * Math.cos(bearing), u.y + 10 * Math.sin(bearing), 0, -1);
+    assert.ok(u.angle > start, 'continued the original turn');
+  }
+});
+
 test('spider walks sideways at full speed without turning', () => {
   const { drive } = rig(['spider', 'spider']);
   const side = drive(0, 0, 0, 3.9, 0.6), fwd = drive(1, 0, 3.9, 0, 0.6);
