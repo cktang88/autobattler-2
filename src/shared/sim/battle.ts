@@ -421,6 +421,8 @@ interface Internal {
   goalA: number;
   px: number;
   py: number;
+  /** Facing at the same pre-move instant as px, py. */
+  pa: number;
   vx: number;
   vy: number;
   /** velocity from this unit's own locomotion this tick (cells/s), without separation shoves: what shots at it lead
@@ -578,6 +580,7 @@ interface Internal {
   lastSteer: number;
   /** Last tick of following a station on the inside of the escort leash. */
   lastIntercept: number;
+  interceptAngle: number;
   avoidT: number;
   stuckT: number;
   /** [mount origins] cos/sin of the hull angle, recomputed only when u.angle changes (see mountAt) */
@@ -1141,7 +1144,7 @@ export class Battle {
       reverse: stats.reverse ?? 1, standoff: 0, omni: traits.includes('omni'), pivot: traits.includes('pivot'), trackSpeed: 0, toolRoom: Infinity, arc: !stats.flying && !!MOBILITY_BY_ID.get(design.mobility)?.arc,
       hover: traits.includes('hover'),runUp,braking:runUp*(meleeOnly ? .45 : .60),
       isStatic: stats.isStatic, hasWeapon, hasHeal, canHitG, canHitA, maxRange, minWeaponRange, throughTick: -2,
-      goal: -1, goalTimer: (id * 0.053) % GOAL_EVERY, goalX: c.x, goalY: c.y, goalA: 0, px: c.x, py: c.y, vx: 0, vy: 0, lvx: 0, lvy: 0, sinceDamage: 99,
+      goal: -1, goalTimer: (id * 0.053) % GOAL_EVERY, goalX: c.x, goalY: c.y, goalA: 0, px: c.x, py: c.y, pa: heading, vx: 0, vy: 0, lvx: 0, lvy: 0, sinceDamage: 99,
       leapCd: 1 + this.rng() * 2, leapT: -1, lx0: 0, ly0: 0, lx1: 0, ly1: 0, strafeT: 0, loopDir: id % 2 ? 1 : -1, rearming: false, crushCd: 0,
       burnDps: 0, slowDmg: 0, disarmDmg: 0, burnSide: side, burnSrc: -1, burnModule: '', burnTick: 0, kbx: 0, kby: 0,
       cloak, detect, sinceFire: 99, sinceHeal: 99, domeR, domeAmt, regen, fireRate, reloadMult: Math.max(0.2, 1 - reloadBonus),
@@ -1153,7 +1156,7 @@ export class Battle {
       dodge: dodge > 0 ? dodgeChance(dodge, stats.size, stats.speed) : 0, dodgeB: dodge > 0 ? dodgeChance(dodge, stats.size, stats.speed) * dodgeBullets : 0,
       deflect, packPer, packCap, packR, blastStun, blastSlow,
       meleeOnly, toolTravel: meleeOnly ? toolTravel(design) : 0,
-      avoidSide: 0, avoidBias: 0, turnStep: 0, lastSteer: -1, lastIntercept: -2, avoidT: 0, stuckT: 0, trigA: NaN, cosA: 1, sinA: 0,
+      avoidSide: 0, avoidBias: 0, turnStep: 0, lastSteer: -1, lastIntercept: -Infinity, interceptAngle: 0, avoidT: 0, stuckT: 0, trigA: NaN, cosA: 1, sinA: 0,
       prio: cfg.prio, hold: cfg.hold, kite: cfg.kite && !stats.isStatic, kiteBand,
       backingFrom: -1, kiteGround: kitePlan(wpns, cfg.kiteMount, false, kiteBand),
       kiteAir: kitePlan(wpns, cfg.kiteMount, true, kiteBand),
@@ -1246,6 +1249,7 @@ export class Battle {
       I.paceY += (I.lvy - I.paceY) * 0.32;
       I.px = u.x;
       I.py = u.y;
+      I.pa = u.angle;
     }
 
     this.updateVisibility();
@@ -2199,6 +2203,7 @@ export class Battle {
     // Keep a living partner when two squad members trade nearest by inches.
     const current = units[I.escUnit];
     if (current?.alive && e !== I.escUnit && Math.hypot(current.x - u.x, current.y - u.y) <= Math.sqrt(bd) + 0.8) e = I.escUnit;
+    if (e !== I.escUnit) I.lastIntercept = -Infinity;
     I.escUnit = e;
     I.escThreat = -1;
     if (e < 0 || !I.hasWeapon) return;
@@ -4162,7 +4167,16 @@ export class Battle {
     const dx = clamp(lead.px + ox, I.radius, FIELD_W - I.radius) - u.x;
     const dy = clamp(lead.py + oy, I.radius, FIELD_H - I.radius) - u.y;
     const d = Math.hypot(dx, dy);
-    const correction = d > slack ? 2.5 * (d - slack) / d : 0;
+    let correction = d > slack ? 2.5 * (d - slack) / d : 0;
+    if (correction && !u.flying && !I.omni && !lead.u.flying) {
+      // Only trim the march for small station errors. Pulling harder
+      // than the leader's pace can spin the requested velocity through
+      // zero and put a whole rank into reverse as the column sets off.
+      const pace = Math.hypot(lead.paceX, lead.paceY);
+      const error = d - slack;
+      const catchUp = error < 1 ? 1.25 * error * error : 2.5 * (error - .5);
+      correction = Math.min(correction, (.68 * pace + .14 + catchUp) / d);
+    }
     const vx = lead.paceX + dx * correction, vy = lead.paceY + dy * correction;
     const speed = Math.hypot(vx, vy);
     if (speed < 0.05) { this.faceTarget(I); return; }
@@ -4594,26 +4608,39 @@ export class Battle {
         const dE = Math.hypot(lead.px - u.x, lead.py - u.y);
         const thr = this.movementGoal(I, I.escThreat);
         const mine = this.myTarget(I);
-        // A nudge over the leash during an intercept shouldn't recall the
-        // guard to its marching slot. Its destination is already inside.
-        const leash = ESCORT_LEASH + (I.lastIntercept === this.tick - 1 ? 1.25 : 0);
+        // Preserve the deployed screen. Limit the squad centre, not every
+        // individual file: projecting a whole rank onto the same circle
+        // commanded outer escorts to drive through their neighbours.
+        const screen = I.hold && !u.flying && !E.flying && lead.stance !== 'holdPos' && !lead.isStatic;
+        let sx = 0, sy = 0;
+        if (screen) {
+          const cx = I.postX - I.offx - lead.postX, cy = I.postY - I.offy - lead.postY;
+          const scale = ESCORT_LEASH / Math.max(ESCORT_LEASH, Math.hypot(cx, cy));
+          sx = cx * scale + I.offx;
+          sy = cy * scale + I.offy;
+          const room = this.followRoom(I, lead);
+          if (sx*sx + sy*sy < room*room) sy = (Math.sign(sy) || -forwardY(u.side)) * Math.sqrt(room*room - sx*sx);
+        }
+        // A wing already on station may answer a threat. Its intercept
+        // still leads *inward* to the normal leash, never further afield.
+        const recent = this.tick - I.lastIntercept <= Math.ceil(.4 / DT);
+        const leash = Math.max(ESCORT_LEASH, Math.hypot(sx,sy) + .8) + (recent ? 1.25 : 0);
         if (this.outrun(I, E, dE)) {
           // the charge is faster and has left us far behind (a jet, a gunship over the enemy lines): chasing it across
           // the map helps no one, so fight our own fight until it comes back within reach
         } else if (thr && dE <= leash) { goal = thr; escorting = true; }
         else if (mine && dE <= leash) { goal = mine; escorting = true; } // shot at / in reach of something: answer it, don't turn our back on it
         else {
-          const room = this.followRoom(I, lead);
-          if (I.hold && !u.flying && !E.flying && lead.stance !== 'holdPos' && !lead.isStatic) {
-            // Preserve the deployed screen, keeping slots outside the leader's hull.
-            const dx = clamp(I.postX - I.offx - lead.postX, -3.8, 3.8) + I.offx;
-            const dy = clamp(I.postY - I.offy - lead.postY, -2.8, 2.8) + I.offy;
-            const d = Math.hypot(dx, dy);
-            const scale = clamp(d, room, ESCORT_LEASH - 1.25) / Math.max(d, 0.001);
-            this.follow(I, lead, dx * scale, dy * scale, 0.42);
+          if (recent && dE <= leash) {
+            // Coast to the last station across a short gap between
+            // contacts. This is a point on our screen, not a target.
+            const r = ESCORT_LEASH - .4;
+            this.follow(I, lead, Math.cos(I.interceptAngle)*r, Math.sin(I.interceptAngle)*r, .12);
+          } else if (screen) {
+            this.follow(I, lead, sx, sy, .42);
           } else {
             const near = ESCORT_NEAR + (E.flying && !u.flying ? 0.6 : 0);
-            this.follow(I, lead, 0, 0, Math.max(near, room));
+            this.follow(I, lead, 0, 0, Math.max(near, this.followRoom(I, lead)));
           }
           return;
         }
@@ -4713,9 +4740,17 @@ export class Battle {
               const dx = u.x - lead.px, dy = u.y - lead.py;
               const from = Math.atan2(dy, dx);
               const sweep = Math.acos(room / Math.max(room, Math.hypot(dx, dy))) + Math.acos(room / radius);
-              angle = from + clamp(angDiff(from, angle), -sweep, sweep);
+              let turn = angDiff(from, angle);
+              if (this.tick - I.lastIntercept <= Math.ceil(.4 / DT) && Math.abs(turn) > Math.PI - .65) {
+                // When the threat is across the leader, small changes in
+                // bearing mustn't alternate the left and right tangents.
+                const previous = angDiff(from, I.interceptAngle);
+                if (previous * turn < 0) turn += Math.sign(previous) * TAU;
+              }
+              angle = from + clamp(turn, -sweep, sweep);
             }
             I.lastIntercept = this.tick;
+            I.interceptAngle = angle;
             this.follow(I, lead, Math.cos(angle) * radius, Math.sin(angle) * radius, 0.12);
             return;
           }
@@ -4917,7 +4952,7 @@ export class Battle {
     // like a target swap. Ease ground steering onto and off the detour.
     if (I.lastSteer < this.tick-1) I.avoidBias=0;
     if (sprint > 1 && u.mounts.some(m => m.target===goalId)) I.avoidBias = 0;
-    else if (!u.flying) I.avoidBias+=(this.avoid(I,dx/d,dy/d,goalId)-I.avoidBias)*.25;
+    else if (!u.flying) I.avoidBias+=(this.avoid(I,dx/d,dy/d,goalId,pace)-I.avoidBias)*.25;
     const want=Math.atan2(dy,dx)+I.avoidBias;
     const vmax = Math.min(pace, I.speed * sprint * (1 - u.slow));
     let left = d - stopDist * 0.5;
@@ -4976,11 +5011,18 @@ export class Battle {
       mx = Math.cos(want) * sp; my = Math.sin(want) * sp;
     } else {
       // short move behind us: back up (nose kept where it is pointing); long move: turn round and drive
-      const back = !long && !(I.meleeOnly && sprint > 1) && (preferReverse || Math.abs(angDiff(u.angle, want)) > REVERSE_ANGLE);
+      const escort = remaining !== undefined ? this.ints[goalId] : undefined;
+      // A short backstep by the leader is a reverse order too, not
+      // a request to turn around and pursue them in forward gear.
+      const marching = escort && escort.paceX * dx + escort.paceY * dy > .35 * d &&
+        Math.cos(escort.pa) * dx + Math.sin(escort.pa) * dy > .5 * d;
+      const back = !long && !marching && !(I.meleeOnly && sprint > 1) &&
+        (preferReverse || Math.abs(angDiff(u.angle, want)) > REVERSE_ANGLE);
       const head = back ? want + (want > 0 ? -Math.PI : Math.PI) : want;
-      // A moving file may enter and leave the avoidance window in one
-      // tick. Brake the steering through zero before swapping sides.
-      this.steerHull(I, head);
+      // Keep the turning circle of a creeping correction proportional
+      // to the travel. A near-zero residual vector is a poor compass.
+      const trim = escort && !long ? clamp(vmax / (.55 * I.speed), .12, 1) : 1;
+      this.steerHull(I, head, I.turn * DT * trim);
       const diff = Math.abs(angDiff(u.angle, head));
       const c = Math.cos(diff);
       let f: number;
@@ -5005,7 +5047,7 @@ export class Battle {
   }
 
   /** Steering offset (radians) to slip around allies (or emplacements) that block the way ahead. */
-  private avoid(I: Internal, dirX: number, dirY: number, goalId: number): number {
+  private avoid(I: Internal, dirX: number, dirY: number, goalId: number, pace: number): number {
     const u = I.u;
     const look = I.bound + MAX_RADIUS + 1.65;
     // enemies only matter when they field emplacements; otherwise scan just our own side (same order, fewer ids)
@@ -5031,8 +5073,8 @@ export class Battle {
         }
       }
     }
-    let best = Infinity, bestPerp = 0, bestClear = 1;
-    const mySpeed = I.speed * 0.5;
+    let best = Infinity, bestPerp = 0, bestClear = 1, fixed = false;
+    const mySpeed = Math.min(I.speed * .5, pace * .85);
     const radA = this.radA, live = this.posMoveOk, sx = this.snapX, sy = this.snapY;
     const ux = u.x, uy = u.y;
     for (let q = 0; q < cnt; q++) {
@@ -5064,7 +5106,7 @@ export class Battle {
       // Neighbours in the same rank are not obstacles ahead. Steering
       // around them on tiny differences in progress breaks a whole line.
       if (o.side === u.side && along < clear * .52 && Math.abs(perp) > clear * .6) continue;
-      if (along < best) { best = along; bestPerp = perp; bestClear = clear; }
+      if (along < best) { best = along; bestPerp = perp; bestClear = clear; fixed = O.isStatic; }
     }
     if (best === Infinity) {
       if (I.avoidT > 0) I.avoidT -= DT;
@@ -5089,7 +5131,13 @@ export class Battle {
     } else I.stuckT = 0;
     I.avoidT = 0.6;
     const strength = 1 - Math.abs(bestPerp) / bestClear; // 1 = dead ahead
-    return I.avoidSide * (0.5 + 0.9 * strength);
+    // An emplacement cannot yield. Keep driving past its near corner
+    // until the whole chassis has cleared the wall.
+    if (fixed) return I.avoidSide * (.5 + .9 * strength);
+    // Blend at the edge of the swept path. A grazing wheel used to
+    // command an instant half-radian swerve on entering the window.
+    const proximity = clamp((bestClear + 1.2 - best) / .8, 0, 1);
+    return I.avoidSide * proximity * (Math.min(.5, 2 * strength) + .9 * strength);
   }
 
   /** over its own deploy zone (where bomb bays rearm) */

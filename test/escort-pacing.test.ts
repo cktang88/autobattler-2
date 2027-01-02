@@ -78,3 +78,47 @@ test('a short-range guard settles at its leash instead of reversing every tick',
   assert.ok(Math.min(...distances) > 6, 'the guard advanced');
   assert.ok(Math.max(...distances) - Math.min(...distances) < 0.02, 'no oscillation at the leash');
 });
+
+test('a wide escort screen marches on its wheels and its outer files can still engage', () => {
+  // Two 8-by-2 ranks, a forward file and the same flank deployment as
+  // the stress battle. They physically cannot share one small circle.
+  const wing = (name: string, uid: number, x: number, y: number) =>
+    ({ ...place(name,uid,y), x, spacing: 1, escort: 1, hold: true });
+  const b = new Battle({ seed: 5, sides: [
+    { designs, units: [
+      { ...place('Bulwark',1,5), x: 86 }, wing('Torchbug',2,73,0),
+      wing('Buzzsaw',3,88,0), wing('Torchbug',4,81,7),
+    ] },
+    { designs, units: [{ ...place('Gargantua',5,2), x: 8 }] },
+  ] });
+  const [lead,...guards] = b.units.filter(u=>u.side===0);
+  const left = guards.reduce((a,u)=>a.x<u.x?a:u);
+  const initial = lead.y;
+  let travel=0, slide=0, reverse=0, yaw=0;
+  for (let k=0;k<155;k++) {
+    const previous = guards.map(({x,y,angle})=>({x,y,angle}));
+    b.step();
+    if (k<65) continue;
+    for (const [i,u] of guards.entries()) {
+      const p=previous[i], dx=u.x-p.x, dy=u.y-p.y;
+      travel+=Math.hypot(dx,dy);
+      slide+=Math.abs(dx*Math.sin(u.angle)-dy*Math.cos(u.angle));
+      reverse+=Math.max(0,-dx*Math.cos(u.angle)-dy*Math.sin(u.angle));
+      yaw+=Math.abs(Math.atan2(Math.sin(u.angle-p.angle),Math.cos(u.angle-p.angle)));
+    }
+  }
+  assert.ok(initial-lead.y>7 && travel>4*guards.length, 'the screen advances');
+  assert.ok(slide/travel<.08, `sideways travel ${slide/travel}`);
+  assert.ok(reverse/travel<.02, `backwards travel ${reverse/travel}`);
+  assert.ok(yaw/guards.length<.4, `heading corrections ${yaw/guards.length}`);
+  assert.ok(lead.x-left.x>10, 'outer guard retained its deployed wing');
+  let responded=false;
+  while(!b.done && b.tick<620 && left.alive) {
+    b.step();
+    if (left.mounts.some(m=>m.target>=0) || Math.hypot(lead.x-left.x,lead.y-left.y)<8) {
+      responded=true;
+      break;
+    }
+  }
+  assert.ok(responded,'outer guard stayed out of the fight');
+});
