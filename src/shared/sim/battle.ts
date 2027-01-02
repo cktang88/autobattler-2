@@ -5791,8 +5791,16 @@ export class Battle {
               } else if (d2 < sp * sp) rr = sp; // apart along the centre line
               else continue;
             } else {
-              if (A.hold && B.hold && A.block === B.block) rr = Math.max(rr, Math.min(2.9, A.sepMin) * 0.95);
-              else if (a.side === b.side) rr = Math.max(rr, MIN_SEP); // free-moving units still keep a little room
+              if (A.hold && B.hold && A.block === B.block) {
+                let pitch = Math.min(2.9, A.sepMin) * .95;
+                if (friendly && !a.flying && A.escortBlock >= 0 && !A.meleeOnly && rr < pitch) {
+                  // Let a braking guard hold its ground through small
+                  // station errors. Keep the full response at contact.
+                  const speed2 = Math.min(A.lvx*A.lvx + A.lvy*A.lvy, B.lvx*B.lvx + B.lvy*B.lvy);
+                  if (speed2 < 1) pitch -= (1-speed2) * clamp(Math.sqrt(d2)-rr, 0, .4);
+                }
+                rr = Math.max(rr, pitch);
+              } else if (a.side === b.side) rr = Math.max(rr, MIN_SEP); // free-moving units still keep a little room
               if (d2 >= rr * rr) continue;
             }
             let d = Math.sqrt(d2);

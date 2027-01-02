@@ -156,3 +156,24 @@ test('a guard can back into its rear station after an intercept without showing 
   assert.equal(u.angle,-Math.PI/2);
   assert.ok(u.y>37);
 });
+
+test('a slow or parked escort keeps its wheels planted until another guard crowds its hull', () => {
+  const {b,squad:[a,c]}=convoy('Torchbug',true);
+  const A=b['ints'][a.id], B=b['ints'][c.id];
+  A.sepMin=B.sepMin=2;
+  a.odometer=c.odometer=10;
+  function separate(d:number,speed:number) {
+    a.x=40; c.x=40+d;
+    a.y=c.y=40;
+    A.lvy=-speed; B.lvy=-1.5;
+    b['rebuildHash']();
+    b['separate']();
+    return c.x-a.x;
+  }
+  for(const speed of [0,.3,.65]) {
+    separate(1.84,speed);
+    assert.equal(a.x,40,'a small station error should not push a slow guard sideways');
+    assert.ok(separate(.5,speed)>1,'restore clearance at actual contact');
+  }
+  assert.ok(separate(1.84,1.5)>1.84,'keep the wider interval when marching');
+});
