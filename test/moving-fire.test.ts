@@ -110,7 +110,7 @@ test('dense light formations do not reverse their turn or repeatedly tap the bra
       }
     }
     assert.ok(shots>100 && samples>5000);
-    assert.ok(flips/samples<.007,name+' sharp turn reversals '+flips);
-    assert.ok(taps/samples<.022,name+' one-tick starts/stops '+taps);
+    assert.ok(flips/samples<.001,name+' sharp turn reversals '+flips);
+    assert.ok(taps/samples<.006,name+' one-tick starts/stops '+taps);
   }
 });

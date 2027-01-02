@@ -395,6 +395,8 @@ interface Internal {
   pivot: boolean;
   /** Signed drive speed in cells/s. Separation and impacts never drive the tracks. */
   trackSpeed: number;
+  /** Room left for a stride before the tool touches armor, in cells. */
+  toolRoom: number;
   /** Seconds from rest to cruise and from cruise to rest. */
   runUp: number;
   braking: number;
@@ -1123,7 +1125,7 @@ export class Battle {
       bank: stats.flying ? flightBank(heading,stops?.height??2.3,design.mobility==='jet',stats.size) : undefined,
       strafe: traits.includes('strafe'), evasive: traits.includes('evasive'),
       canLeap: traits.includes('leap'), crush: traits.includes('crush'), aura: traits.includes('repairAura'),
-      reverse: stats.reverse ?? 1, standoff: 0, omni: traits.includes('omni'), pivot: traits.includes('pivot'), trackSpeed: 0, arc: !stats.flying && !!MOBILITY_BY_ID.get(design.mobility)?.arc,
+      reverse: stats.reverse ?? 1, standoff: 0, omni: traits.includes('omni'), pivot: traits.includes('pivot'), trackSpeed: 0, toolRoom: Infinity, arc: !stats.flying && !!MOBILITY_BY_ID.get(design.mobility)?.arc,
       hover: traits.includes('hover'),runUp,braking:runUp*(meleeOnly ? .45 : .60),
       isStatic: stats.isStatic, hasWeapon, hasHeal, canHitG, canHitA, maxRange, minWeaponRange,
       goal: -1, goalTimer: (id * 0.053) % GOAL_EVERY, goalX: c.x, goalY: c.y, goalA: 0, px: c.x, py: c.y, vx: 0, vy: 0, lvx: 0, lvy: 0, sinceDamage: 99,
@@ -4114,6 +4116,18 @@ export class Battle {
     this.steer(I, u.x + vx, u.y + vy, 0, lead.u.id, speed, d - slack);
   }
 
+  /** Keep the driver's steering momentum through a change from approach
+   * to planted contact. A blocked tool and the driver share a bearing. */
+  private steerHull(I: Internal, head: number, top = I.turn * DT): void {
+    const u = I.u;
+    if (u.stats.size <= 2 || I.arc || I.pivot) {
+      const step = I.lastSteer < this.tick - 1 ? 0 : clamp(I.turnStep, -top, top);
+      I.lastSteer = this.tick;
+      I.turnStep = slewStep(angDiff(u.angle, head), step, top, Math.min(.08, top * .45));
+      u.angle += I.turnStep;
+    } else u.angle = turnToward(u.angle, head, top);
+  }
+
   /** Turrets normally aim independently. If terrain on the vehicle itself
    * masks a station, bring the nearest open sector to bear. Fixed posts
    * may pivot but never break their hold order to gain barrel clearance. */
@@ -4133,7 +4147,8 @@ export class Battle {
     const dx=t.x-u.x,dy=t.y-u.y;
     const direction=Math.atan2(dy,dx), distance=Math.hypot(dx,dy);
     if(w.melee){
-      u.angle=turnToward(u.angle,w.blockedBearing??direction,spinRate(I)*DT);
+      I.avoidBias = 0;
+      this.steerHull(I, w.blockedBearing ?? direction, spinRate(I) * DT);
       return true;
     }
     const aim=w.blockedBearing??direction;
@@ -4212,6 +4227,7 @@ export class Battle {
     // request to stop. Keep the independent pivot. The starting position
     // here already includes any external impulse.
     const x = u.x, y = u.y;
+    if (I.toolTravel) I.toolRoom = Infinity;
     this.drive(I);
     const dx = u.x - x, dy = u.y - y;
     if(I.leapT>=0)return;
@@ -4248,7 +4264,7 @@ export class Battle {
     // A mechanical stop on the ram limits the last stroke. Carrying
     // unused sprint speed into the planted tool clips the vehicle inside
     // the target and makes separation kick it backwards on the next tick.
-    if (I.meleeOnly && brake && I.toolTravel && I.trackSpeed>gear) I.trackSpeed=gear;
+    if (I.toolTravel && I.trackSpeed * DT > I.toolRoom) I.trackSpeed = I.toolRoom / DT;
     if (I.trackSpeed !== request) {
       u.x = x + c * I.trackSpeed * DT;
       u.y = y + s * I.trackSpeed * DT;
@@ -4654,7 +4670,9 @@ export class Battle {
         const inRange = this.gap(I, other, t) <= I.minWeaponRange;
         footBearing = Math.atan2(y, x);
         if (advance <= 0 && inRange) {
-          u.angle = turnToward(u.angle, footBearing, I.turn * DT);
+          I.toolRoom = 0;
+          I.avoidBias = 0;
+          this.steerHull(I, footBearing);
           return;
         }
         // An inside shoe can be behind the separation capsule. Follow
@@ -4672,7 +4690,7 @@ export class Battle {
               heading = inward + (side < 0 ? -tangent : tangent);
           }
         }
-        d = Math.max(.09, advance + .01);
+        I.toolRoom = d = Math.max(.09, advance + .01);
         dx = Math.cos(heading) * d;
         dy = Math.sin(heading) * d;
       }
@@ -4696,11 +4714,21 @@ export class Battle {
         const gap = this.gap(I, other);
         const stop = Math.min(.32, I.minWeaponRange * .68);
         left = Math.min(left, Math.max(0, gap - stop));
-        if (left < .005) {
-          I.turnStep = 0;
-          const contact = Math.atan2(other.u.y - u.y, other.u.x - u.x);
-          u.angle = turnToward(u.angle, contact, I.turn * DT);
+        I.toolRoom = left;
+        // Keep a planted tool inside its reach through small shoves.
+        // Resume the pursuit before the target leaves the working arc.
+        if (left < .005 || (I.trackSpeed === 0 && gap < Math.min(stop + .14, I.minWeaponRange * .87))) {
+          I.avoidBias = 0;
+          this.steerHull(I, Math.atan2(other.u.y - u.y, other.u.x - u.x));
           return;
+        }
+        // Brake over the last strides. Reserve some of the gap for an
+        // oncoming enemy. The limit at contact is still the measured gap.
+        const braking = I.speed * DT * DT / I.braking;
+        if (left > braking) {
+          const closing = Math.max(0, -(dx * other.paceX + dy * other.paceY) / d) * DT;
+          const speed = Math.sqrt(braking * (2 * left + .25 * braking)) - .5 * braking;
+          left = Math.max(braking, speed - .65 * closing);
         }
       }
     }
@@ -4734,11 +4762,7 @@ export class Battle {
       const head = back ? want + (want > 0 ? -Math.PI : Math.PI) : want;
       // A moving file may enter and leave the avoidance window in one
       // tick. Brake the steering through zero before swapping sides.
-      if (u.stats.size <= 2 || I.arc || I.pivot) {
-        const delta = angDiff(u.angle, head), top = I.turn * DT;
-        I.turnStep = slewStep(delta, I.turnStep, top, Math.min(.08, top * .45));
-        u.angle += I.turnStep;
-      } else u.angle = turnToward(u.angle, head, I.turn * DT);
+      this.steerHull(I, head);
       const diff = Math.abs(angDiff(u.angle, head));
       const c = Math.cos(diff);
       let f: number;
