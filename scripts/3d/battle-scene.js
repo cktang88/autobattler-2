@@ -9,6 +9,7 @@ import { frameDrive } from '../../src/shared/frames.ts';
 import { STARTER_DESIGNS as designs } from '../../src/shared/starters.ts';
 import { Battle } from '../../src/shared/sim/battle.ts';
 import { DT } from '../../src/shared/sim/types.ts';
+import { liveWindowTicks } from '../../src/client/battleClock.ts';
 import { FieldView3D } from '../../src/client/render3d/FieldView3D.ts';
 import { MAPS } from '../../src/client/render/ground.ts';
 import { loadSurfaceTextures, surfaceDetailReady } from '../../src/client/proto3d/surface3d.ts';
@@ -28,7 +29,7 @@ const formationArmy = () => ({
     d, n: d.name === 'Gargantua' ? 1 : d.name === 'Missile Spire' ? 18 : 12,
   }))),
 });
-let battle, formation, focus, playing=false, drill, status, subject;
+let battle, formation, focus, playing=false, drill, status, subject, watch;
 let valleyStart;
 function cosmeticSeed(state) {
   // This review page has its own copy of Math.
@@ -37,6 +38,8 @@ function cosmeticSeed(state) {
 window.prepare = (map, seed, tick, bench, options) => {
   const {preroll, quality}=options;
   status=options.status;
+  watch=options.watch;
+  if(options.top)view.setTilt(false);
   playing=preroll>0 || !!status;
   focus=options.focus;
   view.quality=quality;
@@ -161,6 +164,13 @@ function frame(zoom,sample=0) {
     view.focusOn(x,y,zoom,true);
   }
 }
+// Sample the same one-tick interpolation delay as BattleClock. Switching
+// from preroll to subframes must not look like a change of battle speed.
+function draw(sample,sub){
+  view.drawBattle(battle,DT/sub,watch ? {
+    time:battle.tick+sample/sub, rate:1/DT, elapsed:DT/sub, liveTicks:liveWindowTicks(1),
+  } : undefined);
+}
 // Run the production simulation, event queues, rigs and effects without
 // rasterizing every lead-in tick. Leave capture timing free of this work.
 window.roll = (zoom, ticks) => {
@@ -173,8 +183,8 @@ window.roll = (zoom, ticks) => {
     for (let i=0; i<ticks && !battle.done; i++) {
       if(status)frame(zoom);
       battle.step();
-      view.pushEvents(battle.events);
-      view.drawBattle(battle,DT);
+      view.pushEvents(battle.events,watch ? battle : undefined);
+      draw(0,1);
     }
   } finally { view.render=render; }
 };
@@ -190,20 +200,20 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1, save = true) => {
     frame(3.38+6.69*approach-2.22*retreat);
     view.lensHeight=2.55*approach-.55*retreat;
   } else frame(zoom,sample ? sample/sub-1 : 0);
-  if (!warm && !sample) { battle.step(); view.pushEvents(battle.events); }
+  if (!warm && !sample) { battle.step(); view.pushEvents(battle.events,watch ? battle : undefined); }
   // End the burst. Already launched fuel, damage and both expiry clocks
   // continue through the normal simulation.
   if (drill && !sample && battle.tick===46) battle.units[0].mounts[0].cooldown=20;
   if(!save){
     const render=view.render;
     view.render=()=>{view.syncCamera();view.layer.flush(view.camera);};
-    try { view.drawBattle(battle,DT/sub); }
+    try { draw(sample,sub); }
     finally { view.render=render; }
     return null;
   }
   const gl = view.renderer.getContext();
   const start = performance.now();
-  view.drawBattle(battle, DT/sub);
+  draw(sample,sub);
   // Force completion before stopping the clock. Exclude simulation, JPEG
   // encode and filesystem time. This measures serialized cost, not live FPS.
   gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
@@ -211,6 +221,11 @@ window.capture = (zoom, warm = false, sample = 0, sub = 1, save = true) => {
   const ms = performance.now() - start;
   const { calls, triangles, particles } = view.stats;
   const stats = { tick: battle.tick, alive: battle.units.filter(u => u.alive).length, zoom: formation ? zoom : view.cam.k, pxPerCell:view.cam.k, sample, ms, calls, triangles, particles };
+  if(watch)stats.vehicles=watch.map(id=>{
+    const {alive,x,y,angle,design}=battle.units[id], driver=battle.ints[id], v=view.bu.get(id);
+    const pose=alive && v?.posed ? {x:v.lx,y:v.ly,angle:v.la,screen:view.worldToScreen(v.lx,v.ly)} : undefined;
+    return {id,chassis:design.chassis,alive,x,y,angle,goal:driver.goal,speed:Math.hypot(driver.lvx,driver.lvy),pose};
+  });
   if(view.director) {
     const {takes,subject,low,attack,last}=view.director;
     stats.take={takes,subject,chassis:battle.units[subject]?.design.chassis,low,minPitch:last?.minPitch,yaw:view.cam.yaw};

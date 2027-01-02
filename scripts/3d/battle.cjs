@@ -26,6 +26,8 @@
 // For normal matches, PREROLL=40 carries two seconds of motion, trails,
 // ripples and smoke into the first saved frame. VIEWS=1,2.15,11,director
 // selects the camera takes. SUBFRAMES=3 records each tick at 60 Hz.
+// TOP=1 gives a vertical view. WATCH=116,168 records the selected
+// vehicles' simulated and rendered poses on the game playback clock.
 // SAMPLES=0,1,6,8 saves only those zero-based video frames. Other
 // frames still step the full camera, events, rig and particle systems.
 // DPR changes capture resolution without changing the CSS camera span.
@@ -67,6 +69,10 @@ async function main() {
   const quality = torchbug || status ? Number(process.env.QUALITY ?? 1) : standard ? Number(process.env.QUALITY || 0) : 3;
   const preroll = torchbug || status ? tick : standard ? Number(process.env.PREROLL || 0) : 0;
   const focus = standard && process.env.FOCUS ? process.env.FOCUS.split(',').map(Number) : null;
+  const top = standard && process.env.TOP==='1';
+  if(process.env.WATCH && !/^\d+(,\d+)*$/.test(process.env.WATCH))throw Error('Expected comma-separated unit IDs for WATCH');
+  const watch = standard && process.env.WATCH ? process.env.WATCH.split(',').map(Number) : undefined;
+  if(watch?.some(id=>!Number.isSafeInteger(id) || id<0))throw Error('Expected unit IDs for WATCH');
   const isTake=v=>v==='director' || v==='valley';
   const views = standard && process.env.VIEWS ? process.env.VIEWS.split(',').map(v=>isTake(v)?v:Number(v))
     : status ? [status.zoom] : torchbug ? [3.38] : formation ? [1.18, 3.5, 10] : [1, 2.15, 11, 'director'];
@@ -121,7 +127,8 @@ async function main() {
       }
       return;
     }
-    const units = await page.evaluate(args => window.prepare(...args), [map, seed, tick, formation, {preroll, quality, focus, armies, torchbug, status, survey}]);
+    const units = await page.evaluate(args => window.prepare(...args), [map, seed, tick, formation, {preroll, quality, focus, armies, torchbug, status, survey, top, watch}]);
+    if(watch?.some(id=>id>=units))throw Error('WATCH includes a unit outside this lineup');
     await page.waitForFunction(() => window.ready(), null, { timeout: 180000 });
     await page.waitForLoadState('networkidle');
     fs.mkdirSync(out, { recursive: true });
@@ -167,7 +174,7 @@ async function main() {
         console.log(stats);
       }
     }
-    fs.writeFileSync(path.join(out, 'stats.json'), JSON.stringify({ map, seed, units, formation, preroll, quality, width, height, dpr, sub, views, focus, armies, torchbug, status, results }, null, 2));
+    fs.writeFileSync(path.join(out, 'stats.json'), JSON.stringify({ map, seed, units, formation, preroll, quality, width, height, dpr, sub, views, focus, armies, torchbug, status, top, watch, results }, null, 2));
   } finally { await browser.close(); }
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });
