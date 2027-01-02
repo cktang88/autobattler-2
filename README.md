@@ -16,6 +16,10 @@ Build a fighting force from purpose-built vehicles, weapons and equipment in thi
 
 Follow a falling aircraft over a 546-unit battle on Frost Steppe. On Sea Bastion, watch five Lances bring down a Titan in a 12-unit firing drill. Both shots were recorded offline in the game renderer at 60 samples per battle second.
 
+[**Fire on the move**](docs/screenshots/moving-fire.mp4) · [Frames and replay commands](docs/research/field-survey.md#firing-on-the-move)
+
+Watch the Jackal fire across a turn, the Viper bank between targets and the Riot Rotary brake under sustained fire. Two swarms collide before Action Cam follows a Thunderhead shell all the way to impact.
+
 ## Titan versus Warlord
 
 [![A Titan tracks a walking Warlord with its Annihilator Beam. The beam broadens and the target buckles from the chest down.](docs/screenshots/annihilator-lock.gif)](docs/screenshots/annihilator-lock.mp4)

@@ -80,6 +80,52 @@ Both clocks share the browser main thread. A long stall can still delay updates.
 node --test test/{battle-clock,battleQueue,terminal-fire,director-attacks,incoming-run}.test.ts
 ```
 
+## Firing on the move
+
+[Watch the five shots](../screenshots/moving-fire.mp4) or [inspect the frames](../screenshots/moving-fire.jpg). Each sequence runs at battle speed. Chromium drew two frames per 20 Hz simulation step on Sea Bastion. The resulting 40 fps video is an offline recording. Measure live frame times separately.
+
+| Starts at | What to watch |
+| --- | --- |
+| 0.0 s | The Jackal accelerates across the target, fires three times in motion and brakes. Watch the front wheels and the cannon separately. |
+| 3.4 s | The Viper fires to the left, brakes and banks across to the second contact. Roll varies from about −9° to +10°. |
+| 7.5 s | The Riot Rotary turns beneath its twin guns. The barrels track the intercept while individual rounds spread. |
+| 11.4 s | Two groups of 24 Gnashers close, plant their tools and break away to the next contact. |
+| 15.1 s | Action Cam picks up one Thunderhead round at the muzzle, follows the flight and holds the impact. The tracked projectile stayed in frame on all 122 flight samples. |
+
+Tracks take longer to get up to speed and brake than a light melee chassis. Collision shoves count toward actual displacement but never power the next stride or bank. Gunships can slide sideways while keeping the nose on a target. Jets roll into the turn and pitch with a climb or dive. A bank shifts the weapon mounts as well as the visible airframe.
+
+The driver and each gun can keep separate targets. A small advantage has to persist across scans to take a gun off a viable contact. During reload the gun can anticipate a target leaving range. Explicit orders, kills, lost contacts and deliberate sweeps have their own rules. A free turret compensates for hull yaw up to its traverse stops. A weapon still needs a clear firing lane. These changes can shift engagement times and match outcomes even with the same damage and reload values.
+
+### Motion checks
+
+[The motion check](../../scripts/motion-check.ts) runs seven lineups at seeds 5 and 77, including two 546-unit battles. It measures live units or armed mounts for up to 110 battle seconds. Each value below is a count per 10,000 active ticks. The earlier column uses [the previous simulation](https://github.com/cktang88/autobattler-2/commit/0a844e42).
+
+| Event | Earlier | Updated |
+| --- | ---: | ---: |
+| Hull reverses turn | 198.07 | 10.33 |
+| Gun reverses traverse | 64.30 | 11.22 |
+| Driver returns to the previous target | 9.61 | 2.28 |
+| Gun returns to the previous target | 8.95 | 3.35 |
+
+A reversal requires **two consecutive turns over 2° in opposite directions**. A return means A → B → A within one second while both contacts survive. The gun check includes pre-aim. A real dodge can count as a reversal. Watch the recording as well.
+
+The camera checks also cover a fight along the north wall. Run `buzzsaw*3,riot*3` against `bulwark*2,skyguard*3` and again against `skyguard*2` on Sea Bastion. At seeds 5 and 77, side 0 kept the last casualty in frame for the final 3.2 seconds of all eight runs at 768×432 and 390×694. Neither trading fire nor transferring to the adjacent surviving defender caused a cut in that interval. Check by casualty rather than a fixed tick when movement changes.
+
+```sh
+node scripts/motion-check.ts
+node --test test/{moving-fire,target-handoff,flight-attitude,direct-tracking,director-motion,director-composition}.test.ts
+
+export WIDTH=768 QUALITY=1 SUBFRAMES=2
+FRAMES=68 OUT=/tmp/jackal node scripts/3d/battle.cjs --status wheels-pass
+FRAMES=82 OUT=/tmp/viper node scripts/3d/battle.cjs --status gunship-shift
+FRAMES=78 OUT=/tmp/rotary node scripts/3d/battle.cjs --status tracks-pass
+SEED=5 TICK=69 PREROLL=69 VIEWS=director FRAMES=74 OUT=/tmp/swarm \
+  ARMIES='ripper*3/ripper*3' node scripts/3d/battle.cjs bastion
+SEED=5 TICK=72 PREROLL=72 VIEWS=director FRAMES=117 OUT=/tmp/battery \
+  ARMIES='thunderhead*3,firestorm*3,skyguard*2/hunter*4,torchbug*3,skyguard*2' \
+  node scripts/3d/battle.cjs bastion
+```
+
 ## Tracking through a formation
 
 Start with **Slow Beam** against seven Scouts. Watch the barrel as it leaves the first contact. In the 60 Hz capture the first strike is at frame 3. At frames 6–14 the light travels between the hulls. At frame 15 the next Scout takes the hit. The first four pulses reach four different Scouts over 0.6 seconds. Seeking during the move restores the moving light without replaying a hit.

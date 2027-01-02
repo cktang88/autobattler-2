@@ -4,14 +4,16 @@ Start with the [firing review](../research/weapon-response.md) and [the 45 test 
 
 ## Priorities
 
-Updated 2027-01-01. Start here on the next pass. All current gameplay and camera changes are on the default branch.
+Updated 2027-01-02. Start here on the next pass.
 
-1. **Final exchanges.** Recheck `ARMIES='buzzsaw*3,riot*3/bulwark*2,skyguard*3'` on Sea Bastion at seed 5, tick 1305. Two of 96 views in the latest projection check missed the final casualty, both on side 0 in this fight, in landscape and portrait. Also replay the earlier `buzzsaw*3,riot*3/skyguard*2` case at seeds 5 and 77. Keep the three-second minimum and cloak rules when switching to the surviving AA vehicle.
-2. **Live performance.** Check the 546-unit battle on a phone and a discrete GPU at native resolution after warmup. Log simulation, submission and GPU times separately at overhead and close zoom. The twice-original FPS goal still needs hardware evidence. Run the full suite after the camera changes. The full run preceded them, followed by 75 focused checks.
-3. **Finish the films.** The [battle clips and camera study](../research/field-survey.md#first-contact) are published. The continuous 45-chassis reel and full-length automatic artillery and bomber takes were stopped during capture. Record fresh frames with the commands below. Keep the older published gallery until the new video is verified.
+1. **Live performance.** Profile the 546-unit battle on a phone and a discrete GPU at native resolution after warmup. Log simulation, submission and GPU times separately at overhead and close zoom. The twice-original FPS goal still needs hardware evidence.
+2. **Movement balance.** Compare the opening volleys and win rates of slow tracked units, close-range swarms and interceptors across a larger seed set. Acceleration and pre-aim affect first contact. Keep an eye on return times for Kestrel against targets with different footprints.
+3. **Remaining films.** The [motion reel](../screenshots/moving-fire.mp4) now includes a full Action Cam artillery take. The continuous 45-chassis reel and full automatic bomber take are still open. Record fresh frames with the commands below. Keep the older published gallery until the new video is verified.
 
 ## Current build
 
+- [Firing on the move](../research/field-survey.md#firing-on-the-move) covers ground acceleration, gun stabilization, aircraft banking, target changes and swarm movement. Run `node scripts/motion-check.ts` to repeat the 14-battle measurement. Check aiming, firing and braking together with the five capture commands.
+- Both north-wall matchups now keep the final casualty in frame on side 0 at seeds 5 and 77, in landscape and portrait. The timing changed, so review the last 3.2 seconds of each fight. A visible duel should continue across return fire. The camera can pan from a fresh wreck to a nearby defender.
 - [Action Cam comparisons and replay commands](../research/field-survey.md#action-cam) cover formation tracking, the shell path around a walking Titan, bomber impacts and phone framing. Action Cam controls its own angle independently of manual tilt. Replay resets tracking IDs.
 - [Simulation and display time](../research/field-survey.md#simulation-and-display-time) covers the fixed 20 Hz clock, display interpolation, pause and catch-up limits.
 - The mixed Titan loadout and production mount reviews are in the [weapon study](../research/weapon-response.md). Repeat a close rear shot and inspect the whole breech after any wrist or mount change.
