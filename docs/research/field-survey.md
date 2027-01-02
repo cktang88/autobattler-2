@@ -100,6 +100,8 @@ The driver and each gun can keep separate targets. A small advantage has to pers
 
 [Compare both runs at battle speed](../screenshots/advance-line.mp4). A level-two Jackal has three shells. Each can destroy one full-health Buzzsaw. The three scouts hold positions 12 cells apart. A Bulwark guards the far end of the road.
 
+[![At the same instant, the earlier Jackal is stopped with two rounds left while the updated Jackal passes the second wreck at full speed.](../screenshots/advance-line.jpg)](../screenshots/advance-line.mp4)
+
 The earlier driver stopped at the second scout with two shells still loaded. It spent 3.15 seconds there while the gun topped up and fired. The new driver uses those shells on the move and takes the full five seconds to reload after the third shot. It holds about 53% speed during that approach, opens fire as soon as the gun is ready, then stops to fight the Bulwark.
 
 | Battle time | [Earlier](https://github.com/cktang88/autobattler-2/commit/4e273204) | [Updated](https://github.com/cktang88/autobattler-2/commit/5b16bb45) |
@@ -123,14 +125,16 @@ SEED=13 WIDTH=960 HEIGHT=360 FRAMES=262 SUBFRAMES=2 QUALITY=1 \
 
 ### Motion checks
 
-[The motion check](../../scripts/motion-check.ts) runs seven lineups at seeds 5 and 77, including two 546-unit battles. It measures live units or armed mounts for up to 110 battle seconds. Each value below is a count per 10,000 active ticks. The earlier column uses [the previous simulation](https://github.com/cktang88/autobattler-2/commit/0a844e42).
+[The motion check](../../scripts/motion-check.ts) runs seven lineups at seeds 5 and 77, including two 546-unit battles. It measures live units or armed mounts for up to 110 battle seconds. Each value below is a count per 10,000 active ticks.
 
-| Event | Earlier | Updated |
-| --- | ---: | ---: |
-| Hull reverses turn | 198.07 | 10.33 |
-| Gun reverses traverse | 64.30 | 11.22 |
-| Driver returns to the previous target | 9.61 | 2.28 |
-| Gun returns to the previous target | 8.95 | 3.35 |
+| Event | [Original](https://github.com/cktang88/autobattler-2/commit/0a844e42) | [Moving fire](https://github.com/cktang88/autobattler-2/commit/4e273204) | [Rolling advance](https://github.com/cktang88/autobattler-2/commit/d1ab5055) |
+| --- | ---: | ---: | ---: |
+| Hull reverses turn | 198.07 | 10.33 | 10.53 |
+| Gun reverses traverse | 64.30 | 11.22 | 11.09 |
+| Driver returns to the previous target | 9.61 | 2.28 | 1.35 |
+| Gun returns to the previous target | 8.95 | 3.35 | 3.31 |
+
+In the two 546-unit runs, quick returns to the previous driving target fell from 79 to 37 and from 103 to 43. Vehicles with a dual-purpose main gun now hold course when a flyer and a ground contact trade a small distance lead. Across all 14 runs, quick returns fell from 330 to 193. Hull turn reversals rose slightly, particularly in the seed 5 stress battle and the seed 77 swarm.
 
 A reversal requires **two consecutive turns over 2° in opposite directions**. A return means A → B → A within one second while both contacts survive. The gun check includes pre-aim. A real dodge can count as a reversal. Watch the recording as well.
 

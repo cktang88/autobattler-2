@@ -7,7 +7,7 @@ Start with the [firing review](../research/weapon-response.md) and [the 45 test 
 Updated 2027-01-02. Start here on the next pass.
 
 1. **Live performance.** Profile the 546-unit battle on a phone and a discrete GPU at native resolution after warmup. Log simulation, submission and GPU times separately at overhead and close zoom. The twice-original FPS goal still needs hardware evidence.
-2. **Movement balance.** Compare the opening volleys and win rates of slow tracked units, close-range swarms and interceptors across a larger seed set. Acceleration and pre-aim affect first contact. Keep an eye on return times for Kestrel against targets with different footprints.
+2. **Movement balance.** Check short steering reversals in the seed 5 stress battle and seed 77 swarm from the [motion check](../research/field-survey.md#motion-checks). Compare win rates across more seeds, especially for magazine guns against staggered scouts and Kestrel against targets with different footprints.
 3. **Remaining films.** The [motion reel](../screenshots/moving-fire.mp4) now includes a full Action Cam artillery take. The continuous 45-chassis reel and full automatic bomber take are still open. Record fresh frames with the commands below. Keep the older published gallery until the new video is verified.
 
 ## Current build
