@@ -2400,9 +2400,16 @@ export class Battle {
         if(w.bomb)w.burstLeft=0; // replace a partial stick on the rack at home
       }
       if (m.cooldown <= 1e-9 && !m.reloading) w.readyT++; // (firing resets it, see fireImpl)
-      // tactical reload: a partly spent clip refills once the unit has had nothing to shoot for TACTICAL_RELOAD s, so
-      // every engagement opens with the full burst (bomb bays still rearm only over home, see needsResupply)
-      if (!m.reloading && m.ammo !== undefined && w.def.magazine && m.ammo < w.def.magazine && !w.def.resupply && I.idleT > TACTICAL_RELOAD * TICK_RATE && w.burstLeft <= 0) { m.reloading = true; m.cooldown = Math.max(m.cooldown, (w.def.reload ?? 0) * I.reloadMult); }
+      // Top up a partial magazine between fights, unless that would cost
+      // a loaded shot on the approach. Empty magazines reload on firing.
+      if (!m.reloading && m.ammo !== undefined && w.def.magazine && m.ammo < w.def.magazine &&
+          !w.def.resupply && I.idleT > TACTICAL_RELOAD * TICK_RATE && w.burstLeft <= 0) {
+        const refill = (w.def.reload ?? 0) * I.reloadMult;
+        if (m.ammo <= 0 || !this.keepRound(I,w,refill)) {
+          m.reloading = true;
+          m.cooldown = Math.max(m.cooldown,refill);
+        }
+      }
 
       if (w.heal > 0) {
         this.updateHeal(I, w, m);
@@ -4361,23 +4368,47 @@ export class Battle {
     u.x+=ex*k;u.y+=ey*k;
   }
 
+  /** A single direct hit, without relying on critical hits, other guns,
+   * or a second barrel. Use actual launch damage once a round is away. */
+  private oneShot(I: Internal, w: Wpn, t: SimUnit, launched?: number): boolean {
+    const def = w.def, kind = def.projectile ?? 'bullet', T = this.ints[t.id];
+    const raw = launched ?? (def.damage ?? 0)*I.dmgMult*Math.min(1,def.falloff ?? 1)*(I.u.cloaked ? 1-I.cloakDmg : 1);
+    if (raw < t.hp || w.salvo || (def.pellets ?? 1) > 1 || kind === 'arc' || kind === 'flame' ||
+        T.evasive || T.jammed || (kind === 'bullet' ? T.dodgeB : T.dodge) > 0) return false;
+    const hull = raw - (t.shield+t.auraShield)/(def.shieldMult ?? 1);
+    return hull > 0 && hullLoss(T,hull,def.ap ?? 0,w.cls) >= t.hp &&
+      !(this.interceptable(kind,def.id) && this.pdCovers(t));
+  }
+
+  /** An optional reload must fit in the drive to the next easy shot.
+   * Compare time on the road to the gun's own reload clock. */
+  private keepRound(I: Internal, w: Wpn, refill: number): boolean {
+    const u = I.u, t = this.units[I.goal];
+    if (!u.moving || u.flying || I.stance !== 'advance' || I.escortBlock >= 0 || I.retreating ||
+        !t?.alive || t.flying || t.side === u.side || w.heal || w.melee || !w.hitG ||
+        !this.visible(u,t) || !this.oneShot(I,w,t)) return false;
+    const T = this.ints[t.id], dx = t.x-u.x, dy = t.y-u.y;
+    const gap = this.edgeC(T,u.x,u.y)-reach(w,w.range);
+    const closing = (dx*(I.lvx-T.paceX)+dy*(I.lvy-T.paceY))/Math.max(.01,Math.hypot(dx,dy));
+    return gap <= 0 || gap*(1-u.slow)*(I.fireRate+I.rateAura) < closing*refill;
+  }
+
   /** Seconds to an isolated, credible finishing hit. Only trust an
    * actual round or a ready gun in the last part of acquisition.
    * This prediction neither reserves damage nor changes a gun lock. */
   private finishingTime(I: Internal, t: SimUnit): number {
-    const T = this.ints[t.id], u = I.u;
-    if (T.evasive || T.jammed || u.disarm > 0) return Infinity;
+    const u = I.u;
+    if (u.disarm > 0) return Infinity;
     let earliest = Infinity;
     for (let i = 0; i < I.wpns.length; i++) {
       const w = I.wpns[i], m = u.mounts[i];
       if (!w || w.heal || !w.hitG || w.melee) continue;
       if (m.target >= 0 && m.target !== t.id && this.units[m.target].alive) return Infinity;
       const def = w.def, kind = def.projectile ?? 'bullet';
-      if (w.masked || w.salvo || (def.pellets ?? 1) > 1 || kind === 'arc' || kind === 'flame' ||
-          (kind === 'bullet' ? T.dodgeB : T.dodge) > 0) continue;
+      if (w.masked) continue;
 
       const p = w.outbound;
-      let raw: number, eta: number;
+      let raw: number | undefined, eta: number;
       if (p && !p.dead && p.aimT === t.id && p.ignore !== t.id && p.progress < 1) {
         // Keep the muzzle's actual damage, including falloff and charge.
         raw = p.dmg;
@@ -4392,14 +4423,8 @@ export class Battle {
         const wait = Math.max(0,this.nextShot(I,m),m.target < 0 ? w.retarget : 0);
         const instant = kind === 'beam' || kind === 'rail' || kind === 'lightning';
         eta = wait + (instant ? 0 : Math.hypot(dx,dy)/(def.projectileSpeed ?? 15));
-        raw = (def.damage ?? 0)*I.dmgMult*Math.min(1,def.falloff ?? 1);
-        if (u.cloaked) raw *= 1-I.cloakDmg;
       }
-      if (eta > 1.6 || eta >= earliest || raw < t.hp) continue;
-      const hull = raw - (t.shield+t.auraShield)/(def.shieldMult ?? 1);
-      if (hull <= 0 || hullLoss(T,hull,def.ap ?? 0,w.cls) < t.hp) continue;
-      if (this.interceptable(kind,def.id) && this.pdCovers(t)) continue;
-      earliest = eta;
+      if (eta <= 1.6 && eta < earliest && this.oneShot(I,w,t,raw)) earliest = eta;
     }
     return earliest;
   }

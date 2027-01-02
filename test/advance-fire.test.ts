@@ -96,3 +96,42 @@ test('a hold order before impact still brakes the drive',()=>{
   assert.ok(!front.alive);
   assert.equal(u.moving,false);
 });
+
+function scoutLine(gap=12){
+  const b=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
+  b.spawnBlock(0,1,fit('jackal'),2,[{x:48,y:81}]);
+  for(let i=0;i<3;i++)b.spawnBlock(1,i+2,fit('buzzsaw'),1,[{x:i===1?49.5:48,y:66.5-i*gap}]);
+  b.spawnBlock(1,5,fit('bulwark'),1,[{x:49.5,y:30.5}]);
+  for(const target of b['ints'].slice(1))target.stance='holdPos';
+  return b;
+}
+
+test('use the three loaded shells in stride, then pay a full reload for the fourth target',()=>{
+  const b=scoutLine(),driver=b['ints'][0],m=driver.u.mounts[0];
+  const shots:number[]=[],ammo:number[]=[];
+  let minimum=1;
+  while(!b.done && b.tick<500 && shots.length<4){
+    b.step();
+    for(const e of b.events)if(e.t==='fire' && e.unit===0){
+      assert.equal(e.target,shots.length+1,'engage each contact in order');
+      shots.push(b.tick);
+      ammo.push(m.ammo!);
+    }
+    if(shots.length && b.units[3].alive)minimum=Math.min(minimum,-driver.lvy/driver.speed);
+  }
+  assert.deepEqual(ammo,[2,1,0,2]);
+  assert.ok(b.units.slice(1,4).every(t=>!t.alive));
+  assert.ok(minimum>.35,'hesitated in the scout line at '+minimum+' of cruise');
+  assert.ok(shots[3]-shots[2]>=100,'the empty gun still needs five seconds');
+});
+
+test('an approaching driver can still top up if the next soft contact is far away',()=>{
+  const {b,driver,front}=column('jackal',85,'buzzsaw',36,0,'buzzsaw');
+  const m=driver.u.mounts[0];
+  b.units[2].hp=85;
+  while(b.tick<160 && !m.reloading)b.step();
+  assert.ok(!front.alive && m.reloading && m.ammo===2);
+  while(b.tick<230 && m.reloading)b.step();
+  assert.equal(m.ammo,3);
+  assert.ok(b.units[2].alive && driver.u.moving);
+});
