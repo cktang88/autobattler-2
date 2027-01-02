@@ -4,6 +4,7 @@ import {rangeRig} from '../scripts/3d/arsenal.ts';
 import {Battle} from '../src/shared/sim/battle.ts';
 import {bombDrift,descent,fallTime} from '../src/shared/sim/artillery.ts';
 import {DT} from '../src/shared/sim/types.ts';
+import {flyHeight} from '../src/shared/sim/flightBank.ts';
 
 function pair(hull:string,gun:string,goal:string,x:number,side:0|1) {
   const b=new Battle({seed:13,sides:[{designs:[],units:[]},{designs:[],units:[]}]});
@@ -101,3 +102,33 @@ test('a bomber inside its release distance breaks out for a new pass',()=>{
     assert.ok(fired,hull+' kept circling without a clear pass');
   }
 });
+
+for (const [airframe, crossingY] of [['strategic',47], ['stratobomber',47], ['deltawing',43]] as const) {
+  test(airframe + ' stays above its own bomb after clearing a friendly helicopter', () => {
+    const b = new Battle({seed:5, sides:[{designs:[], units:[]}, {designs:[], units:[]}]});
+    b.spawnBlock(0,1,rangeRig(airframe,['bombs']),1,[{x:48,y:70}]);
+    b.spawnBlock(0,2,rangeRig('heavyheli',[]),1,[{x:50,y:crossingY}],30);
+    b.spawnBlock(1,3,rangeRig('warden',[]),3,[{x:48,y:30}],30);
+    const plane = b.units[0], cruise = flyHeight(plane.stats.size,true) + .4;
+    let id = -1, samples = 0, gap = -Infinity;
+    while (!b.done && b.tick < 180) {
+      b.step();
+      const p = b.projectiles.find(r => id < 0 ? r.src === 0 && r.drop : r.id === id);
+      if (!p?.drop) {
+        if (id >= 0) break;
+        continue;
+      }
+      if (id < 0) {
+        id = p.id;
+        assert.ok((plane.flightLift ?? 0) > 1, 'the drop should occur above the crossing');
+      }
+      assert.ok(Math.abs(p.z - (p.drop.height - descent(p.progress * p.drop.time))) < 1e-8);
+      if (Math.hypot(p.x - plane.x, p.y - plane.y) > 2) continue;
+      const vertical = cruise + (plane.flightLift ?? 0) - p.z;
+      assert.ok(vertical > gap, 'the wing caught up with its own falling store at tick ' + b.tick);
+      gap = vertical;
+      samples++;
+    }
+    assert.ok(samples >= 12 && gap > .4, 'the store should fall clear while still under the aircraft');
+  });
+}

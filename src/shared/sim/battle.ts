@@ -3340,6 +3340,7 @@ export class Battle {
         const height=this.bayHeight(I,w)+rise*(bank?.cp??1);
         const vx=I.lvx,vy=I.lvy;
         drop={height,time,vx,vy,heading:u.angle};
+        if (!k) this.overflight.release(u,time);
         // When a fast pursuer is following the fuselage, hold course
         // long enough to carry it under the released bombs.
         if(!k && I.strafe && t.stats.speed>3 && this.ints[t.id].goal===u.id)I.strafeT=Math.max(I.strafeT,time);

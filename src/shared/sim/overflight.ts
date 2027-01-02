@@ -1,4 +1,5 @@
 import { MAX_FIELD_H, MAX_FIELD_W } from '../grid.ts';
+import { gravity } from './artillery.ts';
 import { flyHeight } from './flightBank.ts';
 import { DT, type SimUnit } from './types.ts';
 
@@ -61,6 +62,15 @@ export class Overflight {
   private readonly drones=[0,0];
   private reach=0;
   private lowest=Infinity;
+  private readonly drops=new WeakMap<FlightUnit,{age:number;time:number}>();
+
+  /** A released store inherits horizontal motion. Even after a crossing
+   * disappears, keep the aircraft from descending through its own load. */
+  release(unit:FlightUnit,time:number) {
+    const prior=this.drops.get(unit);
+    // A second bay can release while the first store is still falling.
+    this.drops.set(unit,{age:0,time:prior ? Math.max(time,prior.time-prior.age) : time});
+  }
 
   add(unit:FlightUnit) {
     if(unit.flying){
@@ -164,8 +174,16 @@ export class Overflight {
         // Round off the crest of a crossing. A jet still pulling up
         // cannot reverse its climb in one tick as the other turns away.
         // Once clear, restore the ordinary five-cell-per-second glide.
-        const turning=craft.velocity>-5 || extra>0;
-        const down=Math.max(-5,craft.velocity-44*elapsed);
+        const store=this.drops.get(unit);
+        const turning=craft.velocity>-5 || extra>0 || !!store;
+        let down=Math.max(-5,craft.velocity-44*elapsed);
+        if (store) {
+          // Match at most the free fall during this step. The kick off
+          // the rack then continues to open the gap under the wing.
+          down=Math.max(down,-gravity*(store.age+elapsed*.5));
+          store.age+=elapsed;
+          if (store.age>=store.time) this.drops.delete(unit);
+        }
         const up=Math.min(craft.climb,Math.max(2,craft.velocity+44*elapsed));
         level=Math.max(ground,Math.min(level,previous+up*elapsed),previous+down*elapsed);
         craft.velocity=turning && level>ground ? Math.min(craft.climb,(level-previous)/elapsed) : -5;
